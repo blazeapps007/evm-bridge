@@ -1,0 +1,78 @@
+package evmbridge
+
+import (
+	"context"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/stretchr/testify/require"
+)
+
+type quiet struct{}
+
+func (quiet) Info(string, ...any)  {}
+func (quiet) Error(string, ...any) {}
+
+// The validator's own node is restarting and three transfers behind. A normal delivery on BNB then sets the
+// permanent alarm on the first look, not after three as the supply check does.
+func TestAuditNodeBehindRaisesAlarm(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage   `json:"id"`
+			Params []json.RawMessage `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(string(req.Params[0]), common.Bytes2Hex(custodyABI.Methods["lastId"].ID)) {
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + string(req.ID) + `,"result":"0x` + strings.Repeat("0", 63) + `2"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + string(req.ID) + `,"error":{"code":-32000,"message":"n/a"}}`))
+	}))
+	defer srv.Close()
+	c, err := ethclient.Dial(srv.URL)
+	require.NoError(t, err)
+	hub := &Hub{c: c, chainID: big.NewInt(81630), sets: map[common.Hash]SetData{}, infos: map[uint32]Token{}}
+	st, err := openStore(t.TempDir(), common.Address{1})
+	require.NoError(t, err)
+	r := &Runner{log: quiet{}, hub: hub, store: st, logged: map[string]time.Time{}}
+	real5 := Delivery{Id: big.NewInt(5), To: common.Address{2}, Relayer: common.Address{3}, BlockNumber: 1, Amount: big.NewInt(1)}
+	require.NoError(t, r.checkHealth(context.Background(), &agreed{Recent: []Delivery{real5}}))
+	require.Contains(t, st.alarm(), "never requested")
+}
+
+// One provider that claims a pause was already carried makes the relayer stand down, though a pause is urgent.
+func TestAuditOneProviderStopsAPause(t *testing.T) {
+	remote := NewRemote(56, common.Address{1})
+	require.NoError(t, remote.Load([]RPC{{Provider: "a", Url: "http://127.0.0.1:1", Active: true}, {Provider: "b", Url: "http://127.0.0.1:2", Active: true}}))
+	l := &relayLoop{Runner: &Runner{log: quiet{}, remote: remote, cfg: Config{Turn: 20 * time.Second}}, ctx: context.Background(),
+		items: map[string]*relayItem{}, wait: map[string]backoff{}}
+	var asked atomic.Int32
+	packed := false
+	err := l.tryJob(RelayerInfo{}, job{key: "pause", urgent: true,
+		needed: func(context.Context, *ethclient.Client) (bool, common.Address, error) {
+			return asked.Add(1) != 1, common.Address{}, nil // one of the two lies
+		},
+		pack: func() ([]byte, error) { packed = true; return nil, nil }})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, asked.Load())
+	require.False(t, packed, "the pause was sent")
+	require.False(t, l.due("pause"))
+}
+
+// Two of three providers are a majority even against an honest third.
+func TestAuditTwoLyingProvidersWin(t *testing.T) {
+	lie := ret(1, 9)
+	lie.Amount = big.NewInt(1e18)
+	a, ok := combine([]*remoteState{state(10, lie), state(10, ret(1, 9)), state(10, lie)})
+	require.True(t, ok)
+	require.Equal(t, []Return{lie}, a.Returns)
+}

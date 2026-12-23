@@ -1,0 +1,62 @@
+== CustodyHalmos.check_onlyControllerActs loop=26 limit=90s
+[PASS] check_onlyControllerActs(address,uint32,uint256) (paths: 200, time: 21.57s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 21.63s
+== CustodyHalmos.check_govOnlySetsController loop=26 limit=90s
+[PASS] check_govOnlySetsController(uint32,uint256) (paths: 67, time: 3.50s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 3.57s
+== CustodyHalmos.check_releaseSteem loop=26 limit=90s
+[PASS] check_releaseSteem(uint32,uint32,uint256,uint256) (paths: 125, time: 5.96s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 6.02s
+== CustodyHalmos.check_lockSteem loop=26 limit=90s
+[PASS] check_lockSteem(uint32,address,uint256,uint256,uint256) (paths: 27, time: 0.71s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.78s
+== CustodyHalmos.check_payFee loop=26 limit=90s
+[PASS] check_payFee(uint256,uint256,uint32) (paths: 6, time: 0.13s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.20s
+== CustodyHalmos.check_noRaiseBefore48h loop=26 limit=90s
+TIMEOUT after 90s
+== MinterHalmos.check_pauseNeeds6700_1sig loop=35 limit=90s
+[ERROR] check_pauseNeeds6700_1sig(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 19, time: 3.88s, bounds: [])
+WARNING  Encountered NotConcreteError: symbolic CALLDATALOAD offset:            
+         (see https://github.com/a16z/halmos/wiki/warnings#internal-error)      
+Symbolic test result: 0 passed; 1 failed; time: 3.91s
+== MinterHalmos.check_pauseNeeds6700_2sigs loop=35 limit=90s
+[ERROR] check_pauseNeeds6700_2sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 19, time: 4.17s, bounds: [])
+WARNING  Encountered NotConcreteError: symbolic CALLDATALOAD offset:            
+         (see https://github.com/a16z/halmos/wiki/warnings#internal-error)      
+Symbolic test result: 0 passed; 1 failed; time: 4.19s
+== MinterHalmos.check_pauseNeeds6700_3sigs loop=35 limit=90s
+[ERROR] check_pauseNeeds6700_3sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 19, time: 3.90s, bounds: [])
+WARNING  Encountered NotConcreteError: symbolic CALLDATALOAD offset:            
+         (see https://github.com/a16z/halmos/wiki/warnings#internal-error)      
+Symbolic test result: 0 passed; 1 failed; time: 3.93s
+== MinterHalmos.check_noSignatureNoEffect loop=35 limit=90s
+[PASS] check_noSignatureNoEffect(address[3],uint16[3],uint256) (paths: 11, time: 4.17s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 4.19s
+== MinterHalmos.check_deliverNeeds7500_2sigs loop=35 limit=90s
+[ERROR] check_deliverNeeds7500_2sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256,uint256) (paths: 17, time: 2.79s, bounds: [])
+WARNING  Encountered NotConcreteError: symbolic CALLDATALOAD offset:            
+         (see https://github.com/a16z/halmos/wiki/warnings#internal-error)      
+Symbolic test result: 0 passed; 1 failed; time: 2.82s
+== MinterHalmos.check_deliverNeeds7500_3sigs loop=35 limit=90s
+[ERROR] check_deliverNeeds7500_3sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256,uint256) (paths: 17, time: 2.71s, bounds: [])
+WARNING  Encountered NotConcreteError: symbolic CALLDATALOAD offset:            
+         (see https://github.com/a16z/halmos/wiki/warnings#internal-error)      
+Symbolic test result: 0 passed; 1 failed; time: 2.80s
+== MinterHalmos.check_wrongSetRefused loop=35 limit=90s
+[ERROR] check_wrongSetRefused(address[3],uint16[3],address[3],uint16[3],uint64,(uint16,uint8,bytes32,bytes32)[3]) (paths: 25, time: 2.09s, bounds: [])
+WARNING  Encountered NotConcreteError: symbolic CALLDATALOAD offset:            
+         (see https://github.com/a16z/halmos/wiki/warnings#internal-error)      
+Symbolic test result: 0 passed; 1 failed; time: 2.13s
+== MinterHalmos.check_newSetIsWellFormed loop=35 limit=90s
+[ERROR] check_newSetIsWellFormed(address[3],uint16[3],address[3],uint16[3],uint64,(uint16,uint8,bytes32,bytes32)[3]) (paths: 34, time: 2.25s, bounds: [])
+WARNING  Encountered NotConcreteError: symbolic CALLDATALOAD offset:            
+         (see https://github.com/a16z/halmos/wiki/warnings#internal-error)      
+Symbolic test result: 0 passed; 1 failed; time: 2.28s
+== MinterHalmos.check_strangersCantDeliver loop=35 limit=90s
+[PASS] check_strangersCantDeliver(address,address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256,uint256) (paths: 20, time: 1.95s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 1.97s
+== VaultHalmos.check_onlyControllerActs loop=4 limit=90s
+[PASS] check_onlyControllerActs(address,address) (paths: 31, time: 0.67s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.70s
+ALLDONE

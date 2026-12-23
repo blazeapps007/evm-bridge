@@ -1,0 +1,7 @@
+FROM svm-bridge-audit:base
+RUN mkdir -p /opt/t && cd /opt/t \
+ && curl -fsSL -o e.tgz https://github.com/crytic/echidna/releases/download/v2.4.0/echidna-2.4.0-x86_64-linux.tar.gz \
+ && curl -fsSL -o m.tgz https://github.com/crytic/medusa/releases/download/v1.5.1/medusa-linux-x64.tar.gz \
+ && sha256sum *.t* && tar xzf e.tgz && tar xzf m.tgz \
+ && find . -type f \( -name echidna -o -name medusa -o -name aderyn \) -exec install -m755 {} /usr/local/bin/ \; && rm -rf /opt/t
+ENV PATH=/opt/foundry:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin

@@ -1,0 +1,6 @@
+FROM ghcr.io/foundry-rs/foundry@sha256:043752653d5be351c71709091b3db97c4421c907eb40ea294195e7f532aadf46 AS foundry
+FROM python:3.12-slim-bookworm
+RUN apt-get update -qq && apt-get install -y -qq git curl xz-utils ca-certificates jq nodejs >/dev/null
+COPY --from=foundry /usr/local/bin/ /opt/foundry/
+RUN pip install -q --no-cache-dir slither-analyzer==0.11.6 halmos==0.3.3 solc-select && solc-select install 0.8.28 >/dev/null && solc-select use 0.8.28
+RUN (/opt/foundry/forge --version || true)

@@ -1,0 +1,22 @@
+== CustodyHalmos.check_setCapNeverEarly loop=26 limit=300s
+[PASS] check_setCapNeverEarly(uint32,uint256,uint64) (paths: 26, time: 0.72s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.78s
+== CustodyHalmos.check_setDailyLimitNeverEarly loop=26 limit=300s
+[PASS] check_setDailyLimitNeverEarly(uint32,uint256,uint64) (paths: 27, time: 0.75s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.81s
+== CustodyHalmos.check_setCapTouchesNothingElse loop=26 limit=300s
+[PASS] check_setCapTouchesNothingElse(uint32,uint32,uint256,uint64) (paths: 101, time: 5.68s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 5.74s
+== CustodyHalmos.check_setDailyLimitTouchesNothingElse loop=26 limit=300s
+[PASS] check_setDailyLimitTouchesNothingElse(uint32,uint32,uint256,uint64) (paths: 99, time: 5.48s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 5.55s
+== CustodyHalmos.check_addAssetKeepsTheOthers loop=26 limit=300s
+[PASS] check_addAssetKeepsTheOthers(uint32,uint32,address,bool,uint256,uint256) (paths: 86, time: 3.54s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 3.60s
+== RollingHalmos.check_countsFor24hourSteps loop=31 limit=300s
+[PASS] check_countsFor24hourSteps(int128) (paths: 2, time: 1.82s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 1.83s
+== RollingHalmos.check_hourNumbers loop=3 limit=300s
+[PASS] check_hourNumbers(uint32,uint24) (paths: 9, time: 160.90s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 160.91s
+ALLDONE

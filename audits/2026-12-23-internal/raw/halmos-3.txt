@@ -1,0 +1,19 @@
+== MinterHalmos.check_deliverNeeds7500_3sigs loop=35 limit=420s
+[PASS] check_deliverNeeds7500_3sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256,uint256) (paths: 966, time: 129.68s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 129.75s
+== MinterHalmos.check_wrongSetRefused loop=35 limit=420s
+[PASS] check_wrongSetRefused(address[3],uint16[3],address[3],uint16[3],uint64,(uint16,uint8,bytes32,bytes32)[3]) (paths: 232, time: 13.46s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 13.48s
+== MinterHalmos.check_newSetIsWellFormed loop=35 limit=420s
+[PASS] check_newSetIsWellFormed(address[3],uint16[3],address[3],uint16[3],uint64,(uint16,uint8,bytes32,bytes32)[3]) (paths: 1196, time: 54.78s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 54.80s
+== RollingHalmos.check_twoAdds loop=26 limit=420s
+[PASS] check_twoAdds(int128,int128,uint8) (paths: 56, time: 96.46s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 96.47s
+== RollingHalmos.check_windowIsAtLeast24h loop=26 limit=420s
+TIMEOUT after 420s
+== ApportionHalmos.check_weights1 loop=4 limit=420s
+[PASS] check_weights1(address,uint96) (paths: 5, time: 0.05s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.05s
+== ApportionHalmos.check_weights2 loop=5 limit=420s
+stopped by hand; see halmos-4.txt

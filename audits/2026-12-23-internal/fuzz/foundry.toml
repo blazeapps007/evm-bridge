@@ -1,0 +1,24 @@
+# The fuzzing harness is its own Foundry project. It uses the contracts' own compiler settings.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = ["../../../lib"]
+allow_paths = ["../../.."]
+solc_version = "0.8.28"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 1
+via_ir = true
+# The only difference: metadata, which Medusa needs to recognise contracts for its coverage report.
+bytecode_hash = "ipfs"
+cbor_metadata = true
+code_size_limit = 1000000
+gas_limit = 1000000000000
+remappings = ["@openzeppelin/=../../../lib/openzeppelin-contracts/", "forge-std/=../../../lib/forge-std/src/", "bridge/=src/gen/"]
+
+[invariant]
+runs = 20
+depth = 200
+fail_on_revert = false

@@ -1,0 +1,491 @@
+
+Detector: arbitrary-send-erc20
+BridgeVault.lock(address,address,uint256) (src/BridgeVault.sol#37-42) uses arbitrary from in transferFrom: IERC20(token).safeTransferFrom(from,address(this),amount) (src/BridgeVault.sol#40)
+SvmBridgeCustody.lock(uint32,address,uint256,uint256) (src/SvmBridgeCustody.sol#101-126) uses arbitrary from in transferFrom: token.safeTransferFrom(from,address(this),amount) (src/SvmBridgeCustody.sol#120)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#arbitrary-from-in-transferfrom
+
+Detector: arbitrary-send-eth
+SvmBridgeCustody._send(address,uint256) (src/SvmBridgeCustody.sol#245-248) sends eth to arbitrary user
+	Dangerous calls:
+	- (ok,None) = to.call{value: amount}() (src/SvmBridgeCustody.sol#246)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#functions-that-send-ether-to-arbitrary-destinations
+
+Detector: incorrect-equality
+SvmBridgeHub.startSetUpdate() (src/SvmBridgeHub.sol#442-447) uses a dangerous strict equality:
+	- relayer = _relayers[sets.operatorOf(msg.sender)].status == RelayerStatus.Listed (src/SvmBridgeHub.sol#443)
+SvmBridgeSets.stakesNow() (src/SvmBridgeSets.sol#167-196) uses a dangerous strict equality:
+	- ! v.jailed || v.tokens == 0 || v.unbondingHeight <= 0 (src/SvmBridgeSets.sol#187)
+SvmBridgeSets.updateNeeded() (src/SvmBridgeSets.sol#158-163) uses a dangerous strict equality:
+	- activeHash == 0 (src/SvmBridgeSets.sol#159)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#dangerous-strict-equalities
+
+Detector: reentrancy-no-eth
+Reentrancy in BridgeMinter._addToken(uint32,BridgeTypes.Token) (src/BridgeMinter.sol#555-569):
+	External calls:
+	- token = vault.createWrapped(asset,t.name,t.symbol,t.decimals) (src/BridgeMinter.sol#563)
+	State variables written after the call(s):
+	- _store(asset,Asset(token,home,true,address(0),t.cap,t.dailyLimit,t.minAmount)) (src/BridgeMinter.sol#565-567)
+		- assets[asset] = a (src/BridgeMinter.sol#575)
+	BridgeMinter.assets (src/BridgeMinter.sol#114) can be used in cross function reentrancies:
+	- BridgeMinter._addToken(uint32,BridgeTypes.Token) (src/BridgeMinter.sol#555-569)
+	- BridgeMinter._applySetting(uint256,uint8,address,uint256) (src/BridgeMinter.sol#588-595)
+	- BridgeMinter._asset(uint32) (src/BridgeMinter.sol#533-536)
+	- BridgeMinter._store(uint32,BridgeMinter.Asset) (src/BridgeMinter.sol#571-577)
+	- BridgeMinter.applySetting(uint256) (src/BridgeMinter.sol#352-372)
+	- BridgeMinter.assetInfo(uint32) (src/BridgeMinter.sol#446-448)
+	- BridgeMinter.assets (src/BridgeMinter.sol#114)
+	- BridgeMinter.snapshot(uint256,uint256,uint256,uint256[]) (src/BridgeMinter.sol#494-520)
+	- _store(asset,Asset(token,home,true,t.token,t.cap,t.dailyLimit,t.minAmount)) (src/BridgeMinter.sol#565-567)
+		- assets[asset] = a (src/BridgeMinter.sol#575)
+	BridgeMinter.assets (src/BridgeMinter.sol#114) can be used in cross function reentrancies:
+	- BridgeMinter._addToken(uint32,BridgeTypes.Token) (src/BridgeMinter.sol#555-569)
+	- BridgeMinter._applySetting(uint256,uint8,address,uint256) (src/BridgeMinter.sol#588-595)
+	- BridgeMinter._asset(uint32) (src/BridgeMinter.sol#533-536)
+	- BridgeMinter._store(uint32,BridgeMinter.Asset) (src/BridgeMinter.sol#571-577)
+	- BridgeMinter.applySetting(uint256) (src/BridgeMinter.sol#352-372)
+	- BridgeMinter.assetInfo(uint32) (src/BridgeMinter.sol#446-448)
+	- BridgeMinter.assets (src/BridgeMinter.sol#114)
+	- BridgeMinter.snapshot(uint256,uint256,uint256,uint256[]) (src/BridgeMinter.sol#494-520)
+Reentrancy in SvmBridgeTokens._list(uint32) (src/SvmBridgeTokens.sol#200-223):
+	External calls:
+	- w.setMinter(address(custody)) (src/SvmBridgeTokens.sol#212)
+	State variables written after the call(s):
+	- r.remoteToken = t.token (src/SvmBridgeTokens.sol#215)
+	SvmBridgeTokens._rows (src/SvmBridgeTokens.sol#43) can be used in cross function reentrancies:
+	- SvmBridgeTokens._describe(BridgeTypes.Token) (src/SvmBridgeTokens.sol#184-198)
+	- SvmBridgeTokens._list(uint32) (src/SvmBridgeTokens.sol#200-223)
+	- SvmBridgeTokens.canList(uint256,bytes32) (src/SvmBridgeTokens.sol#143-147)
+	- SvmBridgeTokens.checkOut(uint32,address,uint256,address) (src/SvmBridgeTokens.sol#130-136)
+	- SvmBridgeTokens.count() (src/SvmBridgeTokens.sol#154-156)
+	- SvmBridgeTokens.isListed(uint256) (src/SvmBridgeTokens.sol#138-140)
+	- SvmBridgeTokens.isOpen(uint32) (src/SvmBridgeTokens.sol#149-151)
+	- SvmBridgeTokens.list(uint32) (src/SvmBridgeTokens.sol#108-115)
+	- SvmBridgeTokens.listed() (src/SvmBridgeTokens.sol#163-168)
+	- SvmBridgeTokens.setMinAmount(uint32,uint256) (src/SvmBridgeTokens.sol#122-125)
+	- SvmBridgeTokens.setOpen(uint32,bool) (src/SvmBridgeTokens.sol#117-120)
+	- SvmBridgeTokens.token(uint32) (src/SvmBridgeTokens.sol#158-160)
+	- SvmBridgeTokens.wrappedAt(uint32) (src/SvmBridgeTokens.sol#171-176)
+	- r.svmToken = svmToken (src/SvmBridgeTokens.sol#217)
+	SvmBridgeTokens._rows (src/SvmBridgeTokens.sol#43) can be used in cross function reentrancies:
+	- SvmBridgeTokens._describe(BridgeTypes.Token) (src/SvmBridgeTokens.sol#184-198)
+	- SvmBridgeTokens._list(uint32) (src/SvmBridgeTokens.sol#200-223)
+	- SvmBridgeTokens.canList(uint256,bytes32) (src/SvmBridgeTokens.sol#143-147)
+	- SvmBridgeTokens.checkOut(uint32,address,uint256,address) (src/SvmBridgeTokens.sol#130-136)
+	- SvmBridgeTokens.count() (src/SvmBridgeTokens.sol#154-156)
+	- SvmBridgeTokens.isListed(uint256) (src/SvmBridgeTokens.sol#138-140)
+	- SvmBridgeTokens.isOpen(uint32) (src/SvmBridgeTokens.sol#149-151)
+	- SvmBridgeTokens.list(uint32) (src/SvmBridgeTokens.sol#108-115)
+	- SvmBridgeTokens.listed() (src/SvmBridgeTokens.sol#163-168)
+	- SvmBridgeTokens.setMinAmount(uint32,uint256) (src/SvmBridgeTokens.sol#122-125)
+	- SvmBridgeTokens.setOpen(uint32,bool) (src/SvmBridgeTokens.sol#117-120)
+	- SvmBridgeTokens.token(uint32) (src/SvmBridgeTokens.sol#158-160)
+	- SvmBridgeTokens.wrappedAt(uint32) (src/SvmBridgeTokens.sol#171-176)
+	- r.minAmount = t.minAmount (src/SvmBridgeTokens.sol#218)
+	SvmBridgeTokens._rows (src/SvmBridgeTokens.sol#43) can be used in cross function reentrancies:
+	- SvmBridgeTokens._describe(BridgeTypes.Token) (src/SvmBridgeTokens.sol#184-198)
+	- SvmBridgeTokens._list(uint32) (src/SvmBridgeTokens.sol#200-223)
+	- SvmBridgeTokens.canList(uint256,bytes32) (src/SvmBridgeTokens.sol#143-147)
+	- SvmBridgeTokens.checkOut(uint32,address,uint256,address) (src/SvmBridgeTokens.sol#130-136)
+	- SvmBridgeTokens.count() (src/SvmBridgeTokens.sol#154-156)
+	- SvmBridgeTokens.isListed(uint256) (src/SvmBridgeTokens.sol#138-140)
+	- SvmBridgeTokens.isOpen(uint32) (src/SvmBridgeTokens.sol#149-151)
+	- SvmBridgeTokens.list(uint32) (src/SvmBridgeTokens.sol#108-115)
+	- SvmBridgeTokens.listed() (src/SvmBridgeTokens.sol#163-168)
+	- SvmBridgeTokens.setMinAmount(uint32,uint256) (src/SvmBridgeTokens.sol#122-125)
+	- SvmBridgeTokens.setOpen(uint32,bool) (src/SvmBridgeTokens.sol#117-120)
+	- SvmBridgeTokens.token(uint32) (src/SvmBridgeTokens.sol#158-160)
+	- SvmBridgeTokens.wrappedAt(uint32) (src/SvmBridgeTokens.sol#171-176)
+	- r.listed = r.open = true (src/SvmBridgeTokens.sol#219)
+	SvmBridgeTokens._rows (src/SvmBridgeTokens.sol#43) can be used in cross function reentrancies:
+	- SvmBridgeTokens._describe(BridgeTypes.Token) (src/SvmBridgeTokens.sol#184-198)
+	- SvmBridgeTokens._list(uint32) (src/SvmBridgeTokens.sol#200-223)
+	- SvmBridgeTokens.canList(uint256,bytes32) (src/SvmBridgeTokens.sol#143-147)
+	- SvmBridgeTokens.checkOut(uint32,address,uint256,address) (src/SvmBridgeTokens.sol#130-136)
+	- SvmBridgeTokens.count() (src/SvmBridgeTokens.sol#154-156)
+	- SvmBridgeTokens.isListed(uint256) (src/SvmBridgeTokens.sol#138-140)
+	- SvmBridgeTokens.isOpen(uint32) (src/SvmBridgeTokens.sol#149-151)
+	- SvmBridgeTokens.list(uint32) (src/SvmBridgeTokens.sol#108-115)
+	- SvmBridgeTokens.listed() (src/SvmBridgeTokens.sol#163-168)
+	- SvmBridgeTokens.setMinAmount(uint32,uint256) (src/SvmBridgeTokens.sol#122-125)
+	- SvmBridgeTokens.setOpen(uint32,bool) (src/SvmBridgeTokens.sol#117-120)
+	- SvmBridgeTokens.token(uint32) (src/SvmBridgeTokens.sol#158-160)
+	- SvmBridgeTokens.wrappedAt(uint32) (src/SvmBridgeTokens.sol#171-176)
+Reentrancy in SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[]) (src/SvmBridgeHub.sol#402-423):
+	External calls:
+	- (token,home,cap,dailyLimit) = tokens.list(asset) (src/SvmBridgeHub.sol#419)
+	- custody.addAsset(asset,token,home,cap,dailyLimit) (src/SvmBridgeHub.sol#420)
+	State variables written after the call(s):
+	- _reward(f.relayer) (src/SvmBridgeHub.sol#410)
+		- _relayers[relayer].owed += amount (src/SvmBridgeHub.sol#690)
+	SvmBridgeHub._relayers (src/SvmBridgeHub.sol#137) can be used in cross function reentrancies:
+	- SvmBridgeHub._relayerCarried(uint256,SvmBridgeHub.Action) (src/SvmBridgeHub.sol#678-685)
+	- SvmBridgeHub._reward(address) (src/SvmBridgeHub.sol#687-691)
+	- SvmBridgeHub._startRemoval(address) (src/SvmBridgeHub.sol#669-676)
+	- SvmBridgeHub.applyVote(uint256) (src/SvmBridgeHub.sol#314-356)
+	- SvmBridgeHub.confirmDeliveries(SvmBridgeHub.CarriedFact[]) (src/SvmBridgeHub.sol#385-398)
+	- SvmBridgeHub.registerRelayer(uint256,address) (src/SvmBridgeHub.sol#453-467)
+	- SvmBridgeHub.relayers() (src/SvmBridgeHub.sol#554-560)
+	- SvmBridgeHub.startSetUpdate() (src/SvmBridgeHub.sol#442-447)
+	- _relayerCarried(f.number,a) (src/SvmBridgeHub.sol#413)
+		- r.lastNonce = nonce (src/SvmBridgeHub.sol#681)
+		- r.status = RelayerStatus.Listed (src/SvmBridgeHub.sol#683)
+		- r.status = RelayerStatus.None (src/SvmBridgeHub.sol#683)
+	SvmBridgeHub._relayers (src/SvmBridgeHub.sol#137) can be used in cross function reentrancies:
+	- SvmBridgeHub._relayerCarried(uint256,SvmBridgeHub.Action) (src/SvmBridgeHub.sol#678-685)
+	- SvmBridgeHub._reward(address) (src/SvmBridgeHub.sol#687-691)
+	- SvmBridgeHub._startRemoval(address) (src/SvmBridgeHub.sol#669-676)
+	- SvmBridgeHub.applyVote(uint256) (src/SvmBridgeHub.sol#314-356)
+	- SvmBridgeHub.confirmDeliveries(SvmBridgeHub.CarriedFact[]) (src/SvmBridgeHub.sol#385-398)
+	- SvmBridgeHub.registerRelayer(uint256,address) (src/SvmBridgeHub.sol#453-467)
+	- SvmBridgeHub.relayers() (src/SvmBridgeHub.sol#554-560)
+	- SvmBridgeHub.startSetUpdate() (src/SvmBridgeHub.sol#442-447)
+	- ! _confirm(keccak256(bytes)(abi.encode(action,f))) (src/SvmBridgeHub.sol#408)
+		- t.voted[msg.sender] = true (src/SvmBridgeHub.sol#595)
+		- t.voters.push(msg.sender) (src/SvmBridgeHub.sol#596)
+		- t.weight += weight (src/SvmBridgeHub.sol#597)
+		- t.setHash = active (src/SvmBridgeHub.sol#600)
+		- t.weight = uint16(_count(t,active)) (src/SvmBridgeHub.sol#601)
+		- t.reachedAt = uint64(block.timestamp) (src/SvmBridgeHub.sol#604)
+	SvmBridgeHub._tally (src/SvmBridgeHub.sol#133) can be used in cross function reentrancies:
+	- SvmBridgeHub._confirm(bytes32) (src/SvmBridgeHub.sol#608-611)
+	- SvmBridgeHub._sign(bytes32,BridgeTypes.Sig) (src/SvmBridgeHub.sol#615-624)
+	- SvmBridgeHub.applyVote(uint256) (src/SvmBridgeHub.sol#314-356)
+	- SvmBridgeHub.confirmSetUpdate(bytes32,address) (src/SvmBridgeHub.sol#427-436)
+	- SvmBridgeHub.hasVoted(bytes32,address) (src/SvmBridgeHub.sol#550-552)
+	- SvmBridgeHub.signAction(uint256,uint8,address,uint256,BridgeTypes.Sig) (src/SvmBridgeHub.sol#285-311)
+	- SvmBridgeHub.signaturesOf(bytes32) (src/SvmBridgeHub.sol#535-547)
+	- _reward(f.relayer) (src/SvmBridgeHub.sol#410)
+		- rewardPool -= amount (src/SvmBridgeHub.sol#689)
+	SvmBridgeHub.rewardPool (src/SvmBridgeHub.sol#125) can be used in cross function reentrancies:
+	- SvmBridgeHub._reward(address) (src/SvmBridgeHub.sol#687-691)
+	- SvmBridgeHub.fundRewards() (src/SvmBridgeHub.sol#250-255)
+	- SvmBridgeHub.rewardPool (src/SvmBridgeHub.sol#125)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-2
+
+Detector: uninitialized-local
+SvmBridgeSets.start().registered (src/SvmBridgeSets.sol#84) is a local variable never initialized
+SvmBridgeRpcs.providersWithout(bytes32).found (src/SvmBridgeRpcs.sol#67) is a local variable never initialized
+Apportion.weights(address[],uint256[]).total (src/lib/Apportion.sol#28) is a local variable never initialized
+Apportion.weights(address[],uint256[]).best (src/lib/Apportion.sol#44) is a local variable never initialized
+BridgeMinter._verify(bytes32,BridgeTypes.ValidatorSet,BridgeTypes.Sig[],uint256).weight (src/BridgeMinter.sol#636) is a local variable never initialized
+BridgeMinter._checkSet(BridgeTypes.ValidatorSet).sum (src/BridgeMinter.sol#653) is a local variable never initialized
+SvmBridgeSets.start().total (src/SvmBridgeSets.sol#83) is a local variable never initialized
+Apportion.weights(address[],uint256[]).donor (src/lib/Apportion.sol#54) is a local variable never initialized
+BridgeMinter._verify(bytes32,BridgeTypes.ValidatorSet,BridgeTypes.Sig[],uint256).next (src/BridgeMinter.sol#637) is a local variable never initialized
+SvmBridgeSets._parse(string).out (src/SvmBridgeSets.sol#263) is a local variable never initialized
+BridgeMinter._checkSet(BridgeTypes.ValidatorSet).prev (src/BridgeMinter.sol#654) is a local variable never initialized
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#uninitialized-local-variables
+
+Detector: unused-return
+SvmBridgeHub._isMember(address) (src/SvmBridgeHub.sol#577-580) ignores return value by (None,weight) = sets.activeWeight(signer) (src/SvmBridgeHub.sol#578)
+SvmBridgeSets.stakesNow() (src/SvmBridgeSets.sol#167-196) ignores return value by (vals,None) = STAKING.validators(BOND_STATUS_BONDED,IStaking.PageRequest(,0,500,false,false)) (src/SvmBridgeSets.sol#168-169)
+SvmBridgeTokens.describe(BridgeTypes.Token) (src/SvmBridgeTokens.sol#95-103) ignores return value by (None,weight) = IHubSets(hub).sets().activeWeight(msg.sender) (src/SvmBridgeTokens.sol#96)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#unused-return
+
+Detector: missing-zero-check
+BridgeMinter.constructor(BridgeTypes.ValidatorSet,address,address,uint64,address,BridgeTypes.Token[],uint256[3]).svmHub_ (src/BridgeMinter.sol#167) lacks a zero-check on :
+		- svmHub = svmHub_ (src/BridgeMinter.sol#176)
+BridgeMinter.constructor(BridgeTypes.ValidatorSet,address,address,uint64,address,BridgeTypes.Token[],uint256[3]).svmCustody_ (src/BridgeMinter.sol#168) lacks a zero-check on :
+		- svmCustody = svmCustody_ (src/BridgeMinter.sol#177)
+SvmBridgeCustody.constructor(address,address,uint256,address[],uint256[],uint256[]).controller_ (src/SvmBridgeCustody.sol#72) lacks a zero-check on :
+		- controller = controller_ (src/SvmBridgeCustody.sol#79)
+SvmBridgeCustody.constructor(address,address,uint256,address[],uint256[],uint256[]).gov_ (src/SvmBridgeCustody.sol#73) lacks a zero-check on :
+		- gov = gov_ (src/SvmBridgeCustody.sol#80)
+SvmBridgeCustody.setController(address).next (src/SvmBridgeCustody.sol#201) lacks a zero-check on :
+		- controller = next (src/SvmBridgeCustody.sol#204)
+SvmBridgeTokens.constructor(address,SvmBridgeCustody,uint64,address,BridgeTypes.Token[]).hub_ (src/SvmBridgeTokens.sol#68) lacks a zero-check on :
+		- hub = hub_ (src/SvmBridgeTokens.sol#74)
+SvmBridgeTokens.constructor(address,SvmBridgeCustody,uint64,address,BridgeTypes.Token[]).minter (src/SvmBridgeTokens.sol#71) lacks a zero-check on :
+		- remoteVault = address(uint160(uint256(keccak256(bytes)(abi.encodePacked(֔,minter,))))) (src/SvmBridgeTokens.sol#78)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missing-zero-address-validation
+
+Detector: calls-loop
+BridgeMinter._addToken(uint32,BridgeTypes.Token) (src/BridgeMinter.sol#555-569) has external calls inside a loop: token.code.length == 0 || IERC20Metadata(token).decimals() != t.decimals (src/BridgeMinter.sol#560)
+	Calls stack containing the loop:
+		BridgeMinter.constructor(BridgeTypes.ValidatorSet,address,address,uint64,address,BridgeTypes.Token[],uint256[3])
+BridgeMinter._addToken(uint32,BridgeTypes.Token) (src/BridgeMinter.sol#555-569) has external calls inside a loop: token = vault.createWrapped(asset,t.name,t.symbol,t.decimals) (src/BridgeMinter.sol#563)
+	Calls stack containing the loop:
+		BridgeMinter.constructor(BridgeTypes.ValidatorSet,address,address,uint64,address,BridgeTypes.Token[],uint256[3])
+BridgeMinter.adopt() (src/BridgeMinter.sol#199-213) has external calls inside a loop: _store(ids[i_scope_0],p.assetInfo(ids[i_scope_0])) (src/BridgeMinter.sol#210)
+BridgeMinter.applySetting(uint256) (src/BridgeMinter.sol#352-372) has external calls inside a loop: WrappedToken(a.token).setMinter(q.target) (src/BridgeMinter.sol#361)
+BridgeMinter.snapshot(uint256,uint256,uint256,uint256[]) (src/BridgeMinter.sol#494-520) has external calls inside a loop: s.assets[i] = AssetState(id,token,vault.locked(token)) (src/BridgeMinter.sol#510-511)
+BridgeMinter.snapshot(uint256,uint256,uint256,uint256[]) (src/BridgeMinter.sol#494-520) has external calls inside a loop: s.assets[i] = AssetState(id,token,WrappedToken(token).totalSupply()) (src/BridgeMinter.sol#510-511)
+SvmBridgeHub._sign(bytes32,BridgeTypes.Sig) (src/SvmBridgeHub.sol#615-624) has external calls inside a loop: ! sets.canSign(msg.sender) (src/SvmBridgeHub.sol#616)
+	Calls stack containing the loop:
+		SvmBridgeHub.signWithdrawals(uint256[],BridgeTypes.Sig[])
+SvmBridgeHub._vote(SvmBridgeHub.Tally) (src/SvmBridgeHub.sol#589-606) has external calls inside a loop: (active,weight) = sets.activeWeight(msg.sender) (src/SvmBridgeHub.sol#590)
+	Calls stack containing the loop:
+		SvmBridgeHub.signWithdrawals(uint256[],BridgeTypes.Sig[])
+		SvmBridgeHub._sign(bytes32,BridgeTypes.Sig)
+SvmBridgeHub._count(SvmBridgeHub.Tally,bytes32) (src/SvmBridgeHub.sol#583-585) has external calls inside a loop: sets.count(setHash,t.voters) (src/SvmBridgeHub.sol#584)
+	Calls stack containing the loop:
+		SvmBridgeHub.signWithdrawals(uint256[],BridgeTypes.Sig[])
+		SvmBridgeHub._sign(bytes32,BridgeTypes.Sig)
+		SvmBridgeHub._vote(SvmBridgeHub.Tally)
+SvmBridgeHub.confirmReturns(SvmBridgeHub.ReturnFact[]) (src/SvmBridgeHub.sol#368-382) has external calls inside a loop: ! knownMinter[f.minter] || ! tokens.isListed(f.asset) || f.number == 0 || f.amount == 0 (src/SvmBridgeHub.sol#372)
+SvmBridgeHub._vote(SvmBridgeHub.Tally) (src/SvmBridgeHub.sol#589-606) has external calls inside a loop: (active,weight) = sets.activeWeight(msg.sender) (src/SvmBridgeHub.sol#590)
+	Calls stack containing the loop:
+		SvmBridgeHub.confirmReturns(SvmBridgeHub.ReturnFact[])
+		SvmBridgeHub._confirm(bytes32)
+SvmBridgeHub._count(SvmBridgeHub.Tally,bytes32) (src/SvmBridgeHub.sol#583-585) has external calls inside a loop: sets.count(setHash,t.voters) (src/SvmBridgeHub.sol#584)
+	Calls stack containing the loop:
+		SvmBridgeHub.confirmReturns(SvmBridgeHub.ReturnFact[])
+		SvmBridgeHub._confirm(bytes32)
+		SvmBridgeHub._vote(SvmBridgeHub.Tally)
+SvmBridgeHub._vote(SvmBridgeHub.Tally) (src/SvmBridgeHub.sol#589-606) has external calls inside a loop: (active,weight) = sets.activeWeight(msg.sender) (src/SvmBridgeHub.sol#590)
+	Calls stack containing the loop:
+		SvmBridgeHub.confirmDeliveries(SvmBridgeHub.CarriedFact[])
+		SvmBridgeHub._confirm(bytes32)
+SvmBridgeHub._count(SvmBridgeHub.Tally,bytes32) (src/SvmBridgeHub.sol#583-585) has external calls inside a loop: sets.count(setHash,t.voters) (src/SvmBridgeHub.sol#584)
+	Calls stack containing the loop:
+		SvmBridgeHub.confirmDeliveries(SvmBridgeHub.CarriedFact[])
+		SvmBridgeHub._confirm(bytes32)
+		SvmBridgeHub._vote(SvmBridgeHub.Tally)
+SvmBridgeHub._vote(SvmBridgeHub.Tally) (src/SvmBridgeHub.sol#589-606) has external calls inside a loop: (active,weight) = sets.activeWeight(msg.sender) (src/SvmBridgeHub.sol#590)
+	Calls stack containing the loop:
+		SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[])
+		SvmBridgeHub._confirm(bytes32)
+SvmBridgeHub._count(SvmBridgeHub.Tally,bytes32) (src/SvmBridgeHub.sol#583-585) has external calls inside a loop: sets.count(setHash,t.voters) (src/SvmBridgeHub.sol#584)
+	Calls stack containing the loop:
+		SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[])
+		SvmBridgeHub._confirm(bytes32)
+		SvmBridgeHub._vote(SvmBridgeHub.Tally)
+SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[]) (src/SvmBridgeHub.sol#402-423) has external calls inside a loop: (token,home,cap,dailyLimit) = tokens.list(asset) (src/SvmBridgeHub.sol#419)
+SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[]) (src/SvmBridgeHub.sol#402-423) has external calls inside a loop: custody.addAsset(asset,token,home,cap,dailyLimit) (src/SvmBridgeHub.sol#420)
+SvmBridgeSets.stakesNow() (src/SvmBridgeSets.sol#167-196) has external calls inside a loop: v = STAKING.validator(current[i_scope_0]) (src/SvmBridgeSets.sol#186)
+	Calls stack containing the loop:
+		SvmBridgeSets.start()
+SvmBridgeSets.stakesNow() (src/SvmBridgeSets.sol#167-196) has external calls inside a loop: v = STAKING.validator(current[i_scope_0]) (src/SvmBridgeSets.sol#186)
+	Calls stack containing the loop:
+		SvmBridgeSets.propose()
+SvmBridgeSets.stakesNow() (src/SvmBridgeSets.sol#167-196) has external calls inside a loop: v = STAKING.validator(current[i_scope_0]) (src/SvmBridgeSets.sol#186)
+	Calls stack containing the loop:
+		SvmBridgeSets.updateNeeded()
+SvmBridgeSets.stakesNow() (src/SvmBridgeSets.sol#167-196) has external calls inside a loop: v = STAKING.validator(current[i_scope_0]) (src/SvmBridgeSets.sol#186)
+SvmBridgeTokens.constructor(address,SvmBridgeCustody,uint64,address,BridgeTypes.Token[]) (src/SvmBridgeTokens.sol#67-89) has external calls inside a loop: t.chainId != block.chainid || custody_.tokenOf(i) != t.token || custody_.capOf(i) != t.cap || custody_.dailyLimitOf(i) != t.dailyLimit (src/SvmBridgeTokens.sol#83-84)
+SvmBridgeTokens._describe(BridgeTypes.Token) (src/SvmBridgeTokens.sol#184-198) has external calls inside a loop: t.token != address(0) && IERC20Metadata(t.token).decimals() != t.decimals (src/SvmBridgeTokens.sol#190)
+	Calls stack containing the loop:
+		SvmBridgeTokens.constructor(address,SvmBridgeCustody,uint64,address,BridgeTypes.Token[])
+SvmBridgeTokens._list(uint32) (src/SvmBridgeTokens.sol#200-223) has external calls inside a loop: w.setMinter(address(custody)) (src/SvmBridgeTokens.sol#212)
+	Calls stack containing the loop:
+		SvmBridgeTokens.constructor(address,SvmBridgeCustody,uint64,address,BridgeTypes.Token[])
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation/#calls-inside-a-loop
+
+Detector: reentrancy-benign
+Reentrancy in BridgeMinter._addToken(uint32,BridgeTypes.Token) (src/BridgeMinter.sol#555-569):
+	External calls:
+	- token = vault.createWrapped(asset,t.name,t.symbol,t.decimals) (src/BridgeMinter.sol#563)
+	State variables written after the call(s):
+	- _store(asset,Asset(token,home,true,address(0),t.cap,t.dailyLimit,t.minAmount)) (src/BridgeMinter.sol#565-567)
+		- _assetIds.push(asset) (src/BridgeMinter.sol#576)
+	- _store(asset,Asset(token,home,true,t.token,t.cap,t.dailyLimit,t.minAmount)) (src/BridgeMinter.sol#565-567)
+		- _assetIds.push(asset) (src/BridgeMinter.sol#576)
+	- _store(asset,Asset(token,home,true,address(0),t.cap,t.dailyLimit,t.minAmount)) (src/BridgeMinter.sol#565-567)
+		- _known[a.token] = true (src/BridgeMinter.sol#573)
+	- _store(asset,Asset(token,home,true,t.token,t.cap,t.dailyLimit,t.minAmount)) (src/BridgeMinter.sol#565-567)
+		- _known[a.token] = true (src/BridgeMinter.sol#573)
+	- _store(asset,Asset(token,home,true,address(0),t.cap,t.dailyLimit,t.minAmount)) (src/BridgeMinter.sol#565-567)
+		- _knownSvm[a.svmToken] = true (src/BridgeMinter.sol#574)
+	- _store(asset,Asset(token,home,true,t.token,t.cap,t.dailyLimit,t.minAmount)) (src/BridgeMinter.sol#565-567)
+		- _knownSvm[a.svmToken] = true (src/BridgeMinter.sol#574)
+Reentrancy in SvmBridgeTokens._list(uint32) (src/SvmBridgeTokens.sol#200-223):
+	External calls:
+	- w.setMinter(address(custody)) (src/SvmBridgeTokens.sol#212)
+	State variables written after the call(s):
+	- _isRemoteToken[r.remoteToken] = true (src/SvmBridgeTokens.sol#220)
+	- _isWrapped[svmToken] = true (src/SvmBridgeTokens.sol#214)
+	- _listed.push(asset) (src/SvmBridgeTokens.sol#221)
+Reentrancy in SvmBridgeHub.bridgeOut(uint32,address,uint256,uint256) (src/SvmBridgeHub.sol#213-226):
+	External calls:
+	- id = custody.lock{value: msg.value}(asset,msg.sender,amount,relayFee) (src/SvmBridgeHub.sol#222)
+	State variables written after the call(s):
+	- _withdrawals[id] = Withdrawal(asset,msg.sender,to,uint64(block.timestamp),false,address(0),amount,relayFee) (src/SvmBridgeHub.sol#223-224)
+Reentrancy in SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[]) (src/SvmBridgeHub.sol#402-423):
+	External calls:
+	- (token,home,cap,dailyLimit) = tokens.list(asset) (src/SvmBridgeHub.sol#419)
+	- custody.addAsset(asset,token,home,cap,dailyLimit) (src/SvmBridgeHub.sol#420)
+	State variables written after the call(s):
+	- knownMinter[a.target] = true (src/SvmBridgeHub.sol#416)
+	- minter = a.target (src/SvmBridgeHub.sol#415)
+Reentrancy in SvmBridgeHub.confirmSetUpdate(bytes32,address) (src/SvmBridgeHub.sol#427-436):
+	External calls:
+	- sets.activate(setHash) (src/SvmBridgeHub.sol#434)
+	State variables written after the call(s):
+	- _reward(relayer) (src/SvmBridgeHub.sol#435)
+		- _relayers[relayer].owed += amount (src/SvmBridgeHub.sol#690)
+	- _reward(relayer) (src/SvmBridgeHub.sol#435)
+		- rewardPool -= amount (src/SvmBridgeHub.sol#689)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-3
+
+Detector: reentrancy-events
+Reentrancy in BridgeMinter._addToken(uint32,BridgeTypes.Token) (src/BridgeMinter.sol#555-569):
+	External calls:
+	- token = vault.createWrapped(asset,t.name,t.symbol,t.decimals) (src/BridgeMinter.sol#563)
+	Event emitted after the call(s):
+	- TokenAdded(asset,token,home,t.symbol) (src/BridgeMinter.sol#568)
+Reentrancy in SvmBridgeTokens._list(uint32) (src/SvmBridgeTokens.sol#200-223):
+	External calls:
+	- w.setMinter(address(custody)) (src/SvmBridgeTokens.sol#212)
+	Event emitted after the call(s):
+	- TokenListed(asset,svmToken,r.remoteToken) (src/SvmBridgeTokens.sol#222)
+Reentrancy in BridgeMinter.applySetting(uint256) (src/BridgeMinter.sol#352-372):
+	External calls:
+	- WrappedToken(a.token).setMinter(q.target) (src/BridgeMinter.sol#361)
+	- vault.setController(q.target) (src/BridgeMinter.sol#363)
+	- BridgeMinter(q.target).adopt() (src/BridgeMinter.sol#364)
+	Event emitted after the call(s):
+	- SettingApplied(nonce,q.kind,q.target,q.value) (src/BridgeMinter.sol#371)
+Reentrancy in SvmBridgeHub.applyVote(uint256) (src/SvmBridgeHub.sol#314-356):
+	External calls:
+	- custody.setCap(asset,a.value) (src/SvmBridgeHub.sol#338)
+	- custody.setDailyLimit(asset,a.value) (src/SvmBridgeHub.sol#341)
+	- tokens.setMinAmount(asset,a.value) (src/SvmBridgeHub.sol#343)
+	- tokens.setOpen(asset,a.value == 1) (src/SvmBridgeHub.sol#345)
+	- rpcs.setActive(bytes32(a.value),false) (src/SvmBridgeHub.sol#347)
+	- rpcs.setActive(bytes32(a.value),true) (src/SvmBridgeHub.sol#350)
+	Event emitted after the call(s):
+	- ActionApplied(nonce) (src/SvmBridgeHub.sol#355)
+Reentrancy in SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[]) (src/SvmBridgeHub.sol#402-423):
+	External calls:
+	- (token,home,cap,dailyLimit) = tokens.list(asset) (src/SvmBridgeHub.sol#419)
+	- custody.addAsset(asset,token,home,cap,dailyLimit) (src/SvmBridgeHub.sol#420)
+	Event emitted after the call(s):
+	- ActionCarried(f.number,f.relayer) (src/SvmBridgeHub.sol#411)
+	- RelayerChanged(a.target,r.status,r.minFee,r.payee) (src/SvmBridgeHub.sol#684)
+		- _relayerCarried(f.number,a) (src/SvmBridgeHub.sol#413)
+Reentrancy in SvmBridgeHub.fundRewards() (src/SvmBridgeHub.sol#250-255):
+	External calls:
+	- custody.addFees{value: msg.value}() (src/SvmBridgeHub.sol#253)
+	Event emitted after the call(s):
+	- RewardsFunded(msg.sender,msg.value) (src/SvmBridgeHub.sol#254)
+Reentrancy in SvmBridgeHub.signAction(uint256,uint8,address,uint256,BridgeTypes.Sig) (src/SvmBridgeHub.sol#285-311):
+	External calls:
+	- custody.cancelRaises() (src/SvmBridgeHub.sol#307)
+	Event emitted after the call(s):
+	- Paused() (src/SvmBridgeHub.sol#308)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-4
+
+Detector: timestamp
+BridgeMinter.applySetting(uint256) (src/BridgeMinter.sol#352-372) uses timestamp for comparisons
+	Dangerous comparisons:
+	- q.readyAt == 0 || block.timestamp < q.readyAt (src/BridgeMinter.sol#354)
+	- paused || pausedAt >= q.queuedAt (src/BridgeMinter.sol#365)
+BridgeMinter.unpause(uint256,BridgeTypes.ValidatorSet,BridgeTypes.Sig[]) (src/BridgeMinter.sol#416-434) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= pausedAt + unpauseDelay (src/BridgeMinter.sol#421-431)
+SvmBridgeCustody.capOf(uint32) (src/SvmBridgeCustody.sol#211-214) uses timestamp for comparisons
+	Dangerous comparisons:
+	- l.capAt != 0 && block.timestamp >= l.capAt (src/SvmBridgeCustody.sol#213)
+SvmBridgeCustody.dailyLimitOf(uint32) (src/SvmBridgeCustody.sol#216-219) uses timestamp for comparisons
+	Dangerous comparisons:
+	- l.dailyLimitAt != 0 && block.timestamp >= l.dailyLimitAt (src/SvmBridgeCustody.sol#218)
+SvmBridgeHub.signAction(uint256,uint8,address,uint256,BridgeTypes.Sig) (src/SvmBridgeHub.sol#285-311) uses timestamp for comparisons
+	Dangerous comparisons:
+	- a.passedAt == 0 && block.timestamp > a.createdAt + ACTION_LIFETIME (src/SvmBridgeHub.sol#296)
+SvmBridgeHub.applyVote(uint256) (src/SvmBridgeHub.sol#314-356) uses timestamp for comparisons
+	Dangerous comparisons:
+	- a.createdAt < pausedAt (src/SvmBridgeHub.sol#329)
+	- block.timestamp < pausedAt + unpauseDelay && _count(_tally[_actionDigest(nonce,a)],sets.activeHash()) < BridgeTypes.FAST_UNPAUSE_THRESHOLD (src/SvmBridgeHub.sol#331-332)
+	- block.timestamp < a.passedAt + raiseDelay (src/SvmBridgeHub.sol#349)
+SvmBridgeHub.startSetUpdate() (src/SvmBridgeHub.sol#442-447) uses timestamp for comparisons
+	Dangerous comparisons:
+	- relayer = _relayers[sets.operatorOf(msg.sender)].status == RelayerStatus.Listed (src/SvmBridgeHub.sol#443)
+	- ! relayer && ! _isMember(msg.sender) (src/SvmBridgeHub.sol#444)
+	- block.timestamp < sets.lastChange() + setInterval (src/SvmBridgeHub.sol#445)
+	- block.timestamp < sets.lastChange() + 2 * setInterval (src/SvmBridgeHub.sol#445)
+SvmBridgeHub.registerRelayer(uint256,address) (src/SvmBridgeHub.sol#453-467) uses timestamp for comparisons
+	Dangerous comparisons:
+	- expired = r.openNonce != 0 && ! _open(r.openNonce) (src/SvmBridgeHub.sol#459)
+	- r.status == RelayerStatus.None || (r.status == RelayerStatus.Pending && expired) (src/SvmBridgeHub.sol#460)
+SvmBridgeHub._action(uint256) (src/SvmBridgeHub.sol#572-575) uses timestamp for comparisons
+	Dangerous comparisons:
+	- nonce == 0 || nonce > _actions.length (src/SvmBridgeHub.sol#573)
+SvmBridgeHub._checkNewAction(uint8,address,uint256) (src/SvmBridgeHub.sol#628-651) uses timestamp for comparisons
+	Dangerous comparisons:
+	- same != 0 && _open(same) (src/SvmBridgeHub.sol#650)
+SvmBridgeHub._open(uint256) (src/SvmBridgeHub.sol#661-665) uses timestamp for comparisons
+	Dangerous comparisons:
+	- a.passedAt != 0 || block.timestamp <= a.createdAt + ACTION_LIFETIME (src/SvmBridgeHub.sol#664)
+SvmBridgeHub._startRemoval(address) (src/SvmBridgeHub.sol#669-676) uses timestamp for comparisons
+	Dangerous comparisons:
+	- retry = r.status == RelayerStatus.Leaving && ! _open(r.openNonce) (src/SvmBridgeHub.sol#671)
+	- r.status != RelayerStatus.Listed && r.status != RelayerStatus.Pending && ! retry (src/SvmBridgeHub.sol#672)
+SvmBridgeSets.start() (src/SvmBridgeSets.sol#81-92) uses timestamp for comparisons
+	Dangerous comparisons:
+	- i < ops.length (src/SvmBridgeSets.sol#85)
+	- registered * 10 < total * 9 (src/SvmBridgeSets.sol#89)
+SvmBridgeSets.lastChange() (src/SvmBridgeSets.sol#118-121) uses timestamp for comparisons
+	Dangerous comparisons:
+	- created > activatedAt (src/SvmBridgeSets.sol#120)
+SvmBridgeSets.updateNeeded() (src/SvmBridgeSets.sol#158-163) uses timestamp for comparisons
+	Dangerous comparisons:
+	- activeHash == 0 (src/SvmBridgeSets.sol#159)
+SvmBridgeSets.stakesNow() (src/SvmBridgeSets.sol#167-196) uses timestamp for comparisons
+	Dangerous comparisons:
+	- i_scope_0 < current.length (src/SvmBridgeSets.sol#180)
+	- k < live && ! found (src/SvmBridgeSets.sol#182)
+	- found = ops[k] == current[i_scope_0] (src/SvmBridgeSets.sol#183)
+	- ! v.jailed || v.tokens == 0 || v.unbondingHeight <= 0 (src/SvmBridgeSets.sol#187)
+	- uint256(uint64(v.unbondingHeight)) + jailGraceBlocks <= block.number (src/SvmBridgeSets.sol#188)
+SvmBridgeSets._signerOf(address) (src/SvmBridgeSets.sol#203-208) uses timestamp for comparisons
+	Dangerous comparisons:
+	- taken == address(0) || taken == op (src/SvmBridgeSets.sol#207)
+SvmBridgeSets._build(address[],uint256[]) (src/SvmBridgeSets.sol#210-231) uses timestamp for comparisons
+	Dangerous comparisons:
+	- i < n (src/SvmBridgeSets.sol#218)
+	- i_scope_0 < n (src/SvmBridgeSets.sol#223)
+	- k < n (src/SvmBridgeSets.sol#224)
+	- unsorted[k] == signers[i_scope_0] (src/SvmBridgeSets.sol#225)
+SvmBridgeSets._store(uint64,address[],uint256[]) (src/SvmBridgeSets.sol#233-241) uses timestamp for comparisons
+	Dangerous comparisons:
+	- i < signers.length (src/SvmBridgeSets.sol#237)
+SvmBridgeSets._differs(address[],uint16[]) (src/SvmBridgeSets.sol#250-258) uses timestamp for comparisons
+	Dangerous comparisons:
+	- signers.length != _sets[activeHash].signers.length (src/SvmBridgeSets.sol#251)
+	- i < signers.length (src/SvmBridgeSets.sol#252)
+	- a > b (src/SvmBridgeSets.sol#255)
+	- a == 0 || a - b > TOLERANCE (src/SvmBridgeSets.sol#255)
+	- a == 0 || b - a > TOLERANCE (src/SvmBridgeSets.sol#255)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+
+Detector: assembly
+SvmBridgeSets.stakesNow() (src/SvmBridgeSets.sol#167-196) uses assembly
+	- INLINE ASM (src/SvmBridgeSets.sol#192-195)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#assembly-usage
+
+Detector: costly-loop
+SvmBridgeHub._reward(address) (src/SvmBridgeHub.sol#687-691) has costly operations inside a loop:
+	- rewardPool -= amount (src/SvmBridgeHub.sol#689)
+	Calls stack containing the loop:
+		SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[])
+SvmBridgeHub.confirmActions(SvmBridgeHub.CarriedFact[]) (src/SvmBridgeHub.sol#402-423) has costly operations inside a loop:
+	- minter = a.target (src/SvmBridgeHub.sol#415)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#costly-operations-inside-a-loop
+
+Detector: cyclomatic-complexity
+SvmBridgeHub.applyVote(uint256) (src/SvmBridgeHub.sol#314-356) has a high cyclomatic complexity (21).
+SvmBridgeHub._checkNewAction(uint8,address,uint256) (src/SvmBridgeHub.sol#628-651) has a high cyclomatic complexity (18).
+Apportion.weights(address[],uint256[]) (src/lib/Apportion.sol#12-60) has a high cyclomatic complexity (14).
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#cyclomatic-complexity
+
+Detector: low-level-calls
+Low level call in SvmBridgeCustody._send(address,uint256) (src/SvmBridgeCustody.sol#245-248):
+	- (ok,None) = to.call{value: amount}() (src/SvmBridgeCustody.sol#246)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#low-level-calls
+
+Detector: missing-inheritance
+SvmBridgeSets (src/SvmBridgeSets.sol#11-274) should inherit from IActiveWeight (src/SvmBridgeTokens.sol#13-15)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missing-inheritance
+
+Detector: too-many-digits
+SvmBridgeTokens.wrappedAt(uint32) (src/SvmBridgeTokens.sol#171-176) uses literals with too many digits:
+	- code = keccak256(bytes)(abi.encodePacked(type()(WrappedToken).creationCode,abi.encode(t.name,t.symbol,t.decimals))) (src/SvmBridgeTokens.sol#173-174)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#too-many-digits
+
+Detector: cache-array-length
+Loop condition i < _assets.length (src/SvmBridgeCustody.sol#191) should use cached array length instead of referencing `length` member of the storage array.
+ Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#cache-array-length
+. analyzed (40 contracts with 102 detectors), 97 result(s) found
+'forge clean' running (wd: /w/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /w/contracts/evm-bridge)

@@ -1,0 +1,16 @@
+== MinterHalmos.check_pauseNeeds6700_1sig loop=35 limit=90s
+[PASS] check_pauseNeeds6700_1sig(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 43, time: 3.02s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 3.04s
+== MinterHalmos.check_pauseNeeds6700_2sigs loop=35 limit=90s
+[PASS] check_pauseNeeds6700_2sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 167, time: 9.10s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 9.12s
+== MinterHalmos.check_pauseNeeds6700_3sigs loop=35 limit=90s
+[PASS] check_pauseNeeds6700_3sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 967, time: 51.00s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 51.02s
+== MinterHalmos.check_noSignatureNoEffect loop=35 limit=90s
+[PASS] check_noSignatureNoEffect(address[3],uint16[3],uint256) (paths: 11, time: 1.73s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 1.76s
+== MinterHalmos.check_deliverNeeds7500_2sigs loop=35 limit=90s
+[PASS] check_deliverNeeds7500_2sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256,uint256) (paths: 166, time: 15.95s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 15.98s
+== MinterHalmos.check_deliverNeeds7500_3sigs loop=35 limit=90s

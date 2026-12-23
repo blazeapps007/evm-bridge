@@ -1,0 +1,53 @@
+{
+  "fuzzing": {
+    "workers": 3,
+    "workerResetLimit": 20,
+    "timeout": 1500,
+    "testLimit": 0,
+    "shrinkLimit": 3000,
+    "callSequenceLength": 120,
+    "corpusDirectory": "corpus/medusa",
+    "coverageEnabled": true,
+    "coverageFormats": ["html", "lcov"],
+    "targetContracts": ["BridgeFuzz"],
+    "predeployedContracts": { "MockStaking": "0x800" },
+    "targetContractsBalances": ["0x0"],
+    "deployerAddress": "0x30000",
+    "senderAddresses": ["0x10000"],
+    "blockNumberDelayMax": 1,
+    "blockTimestampDelayMax": 1,
+    "blockGasLimit": 12000000000,
+    "transactionGasLimit": 3000000000,
+    "testing": {
+      "stopOnFailedTest": false,
+      "stopOnNoTests": true,
+      "testAllContracts": false,
+      "testViewMethods": false,
+      "verbosity": 0,
+      "assertionTesting": { "enabled": false },
+      "propertyTesting": { "enabled": true, "testPrefixes": ["echidna_"] },
+      "optimizationTesting": { "enabled": false },
+      "excludeFunctionSignatures": [
+        "MockStaking.set(address,uint256,uint8)",
+        "MockStaking.jail(address)",
+        "BridgeFuzzReach.liveRun(uint8,uint256,bool)",
+        "BridgeFuzzReach.check()",
+        "BridgeFuzz.liveRun(uint8,uint256,bool)",
+        "BridgeFuzz.check()",
+        "BridgeFuzzKnown.liveRun(uint8,uint256,bool)",
+        "BridgeFuzzKnown.check()"
+      ]
+    },
+    "chainConfig": {
+      "codeSizeCheckDisabled": true,
+      "cheatCodes": { "cheatCodesEnabled": true, "enableFFI": false },
+      "skipAccountChecks": true
+    }
+  },
+  "compilation": {
+    "platform": "crytic-compile",
+    "platformConfig": { "target": ".", "solcVersion": "", "exportDirectory": "", "args": ["--ignore-compile"] }
+  },
+  "slither": { "useSlither": false },
+  "logging": { "level": "info", "logDirectory": "", "noColor": true }
+}

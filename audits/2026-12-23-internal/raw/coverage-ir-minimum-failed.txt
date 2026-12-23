@@ -1,0 +1,9 @@
+Warning: `--ir-minimum` enables `viaIR` with minimum optimization, which can result in inaccurate source mappings.
+Only use this flag as a workaround if you are experiencing "stack too deep" errors.
+Note that `viaIR` is production ready since Solidity 0.8.13 and above.
+See more: https://github.com/foundry-rs/foundry/issues/3357
+Compiling 64 files with Solc 0.8.28
+Solc 0.8.28 finished in 33.21s
+Error: Compiler run failed:
+Error: Yul exception:Variable _6 is 1 too deep in the stack [ _6 _5 expr_76651_address expr_5 RET expr_9 expr expr_8 _4 expr_1 expr_76687_address expr_12 expr_4 expr_13 _51 _53 expr_76764_functionSelector ]
+No memoryguard was present. Consider using memory-safe assembly only and annotating it via 'assembly ("memory-safe") { ... }'.

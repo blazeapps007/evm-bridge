@@ -3,7 +3,8 @@
 Smart contracts for the bridge between [SteemVM](https://github.com/blazeapps007/SteemVirtualMachine-EVM) (EVM chain ID 81630)
 and BNB Chain (56). SteemVM's validators sign every transfer, with weights that follow their stake.
 
-**Not audited and not on mainnet.** So far it has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
+**Not ready for mainnet.** An [internal audit](audits/2026-12-23-internal/README.md) (23 December 2026, run by AI, not independent) found 4 High and 14
+Medium problems that are not fixed yet. So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 
 | Contract | Chain | Job |
 |---|---|---|

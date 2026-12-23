@@ -1,0 +1,19 @@
+== WrappedHalmos.check_onlyMinterChangesSupply loop=4 limit=400s
+[PASS] check_onlyMinterChangesSupply(address) (paths: 39, time: 1.08s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 1.13s
+== WrappedHalmos.check_mintExact loop=4 limit=400s
+[PASS] check_mintExact(address,address,uint256) (paths: 5, time: 0.11s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.15s
+== WrappedHalmos.check_burnExact loop=4 limit=400s
+[PASS] check_burnExact(address,address,uint256) (paths: 7, time: 0.20s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.25s
+== CustodyFlowHalmos.check_tokenLockReleaseRelease loop=26 limit=400s
+[PASS] check_tokenLockReleaseRelease(uint128,uint128,uint128,uint128,uint128) (paths: 19, time: 1.15s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 1.16s
+== CustodyFlowHalmos.check_tokenLimitNextDay loop=26 limit=400s
+[PASS] check_tokenLimitNextDay(uint128,uint128,uint128,uint128,uint128) (paths: 15, time: 0.98s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 0.99s
+== CustodyFlowHalmos.check_cancelRaises loop=26 limit=400s
+[PASS] check_cancelRaises(uint128,uint128,uint256,uint256,uint32,uint32) (paths: 61, time: 9.80s, bounds: [])
+Symbolic test result: 1 passed; 0 failed; time: 9.81s
+ALLDONE

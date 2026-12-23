@@ -1,0 +1,193 @@
+Warning: optimizer settings and `viaIR` have been disabled for accurate coverage reports.
+If you encounter "stack too deep" errors, consider using `--ir-minimum` which enables `viaIR` with minimum optimization resolving most of the errors
+Compiling 64 files with Solc 0.8.28
+Solc 0.8.28 finished in 3.80s
+Compiler run successful with warnings:
+Warning (2519): This declaration shadows an existing declaration.
+   --> test/Base.t.sol:282:64:
+    |
+282 |     function bundle(T.ValidatorSet memory set, bytes32 digest, uint256[] memory who)
+    |                                                                ^^^^^^^^^^^^^^^^^^^^
+Note: The shadowed declaration is here:
+   --> test/Base.t.sol:325:5:
+    |
+325 |     function who(uint256 a) internal pure returns (uint256[] memory w) {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+Note: The shadowed declaration is here:
+   --> test/Base.t.sol:330:5:
+    |
+330 |     function who(uint256 a, uint256 b) internal pure returns (uint256[] memory w) {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+Note: The shadowed declaration is here:
+   --> test/Base.t.sol:335:5:
+    |
+335 |     function who(uint256 a, uint256 b, uint256 c) internal pure returns (uint256[] memory w) {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+Note: The shadowed declaration is here:
+   --> test/Base.t.sol:340:5:
+    |
+340 |     function who(uint256 a, uint256 b, uint256 c, uint256 d) internal pure returns (uint256[] memory w) {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Analysing contracts...
+Running tests...
+
+Ran 22 tests for test/Flow.t.sol:FlowTest
+[PASS] testFuzz_roundTrip(uint256,uint256) (runs: 256, μ: 2127889, ~: 2131572)
+[PASS] test_amountRules() (gas: 198305)
+[PASS] test_badRecipientBlocksOnlyItself() (gas: 2561786)
+[PASS] test_badRecipientsRefused() (gas: 1797167)
+[PASS] test_changedFieldsFail() (gas: 508584)
+[PASS] test_conflictingFactsCountApart() (gas: 2185519)
+[PASS] test_deliverNeeds7500() (gas: 749583)
+[PASS] test_doubleConfirmRefused() (gas: 1708319)
+[PASS] test_highSRefused() (gas: 353922)
+[PASS] test_payoutOnceAndOnlyByValidatorOrRecipient() (gas: 1993517)
+[PASS] test_raiseFee() (gas: 1551773)
+[PASS] test_readyAt7500Only() (gas: 920781)
+[PASS] test_sameSignerCantCountTwice() (gas: 342016)
+[PASS] test_sbdRoundTrip() (gas: 1823280)
+[PASS] test_secondDeliveryFails() (gas: 1218685)
+[PASS] test_signatureUselessOnOtherChainOrContract() (gas: 15970832)
+[PASS] test_snapshot() (gas: 3853027)
+[PASS] test_startState() (gas: 138919)
+[PASS] test_steemRoundTrip() (gas: 2391185)
+[PASS] test_strangersCantReport() (gas: 1785612)
+[PASS] test_strangersCantTouchCustody() (gas: 107854)
+[PASS] test_strangersOnMinter() (gas: 655898)
+Suite result: ok. 22 passed; 0 failed; 0 skipped; finished in 1.32s (1.30s CPU time)
+
+Ran 1 test for test/Invariant.t.sol:InvariantTest
+[PASS] invariant_alwaysBacked() (runs: 32, calls: 1920, reverts: 386)
+
+╭---------------+-----------+-------+---------+----------╮
+| Contract      | Selector  | Calls | Reverts | Discards |
++========================================================+
+| InvariantTest | doConfirm | 233   | 16      | 0        |
+|---------------+-----------+-------+---------+----------|
+| InvariantTest | doDeliver | 254   | 126     | 0        |
+|---------------+-----------+-------+---------+----------|
+| InvariantTest | doDeposit | 236   | 64      | 0        |
+|---------------+-----------+-------+---------+----------|
+| InvariantTest | doLimit   | 227   | 23      | 0        |
+|---------------+-----------+-------+---------+----------|
+| InvariantTest | doOut     | 234   | 30      | 0        |
+|---------------+-----------+-------+---------+----------|
+| InvariantTest | doPay     | 239   | 122     | 0        |
+|---------------+-----------+-------+---------+----------|
+| InvariantTest | doReturn  | 258   | 5       | 0        |
+|---------------+-----------+-------+---------+----------|
+| InvariantTest | doTime    | 239   | 0       | 0        |
+╰---------------+-----------+-------+---------+----------╯
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 2.66s (2.61s CPU time)
+
+Ran 22 tests for test/Sets.t.sol:SetsTest
+[PASS] testFuzz_weights(uint256,uint8) (runs: 256, μ: 895500, ~: 221777)
+[PASS] test_claimOnlyOwn() (gas: 1516841)
+[PASS] test_digestVectors() (gas: 98532)
+[PASS] test_dropOnlyJailedOrUnbonded() (gas: 386728)
+[PASS] test_emptyListCanBeRefilled() (gas: 2320587)
+[PASS] test_expiredRequestCanBeRepeated() (gas: 414098)
+[PASS] test_handoverWhenOldSetLeft() (gas: 2441067)
+[PASS] test_keyRotation() (gas: 4104129)
+[PASS] test_operatorAddressAlreadyUsedAsKey() (gas: 1398801)
+[PASS] test_pendingMembersCanSign() (gas: 3730707)
+[PASS] test_registrationRules() (gas: 413891)
+[PASS] test_relayerJoinsCarriedByAnother() (gas: 1498658)
+[PASS] test_relayerLeavesAndReturns() (gas: 3434196)
+[PASS] test_replacedProposalCanStillActivate() (gas: 3067905)
+[PASS] test_setNeeds7500OfCurrent() (gas: 1826152)
+[PASS] test_shortJailKeepsWeight() (gas: 3427158)
+[PASS] test_smallMoveIsIgnored() (gas: 1161620)
+[PASS] test_stakeChangeUpdatesWeights() (gas: 5511684)
+[PASS] test_startNeeds90Percent() (gas: 25793223)
+[PASS] test_unregisteredStillCounts() (gas: 2491166)
+[PASS] test_vectors() (gas: 1849325)
+[PASS] test_whoMayStartAndWhen() (gas: 1204503)
+Suite result: ok. 22 passed; 0 failed; 0 skipped; finished in 1.60s (1.58s CPU time)
+
+Ran 20 tests for test/Tokens.t.sol:TokensTest
+[PASS] test_badDescriptions() (gas: 3713148)
+[PASS] test_closeSherpa() (gas: 5683504)
+[PASS] test_closeTokenFromBNB() (gas: 6589883)
+[PASS] test_eachFunctionOnlyForItsTokens() (gas: 3469074)
+[PASS] test_feeOnTransferRefused() (gas: 3907818)
+[PASS] test_firstListMustMatchCustody() (gas: 1485397)
+[PASS] test_firstTokenNames() (gas: 82794)
+[PASS] test_firstTokens() (gas: 219363)
+[PASS] test_laterTokenLimits() (gas: 5154947)
+[PASS] test_listTokenFromBNB() (gas: 5663683)
+[PASS] test_listTokenFromSteemVM() (gas: 5775928)
+[PASS] test_longTokenNames() (gas: 15849531)
+[PASS] test_noVoteWithoutChange() (gas: 146433)
+[PASS] test_notListedWhilePaused() (gas: 2865321)
+[PASS] test_relayerCantChangeTheToken() (gas: 1292616)
+[PASS] test_sameTokenTwice() (gas: 2695178)
+[PASS] test_sherpaRoundTrip() (gas: 2254444)
+[PASS] test_vaultLimits() (gas: 5218937)
+[PASS] test_voteNeedsTheDescribedHash() (gas: 253491)
+[PASS] test_wrongDecimalsStopOnBNB() (gas: 1075925)
+Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 160.13ms (142.30ms CPU time)
+
+Ran 1 test for test/Votes.t.sol:PauseThresholdTest
+[PASS] test_6699cannot_6700can() (gas: 797382)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 16.61ms (3.24ms CPU time)
+
+Ran 23 tests for test/Votes.t.sol:VotesTest
+[PASS] test_attackDrill() (gas: 11888488)
+[PASS] test_cantVoteTwiceOrOnOtherContent() (gas: 397653)
+[PASS] test_capBelowSupplyOnlyStopsNewTransfers() (gas: 2745703)
+[PASS] test_capStopsLocking() (gas: 695031)
+[PASS] test_custodyReleaseLimit() (gas: 3893153)
+[PASS] test_hubOnlySettings() (gas: 1601572)
+[PASS] test_hugeNonceRefused() (gas: 116782)
+[PASS] test_lowerIsImmediateAndDropsWaitingRaise() (gas: 1792300)
+[PASS] test_migrateWhilePaused() (gas: 12724184)
+[PASS] test_mintDailyLimitIsNet() (gas: 3483769)
+[PASS] test_oldActionCantReplaceNewer() (gas: 1601987)
+[PASS] test_oldPauseAndUnpauseSignaturesAreUseless() (gas: 2694092)
+[PASS] test_oneOpenActionPerChange() (gas: 323983)
+[PASS] test_onlyGovChangesController() (gas: 163295)
+[PASS] test_pauseStopsEverythingButRecording() (gas: 5585524)
+[PASS] test_raiseCapWaits48h() (gas: 1212021)
+[PASS] test_repauseRestartsTheWait() (gas: 2323019)
+[PASS] test_replacementMustNameThisContract() (gas: 14310561)
+[PASS] test_replacementTakesOverLaterChanges() (gas: 17760736)
+[PASS] test_rewards() (gas: 2240524)
+[PASS] test_rpcList() (gas: 1620390)
+[PASS] test_unpauseWaitsOr90Percent() (gas: 2014615)
+[PASS] test_votesExpire() (gas: 1104155)
+Suite result: ok. 23 passed; 0 failed; 0 skipped; finished in 203.37ms (186.86ms CPU time)
+
+Ran 6 test suites in 5.98s (5.96s CPU time): 89 tests passed, 0 failed, 0 skipped (89 total tests)
+
+╭--------------------------+--------------------+--------------------+------------------+------------------╮
+| File                     | % Lines            | % Statements       | % Branches       | % Funcs          |
++==========================================================================================================+
+| src/BridgeMinter.sol     | 97.65% (249/255)   | 95.31% (325/341)   | 80.88% (55/68)   | 92.31% (36/39)   |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/BridgeVault.sol      | 100.00% (21/21)    | 95.45% (21/22)     | 66.67% (2/3)     | 100.00% (6/6)    |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/SvmBridgeCustody.sol | 96.30% (104/108)   | 94.40% (118/125)   | 80.00% (20/25)   | 89.47% (17/19)   |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/SvmBridgeHub.sol     | 96.58% (311/322)   | 91.49% (441/482)   | 68.85% (84/122)  | 97.87% (46/47)   |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/SvmBridgeRpcs.sol    | 97.44% (38/39)     | 93.85% (61/65)     | 55.56% (5/9)     | 100.00% (8/8)    |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/SvmBridgeSets.sol    | 97.08% (133/137)   | 98.01% (197/201)   | 80.00% (20/25)   | 91.30% (21/23)   |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/SvmBridgeTokens.sol  | 97.85% (91/93)     | 97.89% (139/142)   | 89.47% (17/19)   | 94.12% (16/17)   |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/WrappedToken.sol     | 100.00% (20/20)    | 94.12% (16/17)     | 50.00% (1/2)     | 100.00% (7/7)    |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/lib/Apportion.sol    | 100.00% (38/38)    | 96.61% (57/59)     | 60.00% (3/5)     | 100.00% (1/1)    |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/lib/BridgeTypes.sol  | 100.00% (24/24)    | 95.83% (23/24)     | 50.00% (1/2)     | 100.00% (11/11)  |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| src/lib/RollingNet.sol   | 100.00% (6/6)      | 100.00% (7/7)      | 100.00% (0/0)    | 100.00% (2/2)    |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| test/Base.t.sol          | 98.31% (290/295)   | 98.25% (337/343)   | 95.24% (20/21)   | 96.00% (48/50)   |
+|--------------------------+--------------------+--------------------+------------------+------------------|
+| Total                    | 97.57% (1325/1358) | 95.30% (1742/1828) | 75.75% (228/301) | 95.22% (219/230) |
+╰--------------------------+--------------------+--------------------+------------------+------------------╯

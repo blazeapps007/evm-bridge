@@ -1,0 +1,11 @@
+== ApportionHalmos.check_weights2 loop=5 limit=600s
+[PASS] check_weights2(address,address,uint8,uint8) (paths: 333, time: 456.04s, bounds: [])
+WARNING  check_weights2(address,address,uint8,uint8): paths have not been fully 
+         explored due to the loop unrolling bound: 5                            
+         (see https://github.com/a16z/halmos/wiki/warnings#loop-bound)          
+Symbolic test result: 1 passed; 0 failed; time: 456.06s
+== ApportionHalmos.check_weights3 loop=5 limit=600s
+TIMEOUT after 600s
+== ApportionHalmos.check_weights2wide loop=5 limit=600s
+TIMEOUT after 600s
+ALLDONE
