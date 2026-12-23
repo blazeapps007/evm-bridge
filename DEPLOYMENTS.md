@@ -3,7 +3,8 @@
 **Testnets only. There is no mainnet deployment yet**, so any "SteemVM bridge" on BNB Chain mainnet is not ours. The tokens below have
 no value.
 
-Both deployments use the contracts as of commit `b66901b` (OpenZeppelin 5.7.0). Addresses checked on 23 December 2026.
+Both deployments use the contracts as of commit `b66901b` (OpenZeppelin 5.7.0), **without the [audit fixes](audits/2026-12-23-internal/FIXES.md)**. Current
+contracts and oracles don't work with them. Addresses checked on 23 December 2026.
 
 ## BNB testnet (chain ID 97)
 

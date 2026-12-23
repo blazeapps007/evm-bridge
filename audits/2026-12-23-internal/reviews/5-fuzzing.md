@@ -4,7 +4,7 @@ Stateful property fuzzing of the whole bridge: hub, sets, RPC list, token list a
 on the BNB side. Contracts at commit b98609c, main repository at 9d29a29. The contracts were not changed.
 
 The harness is in [`fuzz/`](../fuzz) (how to run it: its `README.md`). The proofs are in
-[`test/audit/FuzzFindings.t.sol`](../../../test/audit/FuzzFindings.t.sol) and run on the unchanged contracts:
+[`test/audit/FuzzFindings.t.sol`](https://github.com/blazeapps007/evm-bridge/tree/6f3e5d4436cca4af65fbc77610ab39c62c860c23/test/audit/FuzzFindings.t.sol) and run on the unchanged contracts:
 
     ./forge.sh test --match-contract FuzzFindingsTest -vv      # 9 passed
 

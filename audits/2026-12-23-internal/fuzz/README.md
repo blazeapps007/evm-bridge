@@ -1,5 +1,7 @@
 # Stateful fuzzing of the whole bridge
 
+**This harness fits the contracts at commit `6f3e5d4`, before the [fixes](../FIXES.md).** It doesn't build with later ones.
+
 One harness for Echidna, Medusa and Foundry. It deploys both sides in one EVM (hub, sets, RPC list, token list, custody; minter, vault, wrapped
 tokens), a mock staking precompile at `0x…0800`, and five validators with known keys (up to eight later). The fuzzer calls the steps that
 users, validators and relayers take, in any order, with part of the validators taking part, plus steps of badly behaving ones.
@@ -34,7 +36,7 @@ Corpus, coverage and logs go to `corpus/`.
 
 - **Two chains in one EVM.** Echidna (hevm) has no cheatcode for the chain ID. `prepare.sh` copies the contracts to `src/gen` and replaces
   `block.chainid` by `uint256(56)` in `BridgeMinter.sol` (two places). That is the only difference; every problem found is confirmed
-  by a Foundry test on the unchanged contracts ([`test/audit/FuzzFindings.t.sol`](../../../test/audit/FuzzFindings.t.sol)).
+  by a Foundry test on the unchanged contracts ([`test/audit/FuzzFindings.t.sol`](https://github.com/blazeapps007/evm-bridge/tree/6f3e5d4436cca4af65fbc77610ab39c62c860c23/test/audit/FuzzFindings.t.sol)).
 - **Size.** The harness contains every contract, far more than 24 KB: `codeSize: 0xffffffff` (Echidna), `codeSizeCheckDisabled` (Medusa).
 - **Gas.** One action can be a whole procedure (up to about 25 million): transaction limit 3 billion, block limit 12 billion.
 - **via_ir.** Kept, with the contracts' own settings, so the fuzzed code is what the compiler makes for deployment. One forge build with

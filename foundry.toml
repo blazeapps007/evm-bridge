@@ -5,7 +5,7 @@ script = "script"
 out = "out"
 libs = ["lib"]
 solc_version = "0.8.28"
-# Both chains run newer forks; shanghai keeps the bytecode valid on either.
+# Both chains run newer forks than this.
 evm_version = "cancun" # OpenZeppelin 5.7 needs mcopy; SteemVM, BNB Chain and Sepolia have it
 optimizer = true
 optimizer_runs = 1 # smallest code: the hub is close to the 24 KB limit

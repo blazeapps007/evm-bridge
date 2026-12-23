@@ -6,7 +6,7 @@
 | **Code** | [`b98609c`](https://github.com/blazeapps007/evm-bridge/tree/b98609cdf5f37be0a974f41432e3a6164f6b40e6), all of `src/` (12 files, about 2,570 lines) |
 | **Also read** | Specification and Go oracle in [SteemVirtualMachine-EVM](https://github.com/blazeapps007/SteemVirtualMachine-EVM/tree/9d29a29276c30c9714132f224eba8c91a900f8a7) at `9d29a29`, where a contract's safety depends on them |
 | **Result** | **Not ready for mainnet.** 4 High findings must be fixed first |
-| **Fixed so far** | None. This report describes the code as it was audited |
+| **Fixed since** | See [FIXES.md](FIXES.md). This report describes the code as it was audited |
 
 > **This is an internal audit, run by AI (Claude) for the project's own team. It is not an independent audit** and doesn't replace one. The same
 > AI also helped write these contracts, so it may share their blind spots. An outside audit is still needed before mainnet.
@@ -76,7 +76,7 @@ function switched off. *Medium:* a temporary freeze, a limit bypassed, or loss u
 **Accepted by design, and not counted as findings:** validators with 75% of the weight can do anything within the daily limits; 67% can pause; more than 33% can block a pause;
 there is no slashing yet; withdrawals have no refund.
 
-**Proofs.** Tests named below are in [`test/audit/`](../../test/audit). Those for findings pass when the problem **exists**, so after a fix they must be turned around.
+**Proofs.** Tests named below are in [`test/audit/`](https://github.com/blazeapps007/evm-bridge/tree/6f3e5d4436cca4af65fbc77610ab39c62c860c23/test/audit) at commit `6f3e5d4`; later commits have regression tests instead. Those for findings pass when the problem **exists**, so after a fix they must be turned around.
 
 ---
 
@@ -385,5 +385,5 @@ The fixes to the hub and `BridgeMinter` need new contracts. No upgrade of the ex
 |---|---|
 | [`reviews/`](reviews) | The five reviewers' own reports, unedited except for local file paths. Their IDs and some ratings differ from this report, which is the final word |
 | [`raw/`](raw) | Tool output |
-| [`../../test/audit/`](../../test/audit) | All proofs and new tests. Run `./forge.sh test --match-path "test/audit/*"` |
+| [`test/audit/` at `6f3e5d4`](https://github.com/blazeapps007/evm-bridge/tree/6f3e5d4436cca4af65fbc77610ab39c62c860c23/test/audit) | All proofs and new tests. Run `./forge.sh test --match-path "test/audit/*"` |
 | [`../../audits/2026-12-23-internal/fuzz/`](fuzz) | The fuzzing harness, with instructions |
