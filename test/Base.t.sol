@@ -146,7 +146,7 @@ abstract contract BaseTest is Test {
     WrappedToken wSHERPA;
     address alice = makeAddr("alice");
     address bob = makeAddr("bob");
-    address relayer;
+    address messenger;
 
     function stakeTable() internal virtual returns (uint256[] memory s) {
         s = new uint256[](5); // weights equal stakes: 7499 and 7500 are both reachable
@@ -172,8 +172,8 @@ abstract contract BaseTest is Test {
         vm.deal(alice, 1_000_000 * ONE);
         sbd.mint(alice, 100_000 * ONE);
         sherpa.mint(alice, 10_000_000 * ONE);
-        joinRelayer(0);
-        relayer = vals[0].op;
+        joinMessenger(0);
+        messenger = vals[0].op;
     }
 
     function addValidator(string memory name, uint256 stake) internal returns (uint256 i) {
@@ -221,8 +221,8 @@ abstract contract BaseTest is Test {
         c.unpauseDelay = 48 hours;
         c.setInterval = 24 hours;
         c.jailGraceBlocks = 14_400;
-        c.relayerMinBalance = 5e15;
-        c.relayReward = 2 * ONE;
+        c.messengerMinBalance = 5e15;
+        c.messengerReward = 2 * ONE;
         hub = new SvmBridgeHub(c, rpcList());
         assertEq(address(hub), hubAddr);
         sets = hub.sets();
@@ -311,7 +311,7 @@ abstract contract BaseTest is Test {
         }
     }
 
-    /// @dev Same, but from what's stored on the hub, as a real relayer does.
+    /// @dev Same, but from what's stored on the hub, as a real messenger does.
     function stored(T.ValidatorSet memory set, bytes32 digest) internal view returns (T.Sig[] memory out) {
         (address[] memory signers, T.Sig[] memory sigs,) = hub.signaturesOf(digest);
         out = new T.Sig[](signers.length);
@@ -390,13 +390,13 @@ abstract contract BaseTest is Test {
         SvmBridgeHub.Withdrawal memory w = hub.withdrawal(id);
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.withdrawalDigest(id));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, w.asset, w.to, w.amount, set, s);
     }
 
     function confirmDelivery(uint256 id, uint256[] memory w) internal {
         SvmBridgeHub.CarriedFact[] memory f = new SvmBridgeHub.CarriedFact[](1);
-        f[0] = SvmBridgeHub.CarriedFact(id, relayer);
+        f[0] = SvmBridgeHub.CarriedFact(id, messenger);
         for (uint256 i; i < w.length; ++i) {
             vm.prank(vals[w[i]].signer);
             hub.confirmDeliveries(f);
@@ -479,7 +479,7 @@ abstract contract BaseTest is Test {
 
     /// @dev Carries a passed vote to BNB with the signatures stored on the hub.
     function carry(uint256 number) internal {
-        carryBy(number, relayer);
+        carryBy(number, messenger);
     }
 
     function carryBy(uint256 number, address by) internal {
@@ -494,8 +494,8 @@ abstract contract BaseTest is Test {
         if (a.kind == T.PAUSE) minter.pause(nonce, set, s);
         else if (a.kind == T.UNPAUSE) minter.unpause(nonce, a.value, set, s);
         else if (a.kind == T.MIGRATE) minter.migrate(nonce, a.target, set, s);
-        else if (a.kind == T.ADD_RELAYER) minter.addRelayer(nonce, a.target, set, s);
-        else if (a.kind == T.REMOVE_RELAYER) minter.removeRelayer(nonce, a.target, set, s);
+        else if (a.kind == T.ADD_MESSENGER) minter.addMessenger(nonce, a.target, set, s);
+        else if (a.kind == T.REMOVE_MESSENGER) minter.removeMessenger(nonce, a.target, set, s);
         else if (a.kind == T.ADD_TOKEN) minter.addToken(nonce, asset, t, set, s);
         else minter.queueSetting(nonce, a.kind, a.target, a.value, set, s);
         vm.chainId(LOCAL);
@@ -516,18 +516,18 @@ abstract contract BaseTest is Test {
         n = vote(T.MIGRATE, address(next), 0, w);
         carry(n);
         vm.warp(block.timestamp + 7 days);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
-        confirmAction(n, relayer, w);
+        confirmAction(n, messenger, w);
         minter = next;
     }
 
     /// @dev Queues a signed set on BNB, waits, and puts it into effect.
     function installSet(T.ValidatorSet memory next, T.ValidatorSet memory old, T.Sig[] memory s) internal {
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.updateValidatorSet(next, old, s);
         vm.warp(block.timestamp + 6 hours);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySet();
     }
 
@@ -537,7 +537,7 @@ abstract contract BaseTest is Test {
         asset = tokens.describe(t);
         uint256 n = vote(T.ADD_TOKEN, T.assetTarget(asset), uint256(T.tokenHash(t)), who(0, 1, 2));
         carry(n);
-        confirmAction(n, relayer, who(0, 1, 2));
+        confirmAction(n, messenger, who(0, 1, 2));
     }
 
     function pay(uint256 number) internal {
@@ -554,22 +554,22 @@ abstract contract BaseTest is Test {
         }
     }
 
-    /// @dev Full join: ask on the hub, validators approve, the relayer carries its own approval.
-    function joinRelayer(uint256 i) internal {
+    /// @dev Full join: ask on the hub, validators approve, the messenger carries its own approval.
+    function joinMessenger(uint256 i) internal {
         vm.prank(vals[i].signer);
-        hub.registerRelayer(0);
+        hub.registerMessenger(0);
         uint256 number = votes.count();
         voteOpen(number, who(0, 1, 2));
         carryBy(number, vals[i].op);
         confirmAction(number, vals[i].op, who(0, 1, 2));
     }
 
-    function statusOf(address op) internal view returns (SvmBridgeHub.RelayerStatus) {
+    function statusOf(address op) internal view returns (SvmBridgeHub.MessengerStatus) {
         return infoOf(op).status;
     }
 
-    function infoOf(address op) internal view returns (SvmBridgeHub.RelayerInfo memory r) {
-        (address[] memory list, SvmBridgeHub.RelayerInfo[] memory infos) = hub.relayers();
+    function infoOf(address op) internal view returns (SvmBridgeHub.MessengerInfo memory r) {
+        (address[] memory list, SvmBridgeHub.MessengerInfo[] memory infos) = hub.messengers();
         for (uint256 i; i < list.length; ++i) {
             if (list[i] == op) return infos[i];
         }

@@ -12,9 +12,9 @@ import {BridgeVault} from "./BridgeVault.sol";
 /// signatures and burns them on the way back. Tokens whose home is BNB Chain are locked in its vault and
 /// released instead. It holds no funds itself, has no owner and can't be upgraded.
 ///
-/// The public can only call `returnTokens` and `depositTokens`. Every other write needs a caller on the relayer
+/// The public can only call `returnTokens` and `depositTokens`. Every other write needs a caller on the messenger
 /// list AND the validators' signatures (`applySetting` and `applySet` finish something they already signed). Two
-/// exceptions: a new relayer may carry its own approval, and any key in the validator set may carry a pause.
+/// exceptions: a new messenger may carry its own approval, and any key in the validator set may carry a pause.
 contract BridgeMinter is ReentrancyGuard {
     using RollingNet for RollingNet.Window;
 
@@ -38,7 +38,7 @@ contract BridgeMinter is ReentrancyGuard {
         uint256 id;
         uint32 asset;
         address to;
-        address relayer;
+        address messenger;
         uint64 blockNumber;
         uint256 amount;
     }
@@ -52,7 +52,7 @@ contract BridgeMinter is ReentrancyGuard {
     }
 
     struct Carried {
-        address relayer;
+        address messenger;
         uint64 blockNumber;
         bytes32 actionHash;
     }
@@ -74,7 +74,7 @@ contract BridgeMinter is ReentrancyGuard {
 
     struct ActionView {
         uint256 nonce;
-        address relayer; // zero = not carried yet
+        address messenger; // zero = not carried yet
         uint64 blockNumber;
         bytes32 actionHash;
     }
@@ -126,8 +126,8 @@ contract BridgeMinter is ReentrancyGuard {
     uint64 public pausedAt;
     uint256 public lifted; // every pause up to this nonce is over
     address public migratedTo;
-    address[] internal _relayers;
-    mapping(address => uint256 indexPlusOne) internal _relayerIndex;
+    address[] internal _messengers;
+    mapping(address => uint256 indexPlusOne) internal _messengerIndex;
 
     uint32[] internal _assetIds;
     mapping(uint32 asset => Asset) public assets;
@@ -141,19 +141,19 @@ contract BridgeMinter is ReentrancyGuard {
     mapping(uint256 nonce => Queued) public queued;
     mapping(bytes32 group => uint256) public lastNonce;
 
-    event Delivered(uint256 indexed id, uint32 indexed asset, address indexed to, uint256 amount, address relayer);
+    event Delivered(uint256 indexed id, uint32 indexed asset, address indexed to, uint256 amount, address messenger);
     event Returned(uint256 indexed number, uint32 indexed asset, address indexed sender, address to, uint256 amount);
-    event ValidatorSetQueued(uint64 indexed nonce, bytes32 setHash, uint256 readyAt, address relayer);
-    event ValidatorSetUpdated(uint64 indexed nonce, bytes32 setHash, address relayer);
-    event ActionCarried(uint256 indexed nonce, uint8 indexed kind, address target, uint256 value, address relayer);
+    event ValidatorSetQueued(uint64 indexed nonce, bytes32 setHash, uint256 readyAt, address messenger);
+    event ValidatorSetUpdated(uint64 indexed nonce, bytes32 setHash, address messenger);
+    event ActionCarried(uint256 indexed nonce, uint8 indexed kind, address target, uint256 value, address messenger);
     event SettingApplied(uint256 indexed nonce, uint8 indexed kind, address target, uint256 value);
     event TokenAdded(uint32 indexed asset, address indexed token, bool home, string symbol);
-    event RelayerAdded(address indexed relayer);
-    event RelayerRemoved(address indexed relayer);
+    event MessengerAdded(address indexed messenger);
+    event MessengerRemoved(address indexed messenger);
     event Paused(uint256 indexed nonce);
     event Unpaused(uint256 indexed nonce);
 
-    error OnlyRelayer();
+    error OnlyMessenger();
     error AlreadyDelivered();
     error IsPaused();
     error NotPaused();
@@ -176,13 +176,13 @@ contract BridgeMinter is ReentrancyGuard {
     error NotReady();
     error Migrated();
 
-    modifier onlyRelayer() {
-        if (!isRelayer(msg.sender)) revert OnlyRelayer();
+    modifier onlyMessenger() {
+        if (!isMessenger(msg.sender)) revert OnlyMessenger();
         _;
     }
 
     /// @param first The tokens listed from the start, with the IDs 0, 1, …. Empty when replacing `previous_`:
-    /// this contract then takes over the tokens, vault, validator set and relayers when the migration ends.
+    /// this contract then takes over the tokens, vault, validator set and messengers when the migration ends.
     constructor(
         BridgeTypes.ValidatorSet memory set,
         address svmHub_,
@@ -218,7 +218,7 @@ contract BridgeMinter is ReentrancyGuard {
     }
 
     /// @notice The last step of a migration, called by the contract this one replaces. Takes over its list of
-    /// tokens with their limits and what was paid out today, the validator set, the relayers and a pause.
+    /// tokens with their limits and what was paid out today, the validator set, the messengers and a pause.
     /// Transfers already delivered stay known through `previous`. Raises and set updates that were waiting
     /// there are dropped: they need new signatures.
     function adopt() external {
@@ -227,9 +227,9 @@ contract BridgeMinter is ReentrancyGuard {
         (setNonce, setBlock, setCarrier, setHash) = (p.setNonce(), uint64(block.number), p.setCarrier(), p.setHash());
         (paused, pausedAt, lifted) = (p.paused(), p.pausedAt(), p.lifted());
         lastNonce[_group(BridgeTypes.PAUSE, address(0))] = p.lastPause();
-        address[] memory r = p.relayers();
+        address[] memory r = p.messengers();
         for (uint256 i; i < r.length; ++i) {
-            _addRelayer(r[i]);
+            _addMessenger(r[i]);
         }
         uint32[] memory ids = p.assetIds();
         for (uint256 i; i < ids.length; ++i) {
@@ -270,10 +270,10 @@ contract BridgeMinter is ReentrancyGuard {
         vault.lock(a.token, msg.sender, amount);
     }
 
-    // --------------------------------------------------------------- relayers
+    // --------------------------------------------------------------- messengers
 
     /// @notice Mints a signed withdrawal, or releases it if the token's home is this chain. The delivered check
-    /// comes first, so a second relayer wastes little gas.
+    /// comes first, so a second messenger wastes little gas.
     function deliver(
         uint256 id,
         uint32 asset,
@@ -281,7 +281,7 @@ contract BridgeMinter is ReentrancyGuard {
         uint256 amount,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
-    ) external onlyRelayer nonReentrant {
+    ) external onlyMessenger nonReentrant {
         if (delivered(id)) revert AlreadyDelivered();
         if (paused) revert IsPaused();
         if (amount == 0) revert BadAmount();
@@ -304,7 +304,7 @@ contract BridgeMinter is ReentrancyGuard {
         BridgeTypes.ValidatorSet calldata next,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
-    ) external onlyRelayer {
+    ) external onlyMessenger {
         if (migratedTo != address(0)) revert Migrated();
         if (nextSet.readyAt != 0) revert AlreadyQueued();
         if (next.nonce != setNonce + 1) revert StaleNonce();
@@ -316,7 +316,7 @@ contract BridgeMinter is ReentrancyGuard {
     }
 
     /// @notice Puts the queued validator set into effect once its wait is over.
-    function applySet() external onlyRelayer {
+    function applySet() external onlyMessenger {
         if (migratedTo != address(0)) revert Migrated();
         NextSet memory n = nextSet;
         if (n.readyAt == 0 || block.timestamp < n.readyAt) revert NotReady();
@@ -332,7 +332,7 @@ contract BridgeMinter is ReentrancyGuard {
         BridgeTypes.Token calldata token,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
-    ) external onlyRelayer nonReentrant {
+    ) external onlyMessenger nonReentrant {
         if (paused) revert IsPaused();
         _action(
             nonce,
@@ -356,7 +356,7 @@ contract BridgeMinter is ReentrancyGuard {
         uint256 value,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
-    ) external onlyRelayer {
+    ) external onlyMessenger {
         if (kind != BridgeTypes.SET_TOKEN_OPEN && (kind < BridgeTypes.SET_CAP || kind > BridgeTypes.SET_MIN_AMOUNT)) {
             revert BadKind();
         }
@@ -384,7 +384,7 @@ contract BridgeMinter is ReentrancyGuard {
         address newMinter,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
-    ) external onlyRelayer {
+    ) external onlyMessenger {
         if (newMinter != address(this)) {
             BridgeMinter n = BridgeMinter(newMinter);
             if (
@@ -401,7 +401,7 @@ contract BridgeMinter is ReentrancyGuard {
 
     /// @notice Applies a queued raise or migration once its wait is over. A pause cancels waiting raises;
     /// a newer signed value for the same setting replaces an older one.
-    function applySetting(uint256 nonce) external onlyRelayer {
+    function applySetting(uint256 nonce) external onlyMessenger {
         Queued memory q = queued[nonce];
         if (q.readyAt == 0 || block.timestamp < q.readyAt) revert NotReady();
         if (lastNonce[_group(q.kind, q.target)] != nonce) revert StaleNonce();
@@ -424,48 +424,48 @@ contract BridgeMinter is ReentrancyGuard {
         emit SettingApplied(nonce, q.kind, q.target, q.value);
     }
 
-    /// @notice Lists a relayer. The relayer may carry its own approval, so an empty list can be refilled.
-    function addRelayer(
+    /// @notice Lists a messenger. The messenger may carry its own approval, so an empty list can be refilled.
+    function addMessenger(
         uint256 nonce,
-        address relayer,
+        address messenger,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
     ) external {
-        if (!isRelayer(msg.sender) && msg.sender != relayer) revert OnlyRelayer();
-        _action(nonce, BridgeTypes.ADD_RELAYER, relayer, 0, set, sigs, BridgeTypes.THRESHOLD);
-        _addRelayer(relayer);
+        if (!isMessenger(msg.sender) && msg.sender != messenger) revert OnlyMessenger();
+        _action(nonce, BridgeTypes.ADD_MESSENGER, messenger, 0, set, sigs, BridgeTypes.THRESHOLD);
+        _addMessenger(messenger);
     }
 
-    /// @notice Takes a relayer off the list. It may carry its own removal, listed or not: if thieves emptied the
-    /// list, SteemVM still counts it as a relayer, and it has to leave there before it can join again.
-    function removeRelayer(
+    /// @notice Takes a messenger off the list. It may carry its own removal, listed or not: if thieves emptied the
+    /// list, SteemVM still counts it as a messenger, and it has to leave there before it can join again.
+    function removeMessenger(
         uint256 nonce,
-        address relayer,
+        address messenger,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
     ) external {
-        if (!isRelayer(msg.sender) && msg.sender != relayer) revert OnlyRelayer();
-        _action(nonce, BridgeTypes.REMOVE_RELAYER, relayer, 0, set, sigs, BridgeTypes.THRESHOLD);
-        uint256 at = _relayerIndex[relayer];
+        if (!isMessenger(msg.sender) && msg.sender != messenger) revert OnlyMessenger();
+        _action(nonce, BridgeTypes.REMOVE_MESSENGER, messenger, 0, set, sigs, BridgeTypes.THRESHOLD);
+        uint256 at = _messengerIndex[messenger];
         if (at != 0) {
-            address last = _relayers[_relayers.length - 1];
-            _relayers[at - 1] = last;
-            _relayerIndex[last] = at;
-            _relayers.pop();
-            delete _relayerIndex[relayer];
-            emit RelayerRemoved(relayer);
+            address last = _messengers[_messengers.length - 1];
+            _messengers[at - 1] = last;
+            _messengerIndex[last] = at;
+            _messengers.pop();
+            delete _messengerIndex[messenger];
+            emit MessengerRemoved(messenger);
         }
     }
 
     /// @notice 67% of the weight stops the bridge at once and cancels a waiting validator set. Pausing again
     /// restarts the unpause wait. Any key in the validator set may carry this too: whoever steals 75% of the
-    /// keys could otherwise empty the relayer list first.
+    /// keys could otherwise empty the messenger list first.
     function pause(uint256 nonce, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs) external {
-        bool allowed = isRelayer(msg.sender);
+        bool allowed = isMessenger(msg.sender);
         for (uint256 i; !allowed && i < set.signers.length; ++i) {
             allowed = set.signers[i] == msg.sender; // `_action` checks that this is the current set
         }
-        if (!allowed) revert OnlyRelayer();
+        if (!allowed) revert OnlyMessenger();
         if (nonce <= lifted) revert StaleNonce();
         _action(nonce, BridgeTypes.PAUSE, address(0), 0, set, sigs, BridgeTypes.PAUSE_THRESHOLD);
         delete nextSet;
@@ -478,7 +478,7 @@ contract BridgeMinter is ReentrancyGuard {
     /// If another one came after it, this is refused.
     function unpause(uint256 nonce, uint256 pauseNonce, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)
         external
-        onlyRelayer
+        onlyMessenger
     {
         if (!paused) revert NotPaused();
         if (pauseNonce < lastPause() || BridgeTypes.timeOf(pauseNonce) > block.timestamp) revert StaleNonce();
@@ -517,16 +517,16 @@ contract BridgeMinter is ReentrancyGuard {
         return assets[asset];
     }
 
-    function isRelayer(address a) public view returns (bool) {
-        return _relayerIndex[a] != 0;
+    function isMessenger(address a) public view returns (bool) {
+        return _messengerIndex[a] != 0;
     }
 
-    function relayers() external view returns (address[] memory) {
-        return _relayers;
+    function messengers() external view returns (address[] memory) {
+        return _messengers;
     }
 
-    function relayerCount() external view returns (uint256) {
-        return _relayers.length;
+    function messengerCount() external view returns (uint256) {
+        return _messengers.length;
     }
 
     /// @notice True if this minter, or one it replaced, already delivered the withdrawal.
@@ -588,7 +588,7 @@ contract BridgeMinter is ReentrancyGuard {
         s.actions = new ActionView[](nonces.length);
         for (uint256 i; i < nonces.length; ++i) {
             Carried storage c = carried[nonces[i]];
-            s.actions[i] = ActionView(nonces[i], c.relayer, c.blockNumber, c.actionHash);
+            s.actions[i] = ActionView(nonces[i], c.messenger, c.blockNumber, c.actionHash);
         }
     }
 
@@ -652,12 +652,12 @@ contract BridgeMinter is ReentrancyGuard {
         _assetIds.push(asset);
     }
 
-    function _addRelayer(address relayer) private {
-        if (relayer == address(0)) revert BadTarget();
-        if (_relayerIndex[relayer] == 0) {
-            _relayers.push(relayer);
-            _relayerIndex[relayer] = _relayers.length;
-            emit RelayerAdded(relayer);
+    function _addMessenger(address messenger) private {
+        if (messenger == address(0)) revert BadTarget();
+        if (_messengerIndex[messenger] == 0) {
+            _messengers.push(messenger);
+            _messengerIndex[messenger] = _messengers.length;
+            emit MessengerAdded(messenger);
         }
     }
 
@@ -674,7 +674,7 @@ contract BridgeMinter is ReentrancyGuard {
     /// signed action that nobody carried can't undo a newer one. Pausing and unpausing don't share one: an
     /// unpause names the pause it lifts.
     function _group(uint8 kind, address target) private pure returns (bytes32) {
-        if (kind == BridgeTypes.REMOVE_RELAYER) kind = BridgeTypes.ADD_RELAYER;
+        if (kind == BridgeTypes.REMOVE_MESSENGER) kind = BridgeTypes.ADD_MESSENGER;
         else if (kind == BridgeTypes.MIGRATE) target = address(0);
         return keccak256(abi.encode(kind, target));
     }

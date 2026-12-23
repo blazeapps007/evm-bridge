@@ -36,7 +36,7 @@ contract KnownLimitsTest is BaseTest {
         vm.prank(vals[0].signer);
         hub.applyVote(n);
         vm.warp(block.timestamp + 48 hours);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
         deliver(id);
         pay(1);
@@ -51,7 +51,7 @@ contract KnownLimitsTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s =
             bundle(set, T.digest(minter.domainSeparator(), T.hashDeliver(id, 0, bob, 1)), who(0, 1, 2));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, 0, bob, 1, set, s);
         signWithdrawal(id, who(0, 1, 2));
         vm.expectRevert(BridgeMinter.AlreadyDelivered.selector);
@@ -70,7 +70,7 @@ contract KnownLimitsTest is BaseTest {
         deliver(id);
     }
 
-    /// L-11: transfers without a fee are accepted, and count towards the cap although no relayer has to take them.
+    /// L-11: transfers without a fee are accepted, and count towards the cap although no messenger has to take them.
     function test_L11_transfersWithoutFeeFillTheCap() public {
         uint256 id;
         for (uint256 i; i < 5; ++i) {
@@ -80,7 +80,7 @@ contract KnownLimitsTest is BaseTest {
         vm.expectRevert(SvmBridgeCustody.CapExceeded.selector);
         vm.prank(bob);
         hub.bridgeOut{value: 11 * ONE}(T.STEEM, bob, 10 * ONE, ONE);
-        signWithdrawal(id, who(0, 1, 2)); // a relayer that takes it, for nothing, frees nothing until it comes back
+        signWithdrawal(id, who(0, 1, 2)); // a messenger that takes it, for nothing, frees nothing until it comes back
         deliver(id);
     }
 }

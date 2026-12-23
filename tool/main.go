@@ -12,7 +12,7 @@
 //	bridgetool stake  <dir> <validator> <amount> give a validator more stake
 //	bridgetool attack <dir>                      strangers call everything they shouldn't
 //	bridgetool drill  <dir>                      a thief with 75% of the keys mints until stopped
-//	bridgetool takeover <dir>                    the same thief removes the relayers and plants its own validator set
+//	bridgetool takeover <dir>                    the same thief removes the messengers and plants its own validator set
 //	bridgetool show   <dir>
 //	bridgetool rename <node home>                make a stopped testnet node report the testnet's chain name
 //
@@ -69,16 +69,16 @@ type Config struct {
 		From   common.Address `json:"from"`
 		Amount string         `json:"amount"`
 	} `json:"gifts"`
-	RaiseDelay   int64  `json:"raise_delay"` // seconds
-	UnpauseDelay int64  `json:"unpause_delay"`
-	MigrateDelay int64  `json:"migrate_delay"`
-	SetDelay     int64  `json:"set_delay"` // from a signed validator set to its use on the other chain
-	SetInterval  int64  `json:"set_interval"`
-	JailGrace    int64  `json:"jail_grace_blocks"`
-	RelayerMin   string `json:"relayer_min_balance"`
-	RelayReward  string `json:"relay_reward"`
-	Rewards      string `json:"rewards"`
-	RPCs         []struct {
+	RaiseDelay      int64  `json:"raise_delay"` // seconds
+	UnpauseDelay    int64  `json:"unpause_delay"`
+	MigrateDelay    int64  `json:"migrate_delay"`
+	SetDelay        int64  `json:"set_delay"` // from a signed validator set to its use on the other chain
+	SetInterval     int64  `json:"set_interval"`
+	JailGrace       int64  `json:"jail_grace_blocks"`
+	MessengerMin    string `json:"messenger_min_balance"`
+	MessengerReward string `json:"messenger_reward"`
+	Rewards         string `json:"rewards"`
+	RPCs            []struct {
 		Provider string `json:"provider"`
 		URL      string `json:"url"`
 	} `json:"rpcs"`
@@ -551,8 +551,8 @@ func (t *tool) deploy() error {
 		SetInterval     *big.Int
 		JailGraceBlocks *big.Int
 
-		RelayerMinBalance *big.Int
-		RelayReward       *big.Int
+		MessengerMinBalance *big.Int
+		MessengerReward     *big.Int
 	}
 	var rpcs []evmbridge.RPC
 	for _, r := range t.cfg.RPCs {
@@ -562,7 +562,7 @@ func (t *tool) deploy() error {
 		Custody: t.dep.Custody, Gov: gov, RemoteChainId: t.cfg.RemoteChainID, Minter: t.dep.Minter,
 		Tokens: t.dep.TokenList, RaiseDelay: big.NewInt(t.cfg.RaiseDelay),
 		UnpauseDelay: big.NewInt(t.cfg.UnpauseDelay), SetInterval: big.NewInt(t.cfg.SetInterval),
-		JailGraceBlocks: big.NewInt(t.cfg.JailGrace), RelayerMinBalance: units(t.cfg.RelayerMin), RelayReward: units(t.cfg.RelayReward),
+		JailGraceBlocks: big.NewInt(t.cfg.JailGrace), MessengerMinBalance: units(t.cfg.MessengerMin), MessengerReward: units(t.cfg.MessengerReward),
 	}, rpcs); err != nil {
 		return err
 	}
@@ -879,8 +879,8 @@ func (t *tool) attack() error {
 		{t.remote, m, t.dep.Minter, "migrate", []any{nonce, t.dep.Tokens[0], set, sigs}},
 		{t.remote, m, t.dep.Minter, "applySet", nil},
 		{t.remote, m, t.dep.Minter, "applySetting", []any{nonce}},
-		{t.remote, m, t.dep.Minter, "addRelayer", []any{nonce, from, set, sigs}},
-		{t.remote, m, t.dep.Minter, "removeRelayer", []any{nonce, from, set, sigs}},
+		{t.remote, m, t.dep.Minter, "addMessenger", []any{nonce, from, set, sigs}},
+		{t.remote, m, t.dep.Minter, "removeMessenger", []any{nonce, from, set, sigs}},
 		{t.remote, m, t.dep.Minter, "pause", []any{nonce, set, sigs}},
 		{t.remote, m, t.dep.Minter, "unpause", []any{nonce, nonce, set, sigs}},
 		{t.remote, evmbridge.TokenABI(), t.dep.Tokens[0], "mint", []any{from, units("1")}},
@@ -890,21 +890,21 @@ func (t *tool) attack() error {
 		{t.local, hu, t.dep.Hub, "signSet", []any{[32]byte(v.ActiveHash), sig}},
 		{t.local, hu, t.dep.Hub, "signAction", []any{big.NewInt(int64(v.Actions)), sig}},
 		{t.local, votes, h.Votes, "propose", []any{uint8(1), common.Address{}, new(big.Int)}},
-		{t.local, votes, h.Votes, "proposeRelayer", []any{uint8(6), from, from}},
+		{t.local, votes, h.Votes, "proposeMessenger", []any{uint8(6), from, from}},
 		{t.local, votes, h.Votes, "pass", []any{one}},
 		{t.local, votes, h.Votes, "take", []any{one}},
 		{t.local, votes, h.Votes, "carry", []any{one}},
 		{t.local, hu, t.dep.Hub, "applyVote", []any{one}},
 		{t.local, hu, t.dep.Hub, "describeRpc", []any{"x", "https://x.example"}},
 		{t.local, hu, t.dep.Hub, "confirmReturns", []any{[]evmbridge.ReturnFact{{Minter: t.dep.Minter, Number: big.NewInt(1 << 40), Sender: from, To: from, Amount: units("1")}}}},
-		{t.local, hu, t.dep.Hub, "confirmDeliveries", []any{[]evmbridge.CarriedFact{{Number: big.NewInt(int64(v.LastID)), Relayer: from}}}},
-		{t.local, hu, t.dep.Hub, "confirmActions", []any{[]evmbridge.CarriedFact{{Number: big.NewInt(int64(v.Actions)), Relayer: from}}}},
+		{t.local, hu, t.dep.Hub, "confirmDeliveries", []any{[]evmbridge.CarriedFact{{Number: big.NewInt(int64(v.LastID)), Messenger: from}}}},
+		{t.local, hu, t.dep.Hub, "confirmActions", []any{[]evmbridge.CarriedFact{{Number: big.NewInt(int64(v.Actions)), Messenger: from}}}},
 		{t.local, hu, t.dep.Hub, "confirmSetUpdate", []any{[32]byte(v.ActiveHash), from}},
 		{t.local, hu, t.dep.Hub, "startSetUpdate", nil},
-		{t.local, hu, t.dep.Hub, "registerRelayer", []any{one}},
+		{t.local, hu, t.dep.Hub, "registerMessenger", []any{one}},
 		{t.local, hu, t.dep.Hub, "setPayee", []any{from}},
-		{t.local, hu, t.dep.Hub, "leaveRelayer", nil},
-		{t.local, hu, t.dep.Hub, "dropRelayer", []any{t.keys.Validators[0].Address}},
+		{t.local, hu, t.dep.Hub, "leaveMessenger", nil},
+		{t.local, hu, t.dep.Hub, "dropMessenger", []any{t.keys.Validators[0].Address}},
 		{t.local, hu, t.dep.Hub, "claimFees", []any{t.keys.Validators[0].Address}},
 		{t.local, hu, t.dep.Hub, "start", nil},
 		{t.local, hu, t.dep.Hub, "retire", nil},
@@ -985,7 +985,7 @@ func (t *tool) show() error {
 	return nil
 }
 
-// again sends a finished delivery a second time, from a listed relayer with
+// again sends a finished delivery a second time, from a listed messenger with
 // the real signatures. The contract must refuse it. The gas is fixed so that
 // the refused transaction lands on the chain.
 func (t *tool) again(arg string) error {
@@ -1070,9 +1070,9 @@ func delivery(h *evmbridge.Hub, v *evmbridge.View, id uint64) ([]byte, int, erro
 	return data, weight, err
 }
 
-// race makes two listed relayers deliver the same new transfer: together, or the
+// race makes two listed messengers deliver the same new transfer: together, or the
 // second as soon as the first is in a block. Exactly one may succeed. The transfer
-// pays no fee, so the relayers of the running oracles leave it alone.
+// pays no fee, so the messengers of the running oracles leave it alone.
 func (t *tool) race(amount string, together bool) error {
 	if err := t.out("steem", amount, "0"); err != nil {
 		return err
@@ -1171,10 +1171,10 @@ func (t *tool) stolen(set evmbridge.ValidatorSet, digest common.Hash) ([]evmbrid
 	return sigs, nil
 }
 
-// takeover plays the same thief going for the whole bridge: it empties the relayer
+// takeover plays the same thief going for the whole bridge: it empties the messenger
 // list, so nobody else could carry a pause, and then plants a validator set with
 // only itself. The oracles have to stop that before the set takes effect. Stop the
-// first oracle before, since the thief uses its relayer key.
+// first oracle before, since the thief uses its messenger key.
 func (t *tool) takeover() error {
 	h, err := t.hub(key(t.keys.Validators[0].Bridge))
 	if err != nil {
@@ -1196,7 +1196,7 @@ func (t *tool) takeover() error {
 	thief := key(t.keys.Validators[0].Operator)
 	me := crypto.PubkeyToAddress(thief.PublicKey)
 	set := evmbridge.ValidatorSet{Nonce: v.Active.Nonce, Signers: v.Active.Signers, Weights: v.Active.Weights}
-	list, err := call("relayers")
+	list, err := call("messengers")
 	if err != nil {
 		return err
 	}
@@ -1205,11 +1205,11 @@ func (t *tool) takeover() error {
 			continue
 		}
 		nonce := new(big.Int).SetUint64(uint64(time.Now().Unix())<<32 | uint64(1<<31+i)) //nolint:gosec // a fresh one
-		sigs, err := t.stolen(set, evmbridge.Digest(v.Domain, evmbridge.HashAction(nonce, evmbridge.KindRemoveRelayer, r, new(big.Int))))
+		sigs, err := t.stolen(set, evmbridge.Digest(v.Domain, evmbridge.HashAction(nonce, evmbridge.KindRemoveMessenger, r, new(big.Int))))
 		if err != nil {
 			return err
 		}
-		data, _ := m.Pack("removeRelayer", nonce, r, set, sigs)
+		data, _ := m.Pack("removeMessenger", nonce, r, set, sigs)
 		if _, err := t.remote.send(thief, &t.dep.Minter, nil, data); err != nil {
 			return fmt.Errorf("removing %s: %w", r, err)
 		}
@@ -1224,7 +1224,7 @@ func (t *tool) takeover() error {
 		return fmt.Errorf("planting a set: %w", err)
 	}
 	start := time.Now()
-	fmt.Println("the thief is the only relayer left, and its validator set is waiting")
+	fmt.Println("the thief is the only messenger left, and its validator set is waiting")
 	apply, _ := m.Pack("applySet")
 	for time.Since(start) < time.Duration(t.cfg.SetDelay+120)*time.Second {
 		if _, err := t.remote.send(thief, &t.dep.Minter, nil, apply); err == nil {
@@ -1248,7 +1248,7 @@ func (t *tool) takeover() error {
 }
 
 // drill plays a thief who has the bridge keys of four validators (over 7500
-// weight) and the operator key of a listed relayer. It mints tokens nobody
+// weight) and the operator key of a listed messenger. It mints tokens nobody
 // locked STEEM for, again and again, until the bridge stops it.
 func (t *tool) drill() error {
 	h, err := t.hub(key(t.keys.Validators[0].Bridge))

@@ -24,13 +24,13 @@ library BridgeTypes {
     uint8 internal constant SET_CAP = 3; // both; target = asset
     uint8 internal constant SET_DAILY_LIMIT = 4; // both; target = asset
     uint8 internal constant SET_MIN_AMOUNT = 5; // both; target = asset
-    uint8 internal constant ADD_RELAYER = 6; // minter; target = relayer
-    uint8 internal constant REMOVE_RELAYER = 7; // minter; target = relayer
+    uint8 internal constant ADD_MESSENGER = 6; // minter; target = messenger
+    uint8 internal constant REMOVE_MESSENGER = 7; // minter; target = messenger
     uint8 internal constant MIGRATE = 8; // minter; target = new minter, or the current one to cancel
     uint8 internal constant ADD_TOKEN = 9; // both; target = asset, value = tokenHash
     uint8 internal constant SET_TOKEN_OPEN = 10; // both; target = asset, value = 1 open, 0 closed
-    uint8 internal constant SET_RELAYER_MIN_BALANCE = 20; // hub only
-    uint8 internal constant SET_RELAY_REWARD = 21; // hub only
+    uint8 internal constant SET_MESSENGER_MIN_BALANCE = 20; // hub only
+    uint8 internal constant SET_MESSENGER_REWARD = 21; // hub only
     uint8 internal constant ADD_RPC = 22; // hub only; value = keccak256(abi.encode(provider, url))
     uint8 internal constant REMOVE_RPC = 23; // hub only; value as above
 

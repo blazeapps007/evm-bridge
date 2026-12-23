@@ -59,7 +59,7 @@ contract MissingMinterTest is BaseTest {
     function refused(T.ValidatorSet memory next) internal {
         (T.ValidatorSet memory cur, T.Sig[] memory s) = setSigs(next);
         vm.expectRevert(BridgeMinter.BadSet.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.updateValidatorSet(next, cur, s);
         T.Token[] memory none = new T.Token[](0);
         vm.expectRevert(BridgeMinter.BadSet.selector);
@@ -95,29 +95,29 @@ contract MissingMinterTest is BaseTest {
             n.nonce = i;
             (T.ValidatorSet memory c, T.Sig[] memory g) = setSigs(n);
             vm.expectRevert(BridgeMinter.StaleNonce.selector);
-            vm.prank(relayer);
+            vm.prank(messenger);
             minter.updateValidatorSet(n, c, g);
         }
         n.nonce = 2;
         (T.ValidatorSet memory cur, T.Sig[] memory s) = setSigs(n);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.updateValidatorSet(n, cur, s);
         assertEq(minter.setNonce(), 1); // only queued
         vm.warp(block.timestamp + 6 hours - 1);
         vm.expectRevert(BridgeMinter.NotReady.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySet();
         vm.warp(block.timestamp + 1);
         vm.roll(777_777);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySet();
         assertEq(minter.setNonce(), 2);
         assertEq(minter.setBlock(), 777_777);
-        assertEq(minter.setCarrier(), relayer);
+        assertEq(minter.setCarrier(), messenger);
         assertEq(minter.setHash(), T.setHash(n));
         BridgeMinter.Snapshot memory v = minter.snapshot(1, 0, 10, new uint256[](0));
         assertEq(v.setBlock, 777_777);
-        assertEq(v.setCarrier, relayer);
+        assertEq(v.setCarrier, messenger);
         assertEq(v.setNonce, 2);
     }
 
@@ -132,7 +132,7 @@ contract MissingMinterTest is BaseTest {
         carry(vote(T.MIGRATE, address(next), 0, who(0, 1, 2)));
         uint256 n = votes.count();
         vm.warp(block.timestamp + 7 days);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
         assertEq(minter.snapshot(1, 0, 10, new uint256[](0)).migratedTo, address(next));
         assertEq(next.snapshot(1, 0, 10, new uint256[](0)).previous, address(minter));
@@ -163,7 +163,7 @@ contract MissingMinterTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.withdrawalDigest(id));
         vm.expectRevert(BridgeMinter.CapExceeded.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 51 * ONE, set, s);
         id = outSteem(alice, bob, 50 * ONE, 0); // exactly the cap
         signWithdrawal(id, who(0, 1, 2));
@@ -189,7 +189,7 @@ contract MissingMinterTest is BaseTest {
         uint256 v = minter.assetInfo(T.STEEM).cap + 1;
         uint256 nonce = at(50); // the hub refuses to put this to a vote
         (T.ValidatorSet memory set, T.Sig[] memory s) = act(nonce, T.SET_MIN_AMOUNT, A0, v);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.queueSetting(nonce, T.SET_MIN_AMOUNT, A0, v, set, s);
         assertEq(minter.assetInfo(T.STEEM).minAmount, v);
     }
@@ -206,23 +206,23 @@ contract MissingMinterTest is BaseTest {
         minter.tokenOf(9);
         (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), T.SET_CAP, address(9), 1);
         vm.expectRevert(BridgeMinter.BadAsset.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.queueSetting(at(50), T.SET_CAP, address(9), 1, set, s);
         // 2^32 isn't asset 0
         address big = address(uint160(1) << 32);
         (set, s) = act(at(50), T.SET_CAP, big, 1);
         vm.expectRevert(BridgeMinter.BadAsset.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.queueSetting(at(50), T.SET_CAP, big, 1, set, s);
     }
 
     /// Settings of another kind can't come in through queueSetting, even fully signed.
     function test_onlySettingsInQueueSetting() public {
-        uint8[8] memory kinds = [T.PAUSE, T.UNPAUSE, T.ADD_RELAYER, T.REMOVE_RELAYER, T.MIGRATE, T.ADD_TOKEN, uint8(0), T.ADD_RPC];
+        uint8[8] memory kinds = [T.PAUSE, T.UNPAUSE, T.ADD_MESSENGER, T.REMOVE_MESSENGER, T.MIGRATE, T.ADD_TOKEN, uint8(0), T.ADD_RPC];
         for (uint256 i; i < kinds.length; ++i) {
             (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), kinds[i], A0, 1);
             vm.expectRevert(BridgeMinter.BadKind.selector);
-            vm.prank(relayer);
+            vm.prank(messenger);
             minter.queueSetting(at(50), kinds[i], A0, 1, set, s);
         }
         assertTrue(minter.assetInfo(T.STEEM).open);
@@ -234,7 +234,7 @@ contract MissingMinterTest is BaseTest {
         uint256 n = vote(T.SET_CAP, A0, 50_000 * ONE, who(0, 1, 2));
         carry(n);
         vm.warp(block.timestamp + 48 hours);
-        vm.startPrank(relayer);
+        vm.startPrank(messenger);
         minter.applySetting(N(n));
         vm.expectRevert(BridgeMinter.NotReady.selector);
         minter.applySetting(N(n));
@@ -244,7 +244,7 @@ contract MissingMinterTest is BaseTest {
     function test_unpauseOnlyWhenPaused() public {
         (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), T.UNPAUSE, A0, 0);
         vm.expectRevert(BridgeMinter.NotPaused.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.unpause(at(50), 0, set, s);
     }
 
@@ -253,53 +253,53 @@ contract MissingMinterTest is BaseTest {
         for (uint256 i; i < 3; ++i) {
             (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), T.MIGRATE, bad[i], 0);
             vm.expectRevert(); // not made to replace this one
-            vm.prank(relayer);
+            vm.prank(messenger);
             minter.migrate(at(50), bad[i], set, s);
         }
     }
 
-    // ---- relayer list
+    // ---- messenger list
 
-    /// A listed relayer can't throw out another one without signatures.
-    function test_removeRelayerNeedsSignatures() public {
-        joinRelayer(1);
+    /// A listed messenger can't throw out another one without signatures.
+    function test_removeMessengerNeedsSignatures() public {
+        joinMessenger(1);
         T.ValidatorSet memory set = activeSet();
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 0, 7_500));
-        vm.prank(relayer);
-        minter.removeRelayer(at(50), vals[1].op, set, new T.Sig[](0));
-        assertTrue(minter.isRelayer(vals[1].op));
+        vm.prank(messenger);
+        minter.removeMessenger(at(50), vals[1].op, set, new T.Sig[](0));
+        assertTrue(minter.isMessenger(vals[1].op));
     }
 
     function test_removingFromTheMiddleKeepsTheOthers() public {
-        joinRelayer(1);
-        joinRelayer(2);
-        joinRelayer(3);
+        joinMessenger(1);
+        joinMessenger(2);
+        joinMessenger(3);
         // Remove the second, then the one that moved into its place, then the rest.
         uint256[4] memory order = [uint256(1), 3, 2, 0];
         for (uint256 i; i < 4; ++i) {
             uint256 nonce = at(50 + i);
             address r = vals[order[i]].op;
-            (T.ValidatorSet memory set, T.Sig[] memory s) = act(nonce, T.REMOVE_RELAYER, r, 0);
-            vm.prank(relayer);
-            minter.removeRelayer(nonce, r, set, s);
-            assertFalse(minter.isRelayer(r));
-            address[] memory left = minter.relayers();
+            (T.ValidatorSet memory set, T.Sig[] memory s) = act(nonce, T.REMOVE_MESSENGER, r, 0);
+            vm.prank(messenger);
+            minter.removeMessenger(nonce, r, set, s);
+            assertFalse(minter.isMessenger(r));
+            address[] memory left = minter.messengers();
             assertEq(left.length, 3 - i);
             for (uint256 k = i + 1; k < 4; ++k) {
                 bool found;
                 for (uint256 j; j < left.length; ++j) {
                     if (left[j] == vals[order[k]].op) found = true;
                 }
-                assertTrue(found && minter.isRelayer(vals[order[k]].op), "somebody else was lost");
+                assertTrue(found && minter.isMessenger(vals[order[k]].op), "somebody else was lost");
             }
         }
     }
 
-    function test_zeroRelayerRefused() public {
-        (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), T.ADD_RELAYER, A0, 0);
+    function test_zeroMessengerRefused() public {
+        (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), T.ADD_MESSENGER, A0, 0);
         vm.expectRevert(BridgeMinter.BadTarget.selector);
-        vm.prank(relayer);
-        minter.addRelayer(at(50), A0, set, s);
+        vm.prank(messenger);
+        minter.addMessenger(at(50), A0, set, s);
     }
 
     // ---- token list
@@ -308,7 +308,7 @@ contract MissingMinterTest is BaseTest {
         (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), T.ADD_TOKEN, T.assetTarget(asset), uint256(T.tokenHash(t)));
         vm.chainId(REMOTE);
         vm.expectRevert(err);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.addToken(at(50), asset, t, set, s);
         vm.chainId(LOCAL);
     }
@@ -394,7 +394,7 @@ contract MissingMinterTest is BaseTest {
         s[0] = sign(vals[0].signer, bytes32(uint256(1)));
         s[0].index = uint16(set.signers.length);
         vm.expectRevert(BridgeMinter.BadSignatureOrder.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.pause(at(50), set, s);
     }
 
@@ -405,7 +405,7 @@ contract MissingMinterTest is BaseTest {
         for (uint256 i; i < s.length; ++i) {
             more[i] = s[i];
         }
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.queueSetting(at(50), T.SET_CAP, A0, 5 * ONE, set, more);
         assertEq(minter.assetInfo(T.STEEM).cap, 5 * ONE);
     }

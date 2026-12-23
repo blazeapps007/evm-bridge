@@ -18,7 +18,7 @@ interface IActiveWeight {
 ///
 /// On its home chain a token is locked; on the other chain the same amount exists as a wrapped token. Every
 /// token has one ID, the same on both chains, and transfers carry only that ID. Validators add a token by
-/// vote: one of them describes it here, 75% sign its hash, a relayer carries it to BNB, and it's listed here
+/// vote: one of them describes it here, 75% sign its hash, a messenger carries it to BNB, and it's listed here
 /// once that is confirmed. Holds no funds.
 contract SvmBridgeTokens {
     struct Row {

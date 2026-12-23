@@ -30,7 +30,7 @@ contract SetsTest is BaseTest {
     function confirmSet(bytes32 h, uint256[] memory w) internal {
         for (uint256 i; i < w.length; ++i) {
             vm.prank(vals[w[i]].signer);
-            hub.confirmSetUpdate(h, relayer);
+            hub.confirmSetUpdate(h, messenger);
         }
     }
 
@@ -61,11 +61,11 @@ contract SetsTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.withdrawalDigest(id));
         vm.expectPartialRevert(BridgeMinter.NotEnoughWeight.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, s);
         signWithdrawal(id, who(3));
         deliver(id);
-        assertEq(infoOf(relayer).owed, 0);
+        assertEq(infoOf(messenger).owed, 0);
     }
 
     function test_smallMoveIsIgnored() public {
@@ -79,11 +79,11 @@ contract SetsTest is BaseTest {
     function test_whoMayStartAndWhen() public {
         STAKING.set(vals[4].op, 2_000 * ONE, 3);
         vm.expectRevert(SvmBridgeHub.TooEarly.selector);
-        vm.prank(vals[0].signer); // the relayer's bridge key
+        vm.prank(vals[0].signer); // the messenger's bridge key
         hub.startSetUpdate();
         vm.warp(block.timestamp + 24 hours);
         vm.expectRevert(SvmBridgeHub.TooEarly.selector);
-        vm.prank(vals[1].signer); // a validator, not a relayer
+        vm.prank(vals[1].signer); // a validator, not a messenger
         hub.startSetUpdate();
         vm.warp(block.timestamp + 24 hours);
         start_(vals[1].signer);
@@ -102,7 +102,7 @@ contract SetsTest is BaseTest {
         T.ValidatorSet memory next = setOf(h);
         T.Sig[] memory s = stored(cur, hub.setDigest(h));
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 5001, 7500));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.updateValidatorSet(next, cur, s);
     }
 
@@ -141,11 +141,11 @@ contract SetsTest is BaseTest {
         T.ValidatorSet memory next = setOf(h);
         T.Sig[] memory s = stored(next, hub.withdrawalDigest(id));
         vm.expectPartialRevert(BridgeMinter.NotEnoughWeight.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, next, s); // 9000 + 5000 of 19000 = 7368
         signWithdrawal(id, who(2));
         s = stored(next, hub.withdrawalDigest(id));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, next, s);
     }
 
@@ -297,99 +297,99 @@ contract SetsTest is BaseTest {
         hub.start();
     }
 
-    // -- relayers
+    // -- messengers
 
-    function test_relayerJoinsCarriedByAnother() public {
+    function test_messengerJoinsCarriedByAnother() public {
         vm.prank(vals[1].signer);
-        hub.registerRelayer(ONE);
-        vm.expectRevert(SvmBridgeHub.NotRelayer.selector); // a bridge key can't move the fees
+        hub.registerMessenger(ONE);
+        vm.expectRevert(SvmBridgeHub.NotMessenger.selector); // a bridge key can't move the fees
         vm.prank(vals[1].signer);
         hub.setPayee(bob);
         vm.prank(vals[1].op);
         hub.setPayee(bob);
-        assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.RelayerStatus.Pending));
+        assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.MessengerStatus.Pending));
         uint256 n = votes.count();
         voteOpen(n, who(0, 1, 2));
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.actionDigest(n));
-        vm.prank(relayer);
-        minter.addRelayer(N(n), vals[1].op, set, s);
-        confirmAction(n, relayer, who(0, 1, 2));
-        SvmBridgeHub.RelayerInfo memory r = infoOf(vals[1].op);
-        assertEq(uint8(r.status), uint8(SvmBridgeHub.RelayerStatus.Listed));
+        vm.prank(messenger);
+        minter.addMessenger(N(n), vals[1].op, set, s);
+        confirmAction(n, messenger, who(0, 1, 2));
+        SvmBridgeHub.MessengerInfo memory r = infoOf(vals[1].op);
+        assertEq(uint8(r.status), uint8(SvmBridgeHub.MessengerStatus.Listed));
         assertEq(r.minFee, ONE);
         assertEq(r.payee, bob);
         // Changing the fee needs no new approval.
         vm.prank(vals[1].signer);
-        hub.registerRelayer(2 * ONE);
+        hub.registerMessenger(2 * ONE);
         assertEq(infoOf(vals[1].op).minFee, 2 * ONE);
         assertEq(infoOf(vals[1].op).payee, bob);
         assertEq(votes.count(), n);
-        assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.RelayerStatus.Listed));
+        assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.MessengerStatus.Listed));
     }
 
-    function test_relayerLeavesAndReturns() public {
-        joinRelayer(1);
+    function test_messengerLeavesAndReturns() public {
+        joinMessenger(1);
         vm.prank(vals[1].signer);
-        hub.leaveRelayer();
-        assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.RelayerStatus.Leaving));
+        hub.leaveMessenger();
+        assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.MessengerStatus.Leaving));
         uint256 n = votes.count();
         voteOpen(n, who(0, 1, 2));
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.actionDigest(n));
-        vm.prank(relayer);
-        minter.removeRelayer(N(n), vals[1].op, set, s);
-        assertFalse(minter.isRelayer(vals[1].op));
-        confirmAction(n, relayer, who(0, 1, 2));
-        assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.RelayerStatus.None));
+        vm.prank(messenger);
+        minter.removeMessenger(N(n), vals[1].op, set, s);
+        assertFalse(minter.isMessenger(vals[1].op));
+        confirmAction(n, messenger, who(0, 1, 2));
+        assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.MessengerStatus.None));
         // The old approval can't be used to come back.
         s = stored(set, hub.actionDigest(n - 1));
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
         vm.prank(vals[1].op);
-        minter.addRelayer(N(n - 1), vals[1].op, set, s);
-        joinRelayer(1);
-        (address[] memory list,) = hub.relayers();
+        minter.addMessenger(N(n - 1), vals[1].op, set, s);
+        joinMessenger(1);
+        (address[] memory list,) = hub.messengers();
         assertEq(list.length, 2, "listed once");
     }
 
     function test_emptyListCanBeRefilled() public {
         vm.prank(vals[0].signer);
-        hub.leaveRelayer();
+        hub.leaveMessenger();
         uint256 n = votes.count();
         voteOpen(n, who(0, 1, 2));
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.actionDigest(n));
-        vm.prank(relayer);
-        minter.removeRelayer(N(n), relayer, set, s);
-        confirmAction(n, relayer, who(0, 1, 2));
-        assertEq(minter.relayerCount(), 0);
-        joinRelayer(2); // carries its own approval
-        assertEq(minter.relayerCount(), 1);
+        vm.prank(messenger);
+        minter.removeMessenger(N(n), messenger, set, s);
+        confirmAction(n, messenger, who(0, 1, 2));
+        assertEq(minter.messengerCount(), 0);
+        joinMessenger(2); // carries its own approval
+        assertEq(minter.messengerCount(), 1);
     }
 
     function test_dropOnlyJailedOrUnbonded() public {
         vm.expectRevert(SvmBridgeHub.BadAction.selector);
         vm.prank(vals[1].signer);
-        hub.dropRelayer(relayer);
+        hub.dropMessenger(messenger);
         STAKING.jail(vals[0].op);
         vm.prank(vals[1].signer);
-        hub.dropRelayer(relayer);
-        assertEq(uint8(statusOf(relayer)), uint8(SvmBridgeHub.RelayerStatus.Leaving));
+        hub.dropMessenger(messenger);
+        assertEq(uint8(statusOf(messenger)), uint8(SvmBridgeHub.MessengerStatus.Leaving));
         vm.expectRevert(SvmBridgeHub.NotValidator.selector); // jailed: can't ask to come back
         vm.prank(vals[0].signer);
-        hub.registerRelayer(0);
+        hub.registerMessenger(0);
     }
 
     function test_expiredRequestCanBeRepeated() public {
         vm.prank(vals[1].signer);
-        hub.registerRelayer(0);
+        hub.registerMessenger(0);
         uint256 n = votes.count();
         vm.prank(vals[1].signer);
-        hub.registerRelayer(0);
+        hub.registerMessenger(0);
         assertEq(votes.count(), n);
         vm.warp(block.timestamp + 7 days + 1);
         vm.prank(vals[1].signer);
-        hub.registerRelayer(0);
+        hub.registerMessenger(0);
         assertEq(votes.count(), n + 1);
     }
 
@@ -398,14 +398,14 @@ contract SetsTest is BaseTest {
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         confirmDelivery(id, who(0, 1, 2));
-        vm.expectRevert(SvmBridgeHub.NotRelayer.selector);
+        vm.expectRevert(SvmBridgeHub.NotMessenger.selector);
         vm.prank(vals[1].signer);
-        hub.claimFees(relayer);
-        vm.prank(relayer);
-        hub.claimFees(relayer);
+        hub.claimFees(messenger);
+        vm.prank(messenger);
+        hub.claimFees(messenger);
         vm.expectRevert(SvmBridgeHub.BadAmount.selector);
-        vm.prank(relayer);
-        hub.claimFees(relayer);
+        vm.prank(messenger);
+        hub.claimFees(messenger);
     }
 
     // -- weights

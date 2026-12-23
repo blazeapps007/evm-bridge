@@ -17,8 +17,8 @@
   "set_delay": 120,
   "set_interval": 120,
   "jail_grace_blocks": 14400,
-  "relayer_min_balance": "0.005",
-  "relay_reward": "1",
+  "messenger_min_balance": "0.005",
+  "messenger_reward": "1",
   "rewards": "100",
   "rpcs": [
     {"provider": "one", "url": "https://one.example"},

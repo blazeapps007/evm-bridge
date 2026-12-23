@@ -13,8 +13,8 @@ contract FlowTest is BaseTest {
         assertEq(wSTEEM.name(), "SteemVM STEEM");
         assertEq(wSBD.symbol(), "wSBD");
         assertEq(wSBD.decimals(), 18);
-        assertTrue(minter.isRelayer(relayer));
-        assertEq(uint8(statusOf(relayer)), uint8(SvmBridgeHub.RelayerStatus.Listed));
+        assertTrue(minter.isMessenger(messenger));
+        assertEq(uint8(statusOf(messenger)), uint8(SvmBridgeHub.MessengerStatus.Listed));
     }
 
     /// @dev What the oracles read, in one request.
@@ -31,7 +31,7 @@ contract FlowTest is BaseTest {
         nonces[1] = 99;
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory sigs = stored(set, hub.actionDigest(n));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.queueSetting(nonces[0], T.SET_MIN_AMOUNT, T.assetTarget(T.STEEM), 2 * ONE, set, sigs);
 
         BridgeMinter.Snapshot memory s = minter.snapshot(2, 0, 50, nonces);
@@ -45,9 +45,9 @@ contract FlowTest is BaseTest {
         assertEq(s.returned[0].amount, 4 * ONE);
         assertEq(s.deliveries.length, 2);
         assertEq(s.deliveries[1].asset, T.SBD);
-        assertEq(s.actions[0].relayer, relayer);
+        assertEq(s.actions[0].messenger, messenger);
         assertEq(s.actions[0].nonce, nonces[0]);
-        assertEq(s.actions[1].relayer, address(0));
+        assertEq(s.actions[1].messenger, address(0));
         assertEq(minter.snapshot(1, 1, 1, nonces).returned.length, 1);
         assertEq(minter.snapshot(3, 2, 50, nonces).deliveries.length, 0);
     }
@@ -65,10 +65,10 @@ contract FlowTest is BaseTest {
         backed();
         confirmDelivery(id, who(0, 1, 2));
         assertTrue(hub.withdrawal(id).delivered);
-        assertEq(infoOf(relayer).owed, 3 * ONE);
+        assertEq(infoOf(messenger).owed, 3 * ONE);
         vm.prank(vals[0].signer);
-        hub.claimFees(relayer);
-        assertEq(relayer.balance, 3 * ONE);
+        hub.claimFees(messenger);
+        assertEq(messenger.balance, 3 * ONE);
         assertEq(custody.fees(), 0);
 
         vm.prank(bob);
@@ -118,10 +118,10 @@ contract FlowTest is BaseTest {
         bytes32 d = hub.withdrawalDigest(id);
         T.Sig[] memory low = bundle(set, d, who(0, 1, 3));
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7499, 7500));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, low);
         T.Sig[] memory enough = bundle(set, d, who(0, 1, 3, 4));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, enough);
         assertEq(wSTEEM.balanceOf(bob), 10 * ONE);
     }
@@ -144,7 +144,7 @@ contract FlowTest is BaseTest {
         T.Sig[] memory s = stored(set, hub.withdrawalDigest(id));
         uint256 g = gasleft();
         vm.expectRevert(BridgeMinter.AlreadyDelivered.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, s);
         assertLt(g - gasleft(), 60_000, "the loser should waste little gas");
     }
@@ -156,7 +156,7 @@ contract FlowTest is BaseTest {
         T.Sig[] memory s = new T.Sig[](3);
         (s[0], s[1], s[2]) = (one[0], one[0], one[0]);
         vm.expectRevert(BridgeMinter.BadSignatureOrder.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, s);
     }
 
@@ -164,7 +164,7 @@ contract FlowTest is BaseTest {
         uint256 id = outSteem(alice, bob, 10 * ONE, 0);
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = bundle(set, hub.withdrawalDigest(id), who(0, 1, 2));
-        vm.startPrank(relayer);
+        vm.startPrank(messenger);
         vm.expectRevert(T.BadSignature.selector);
         minter.deliver(id, T.STEEM, alice, 10 * ONE, set, s);
         vm.expectRevert(T.BadSignature.selector);
@@ -188,18 +188,18 @@ contract FlowTest is BaseTest {
         BridgeMinter otherContract =
             new BridgeMinter(set, address(hub), address(custody), LOCAL, address(0), firstTokens(), quick);
         uint256 n = T.nonceAt(block.timestamp, 99);
-        bytes32 join = T.digest(otherContract.domainSeparator(), T.hashAction(n, T.ADD_RELAYER, relayer, 0));
-        otherContractRelayer(otherContract, n, set, bundle(set, join, who(0, 1, 2)));
+        bytes32 join = T.digest(otherContract.domainSeparator(), T.hashAction(n, T.ADD_MESSENGER, messenger, 0));
+        otherContractMessenger(otherContract, n, set, bundle(set, join, who(0, 1, 2)));
         vm.expectRevert(T.BadSignature.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         otherContract.deliver(id, T.STEEM, bob, 10 * ONE, set, s);
         assertTrue(otherContract.domainSeparator() != minter.domainSeparator());
         assertTrue(T.minterDomain(97, address(minter)) != minter.domainSeparator());
     }
 
-    function otherContractRelayer(BridgeMinter m, uint256 n, T.ValidatorSet memory set, T.Sig[] memory s) internal {
-        vm.prank(relayer);
-        m.addRelayer(n, relayer, set, s);
+    function otherContractMessenger(BridgeMinter m, uint256 n, T.ValidatorSet memory set, T.Sig[] memory s) internal {
+        vm.prank(messenger);
+        m.addMessenger(n, messenger, set, s);
     }
 
     function test_highSRefused() public {
@@ -209,7 +209,7 @@ contract FlowTest is BaseTest {
         s[0].s = bytes32(0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141 - uint256(s[0].s));
         s[0].v = s[0].v == 27 ? 28 : 27;
         vm.expectRevert(T.BadSignature.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, s);
     }
 
@@ -308,24 +308,24 @@ contract FlowTest is BaseTest {
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.startSetUpdate();
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
-        hub.registerRelayer(0);
+        hub.registerMessenger(0);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
-        hub.leaveRelayer();
+        hub.leaveMessenger();
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
-        hub.dropRelayer(relayer);
+        hub.dropMessenger(messenger);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.applyVote(1);
         vm.expectRevert(SvmBridgeVotes.NotValidator.selector);
         votes.propose(T.PAUSE, address(0), 0);
         vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
-        votes.proposeRelayer(T.ADD_RELAYER, bob, bob);
+        votes.proposeMessenger(T.ADD_MESSENGER, bob, bob);
         vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
         votes.pass(1);
         vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
         votes.take(1);
         vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
         votes.carry(1);
-        vm.expectRevert(SvmBridgeHub.NotRelayer.selector);
+        vm.expectRevert(SvmBridgeHub.NotMessenger.selector);
         hub.setPayee(bob);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.describeRpc("evil", "https://evil.example");
@@ -392,7 +392,7 @@ contract FlowTest is BaseTest {
         uint256 id = outSteem(alice, bob, 10 * ONE, 0);
         T.Sig[] memory s = bundle(set, hub.withdrawalDigest(id), who(0, 1, 2));
         vm.startPrank(bob);
-        bytes4 no = BridgeMinter.OnlyRelayer.selector;
+        bytes4 no = BridgeMinter.OnlyMessenger.selector;
         vm.expectRevert(no);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, s);
         vm.expectRevert(no);
@@ -420,13 +420,13 @@ contract FlowTest is BaseTest {
         vm.expectRevert(no);
         minter.unpause(9, 0, set, s);
         vm.expectRevert(no);
-        minter.removeRelayer(9, relayer, set, s);
+        minter.removeMessenger(9, messenger, set, s);
         vm.expectRevert(no);
-        minter.addRelayer(9, alice, set, s);
+        minter.addMessenger(9, alice, set, s);
         vm.expectRevert(no);
         minter.applySet();
         vm.expectRevert(T.BadSignature.selector); // may carry its own approval, but has none
-        minter.addRelayer(T.nonceAt(block.timestamp, 9), bob, set, s);
+        minter.addMessenger(T.nonceAt(block.timestamp, 9), bob, set, s);
         vm.expectRevert(WrappedToken.OnlyMinter.selector);
         wSTEEM.mint(bob, 1);
         vm.expectRevert(WrappedToken.OnlyMinter.selector);
@@ -471,15 +471,15 @@ contract FlowTest is BaseTest {
     function test_raiseFee() public {
         uint256 id = outSteem(alice, bob, 10 * ONE, ONE);
         vm.prank(alice);
-        hub.raiseRelayFee{value: 2 * ONE}(id);
+        hub.raiseMessengerFee{value: 2 * ONE}(id);
         assertEq(hub.withdrawal(id).fee, 3 * ONE);
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         confirmDelivery(id, who(0, 1, 2));
-        assertEq(infoOf(relayer).owed, 3 * ONE);
+        assertEq(infoOf(messenger).owed, 3 * ONE);
         vm.expectRevert(SvmBridgeHub.AlreadyDone.selector);
         vm.prank(alice);
-        hub.raiseRelayFee{value: ONE}(id);
+        hub.raiseMessengerFee{value: ONE}(id);
     }
 
     function testFuzz_roundTrip(uint256 amount, uint256 back) public {

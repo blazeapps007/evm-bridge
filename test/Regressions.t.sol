@@ -51,7 +51,7 @@ contract RegressionsTest is BaseTest {
     function confirmSet(bytes32 h, uint256[] memory w) internal {
         for (uint256 i; i < w.length; ++i) {
             vm.prank(vals[w[i]].signer);
-            hub.confirmSetUpdate(h, relayer);
+            hub.confirmSetUpdate(h, messenger);
         }
     }
 
@@ -118,7 +118,7 @@ contract RegressionsTest is BaseTest {
         }
         carry(vote(T.SET_DAILY_LIMIT, A0, 4_000 * ONE, who(0, 1, 2)));
         assertEq(minter.assetInfo(0).dailyLimit, 4_000 * ONE);
-        joinRelayer(1);
+        joinMessenger(1);
         pauseAndResume();
         carry(vote(T.MIGRATE, address(replacement(minter)), 0, who(0, 1, 2)));
     }
@@ -151,11 +151,11 @@ contract RegressionsTest is BaseTest {
         uint256 far = T.nonceAt(block.timestamp + 1 hours + 1, 1);
         (T.ValidatorSet memory set, T.Sig[] memory s) = direct(far, T.PAUSE, A0, 0, who(0, 1, 2));
         vm.expectRevert(BridgeMinter.Expired.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.pause(far, set, s);
         uint256 near = T.nonceAt(block.timestamp + 1 hours, 1); // the clocks may differ a little
         (set, s) = direct(near, T.PAUSE, A0, 0, who(0, 1, 2));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.pause(near, set, s);
         vm.warp(block.timestamp + 1 hours + 1);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2))); // an hour later everything works again
@@ -225,7 +225,7 @@ contract RegressionsTest is BaseTest {
     function test_H3_pauseKnownToOneSideOnly() public {
         uint256 nonce = at(77); // signed by hand, never proposed on the hub
         (T.ValidatorSet memory set, T.Sig[] memory s) = direct(nonce, T.PAUSE, A0, 0, who(0, 1, 2));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.pause(nonce, set, s);
         assertFalse(hub.paused());
         vm.warp(block.timestamp + 48 hours);
@@ -249,18 +249,18 @@ contract RegressionsTest is BaseTest {
 
     // --------------------------------------------------------- H-4, L-1
 
-    /// A thief with 75% of the keys lists itself, removes the honest relayers and signs a set of its own. Any
+    /// A thief with 75% of the keys lists itself, removes the honest messengers and signs a set of its own. Any
     /// validator can still pause BNB from its bridge key within the wait, and that cancels the set.
     function test_H4_stolenKeysCantReplaceTheSetAtOnce() public {
         sendOut(T.STEEM, bob, 100 * ONE);
         address me = makeAddr("thief");
         uint256 nonce = at(200);
-        (T.ValidatorSet memory old, T.Sig[] memory s) = direct(nonce, T.ADD_RELAYER, me, 0, who(0, 1, 2));
+        (T.ValidatorSet memory old, T.Sig[] memory s) = direct(nonce, T.ADD_MESSENGER, me, 0, who(0, 1, 2));
         vm.prank(me);
-        minter.addRelayer(nonce, me, old, s);
-        (, s) = direct(nonce + 1, T.REMOVE_RELAYER, relayer, 0, who(0, 1, 2));
+        minter.addMessenger(nonce, me, old, s);
+        (, s) = direct(nonce + 1, T.REMOVE_MESSENGER, messenger, 0, who(0, 1, 2));
         vm.prank(me);
-        minter.removeRelayer(nonce + 1, relayer, old, s);
+        minter.removeMessenger(nonce + 1, messenger, old, s);
         T.ValidatorSet memory mine = T.ValidatorSet(old.nonce + 1, new address[](1), new uint16[](1));
         (mine.signers[0], mine.weights[0]) = (me, 10_000);
         s = bundle(old, T.digest(minter.domainSeparator(), T.hashSetStruct(mine)), who(0, 1, 2));
@@ -273,7 +273,7 @@ contract RegressionsTest is BaseTest {
 
         vm.warp(block.timestamp + 6 hours - 1);
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
-        carryBy(p, vals[3].signer); // not a relayer, but in the set
+        carryBy(p, vals[3].signer); // not a messenger, but in the set
         assertTrue(minter.paused());
         vm.warp(block.timestamp + 1 days);
         vm.expectRevert(BridgeMinter.NotReady.selector);
@@ -288,41 +288,41 @@ contract RegressionsTest is BaseTest {
         assertEq(minter.setHash(), T.setHash(old));
     }
 
-    /// Once the thieves are out, relayers they removed on BNB can join again, though SteemVM still lists them and
+    /// Once the thieves are out, messengers they removed on BNB can join again, though SteemVM still lists them and
     /// BNB has nobody left who could carry anything.
-    function test_H4_emptiedRelayerListCanBeRefilled() public {
+    function test_H4_emptiedMessengerListCanBeRefilled() public {
         uint256 i = 1;
-        joinRelayer(i);
+        joinMessenger(i);
         address op = vals[i].op;
         address me = makeAddr("thief");
         uint256 nonce = at(200);
-        (T.ValidatorSet memory set, T.Sig[] memory s) = direct(nonce, T.ADD_RELAYER, me, 0, who(0, 1, 2));
+        (T.ValidatorSet memory set, T.Sig[] memory s) = direct(nonce, T.ADD_MESSENGER, me, 0, who(0, 1, 2));
         vm.startPrank(me);
-        minter.addRelayer(nonce, me, set, s);
-        address[] memory all = minter.relayers();
+        minter.addMessenger(nonce, me, set, s);
+        address[] memory all = minter.messengers();
         for (uint256 k; k < all.length; ++k) {
             if (all[k] == me) continue;
-            (, s) = direct(nonce + 1 + k, T.REMOVE_RELAYER, all[k], 0, who(0, 1, 2));
-            minter.removeRelayer(nonce + 1 + k, all[k], set, s);
+            (, s) = direct(nonce + 1 + k, T.REMOVE_MESSENGER, all[k], 0, who(0, 1, 2));
+            minter.removeMessenger(nonce + 1 + k, all[k], set, s);
         }
-        (, s) = direct(nonce + 50, T.REMOVE_RELAYER, me, 0, who(0, 1, 2));
-        minter.removeRelayer(nonce + 50, me, set, s);
+        (, s) = direct(nonce + 50, T.REMOVE_MESSENGER, me, 0, who(0, 1, 2));
+        minter.removeMessenger(nonce + 50, me, set, s);
         vm.stopPrank();
-        assertEq(minter.relayerCount(), 0);
-        assertEq(uint8(statusOf(op)), uint8(SvmBridgeHub.RelayerStatus.Listed));
+        assertEq(minter.messengerCount(), 0);
+        assertEq(uint8(statusOf(op)), uint8(SvmBridgeHub.MessengerStatus.Listed));
 
         vm.warp(block.timestamp + 1 minutes);
         vm.prank(vals[i].signer);
-        hub.leaveRelayer();
+        hub.leaveMessenger();
         uint256 n = votes.count();
         voteOpen(n, who(0, 1, 2));
-        vm.expectRevert(BridgeMinter.OnlyRelayer.selector);
+        vm.expectRevert(BridgeMinter.OnlyMessenger.selector);
         this.carryFor(n, bob); // nobody else can
         carryBy(n, op);
         confirmAction(n, op, who(0, 1, 2));
-        joinRelayer(i);
-        assertTrue(minter.isRelayer(op));
-        assertEq(uint8(statusOf(op)), uint8(SvmBridgeHub.RelayerStatus.Listed));
+        joinMessenger(i);
+        assertTrue(minter.isMessenger(op));
+        assertEq(uint8(statusOf(op)), uint8(SvmBridgeHub.MessengerStatus.Listed));
     }
 
     function carryFor(uint256 number, address by) external {
@@ -334,7 +334,7 @@ contract RegressionsTest is BaseTest {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.actionDigest(p));
-        vm.expectRevert(BridgeMinter.OnlyRelayer.selector);
+        vm.expectRevert(BridgeMinter.OnlyMessenger.selector);
         vm.prank(bob);
         minter.pause(N(p), set, s);
         // Nor by claiming to be in the set.
@@ -344,7 +344,7 @@ contract RegressionsTest is BaseTest {
         vm.prank(bob);
         minter.pause(N(p), fake, s);
         // Set members can pause, and nothing else.
-        vm.expectRevert(BridgeMinter.OnlyRelayer.selector);
+        vm.expectRevert(BridgeMinter.OnlyMessenger.selector);
         vm.prank(vals[1].signer);
         minter.applySet();
         carryBy(p, vals[1].signer);
@@ -357,7 +357,7 @@ contract RegressionsTest is BaseTest {
         T.ValidatorSet memory a = T.ValidatorSet(2, new address[](1), new uint16[](1));
         (a.signers[0], a.weights[0]) = (alice, 10_000);
         T.Sig[] memory s = bundle(cur, T.digest(minter.domainSeparator(), T.hashSetStruct(a)), who(0, 1, 2));
-        vm.startPrank(relayer);
+        vm.startPrank(messenger);
         minter.updateValidatorSet(a, cur, s);
         vm.expectRevert(BridgeMinter.AlreadyQueued.selector);
         minter.updateValidatorSet(a, cur, s);
@@ -366,7 +366,7 @@ contract RegressionsTest is BaseTest {
         assertEq(h, T.setHash(a));
         assertEq(n, 2);
         assertEq(ready, block.timestamp + 6 hours);
-        assertEq(by, relayer);
+        assertEq(by, messenger);
     }
 
     // -------------------------------------------------------------------- M-3
@@ -391,9 +391,9 @@ contract RegressionsTest is BaseTest {
         hub.fundRewards{value: 100 * ONE}();
         address op = vals[TINY].op;
         for (uint256 i; i < 5; ++i) {
-            joinRelayer(TINY);
+            joinMessenger(TINY);
             vm.prank(vals[TINY].signer);
-            hub.leaveRelayer();
+            hub.leaveMessenger();
             uint256 n = votes.count();
             voteOpen(n, who(0, 1, 2));
             carryBy(n, op);
@@ -403,12 +403,12 @@ contract RegressionsTest is BaseTest {
         assertEq(infoOf(op).owed, 0);
         vm.expectRevert(SvmBridgeVotes.TooMany.selector);
         vm.prank(vals[TINY].signer);
-        hub.registerRelayer(0);
+        hub.registerMessenger(0);
         // Carrying a setting is still paid.
         uint256 m = vote(T.SET_CAP, A0, 5 * ONE, who(0, 1, 2));
         carry(m);
-        confirmAction(m, relayer, who(0, 1, 2));
-        assertEq(infoOf(relayer).owed, 2 * ONE);
+        confirmAction(m, messenger, who(0, 1, 2));
+        assertEq(infoOf(messenger).owed, 2 * ONE);
     }
 
     // -------------------------------------------------------------- M-5, M-14
@@ -450,7 +450,7 @@ contract RegressionsTest is BaseTest {
         T.Sig[] memory s = stored(cur, hub.setDigest(h));
         uint256 snap = vm.snapshotState();
         for (uint256 queuedBefore; queuedBefore < 2; ++queuedBefore) {
-            vm.startPrank(relayer);
+            vm.startPrank(messenger);
             if (queuedBefore == 1) minter.updateValidatorSet(two, cur, s);
             minter.applySetting(N(m));
             vm.warp(block.timestamp + 6 hours);
@@ -459,7 +459,7 @@ contract RegressionsTest is BaseTest {
             vm.expectRevert(BridgeMinter.Migrated.selector);
             minter.applySet();
             vm.stopPrank();
-            confirmAction(m, relayer, who(0, 1, 2));
+            confirmAction(m, messenger, who(0, 1, 2));
             BridgeMinter old = minter;
             minter = next;
             assertEq(next.setHash(), sets.activeHash());
@@ -490,7 +490,7 @@ contract RegressionsTest is BaseTest {
         apply_(u);
         carry(u);
         vm.expectRevert(BridgeMinter.IsPaused.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(waiting));
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(uncarried);
@@ -503,7 +503,7 @@ contract RegressionsTest is BaseTest {
         carry(again);
         apply_(again);
         vm.warp(block.timestamp + 48 hours);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(again));
         assertEq(minter.assetInfo(0).dailyLimit, custody.dailyLimitOf(0));
     }
@@ -515,7 +515,7 @@ contract RegressionsTest is BaseTest {
         T.Sig[] memory s =
             bundle(set, T.digest(minter.domainSeparator(), T.hashDeliver(1, 0, bob, 0)), who(0, 1, 2));
         vm.expectRevert(BridgeMinter.BadAmount.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(1, 0, bob, 0, set, s);
     }
 
@@ -548,13 +548,13 @@ contract RegressionsTest is BaseTest {
         carry(m);
         uint256 cancel = vote(T.MIGRATE, address(minter), 0, who(0, 1, 2));
         carry(cancel);
-        confirmAction(cancel, relayer, who(0, 1, 2));
+        confirmAction(cancel, messenger, who(0, 1, 2));
         vm.warp(block.timestamp + 7 days);
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(m));
         vm.expectRevert(BridgeMinter.NotReady.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(cancel));
         assertEq(hub.minter(), address(minter));
         sendOut(T.STEEM, bob, 10 * ONE);
@@ -574,9 +574,9 @@ contract RegressionsTest is BaseTest {
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         uint64 since = minter.pausedAt();
         vm.warp(block.timestamp + 1 hours);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(m));
-        confirmAction(m, relayer, who(0, 1, 2));
+        confirmAction(m, messenger, who(0, 1, 2));
         BridgeMinter old = minter;
         minter = next;
         assertTrue(next.paused());
@@ -610,14 +610,14 @@ contract RegressionsTest is BaseTest {
             uint256 nonce = at(60 + i);
             (T.ValidatorSet memory set, T.Sig[] memory s) = direct(nonce, kinds[i], A0, big, who(0, 1, 2));
             vm.expectRevert(BridgeMinter.BadAmount.selector);
-            vm.prank(relayer);
+            vm.prank(messenger);
             minter.queueSetting(nonce, kinds[i], A0, big, set, s);
         }
         uint256 n = vote(T.SET_DAILY_LIMIT, A0, big - 1, who(0, 1, 2)); // the largest one works
         carry(n);
         apply_(n);
         vm.warp(block.timestamp + 48 hours);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
         sendOut(T.STEEM, bob, 10 * ONE);
         vm.prank(bob);
@@ -652,7 +652,7 @@ contract RegressionsTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = bundle(set, hub.actionDigest(low), who(0, 1, 2));
         vm.expectRevert(BridgeMinter.Expired.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.queueSetting(N(low), T.SET_CAP, A0, 4 * ONE, set, s);
     }
 
@@ -681,7 +681,7 @@ contract RegressionsTest is BaseTest {
         vm.cool(address(next));
         vm.cool(address(vault));
         uint256 nonce = N(m);
-        vm.prank(relayer);
+        vm.prank(messenger);
         uint256 g = gasleft();
         minter.applySetting(nonce);
         assertLt(g - gasleft(), 1 << 24, "more than one transaction may use (EIP-7825)");
@@ -690,18 +690,18 @@ contract RegressionsTest is BaseTest {
 
     // -------------------------------------------------------------------- L-9
 
-    /// A bridge key can collect its relayer's fees for it, but not send them elsewhere.
+    /// A bridge key can collect its messenger's fees for it, but not send them elsewhere.
     function test_L9_bridgeKeyCantRedirectFees() public {
         uint256 id = outSteem(alice, bob, 10 * ONE, 7 * ONE);
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         confirmDelivery(id, who(0, 1, 2));
-        vm.expectRevert(SvmBridgeHub.NotRelayer.selector);
+        vm.expectRevert(SvmBridgeHub.NotMessenger.selector);
         vm.prank(vals[0].signer);
         hub.setPayee(bob);
         vm.prank(vals[0].signer);
-        hub.claimFees(relayer);
-        assertEq(relayer.balance, 7 * ONE);
+        hub.claimFees(messenger);
+        assertEq(messenger.balance, 7 * ONE);
         assertEq(bob.balance, 0);
     }
 
@@ -712,15 +712,15 @@ contract RegressionsTest is BaseTest {
         uint256 whale = addValidator("whale", 40_000 * ONE);
         registerKey(whale);
         vm.warp(block.timestamp + 25 hours);
-        vm.prank(relayer);
+        vm.prank(messenger);
         hub.startSetUpdate();
         bytes32 h = sets.pendingHash();
         vm.expectRevert(SvmBridgeHub.NotPassed.selector);
         vm.prank(vals[whale].signer);
-        hub.confirmSetUpdate(h, relayer);
+        hub.confirmSetUpdate(h, messenger);
         signNext(who(0, 1, 2));
         vm.prank(vals[whale].signer);
-        hub.confirmSetUpdate(h, relayer);
+        hub.confirmSetUpdate(h, messenger);
         assertEq(sets.activeHash(), h);
     }
 

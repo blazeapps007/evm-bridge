@@ -9,7 +9,7 @@ import {SvmBridgeRpcs} from "./SvmBridgeRpcs.sol";
 import {SvmBridgeTokens} from "./SvmBridgeTokens.sol";
 import {SvmBridgeVotes} from "./SvmBridgeVotes.sol";
 
-/// @title The SteemVM side of the bridge: transfers, confirmations, signatures and relayers.
+/// @title The SteemVM side of the bridge: transfers, confirmations, signatures and messengers.
 /// It holds no funds (SvmBridgeCustody does), has no owner and can't be upgraded.
 ///
 /// It creates three helpers: SvmBridgeSets (who the validators are and what they weigh), SvmBridgeRpcs (the
@@ -18,7 +18,7 @@ import {SvmBridgeVotes} from "./SvmBridgeVotes.sol";
 contract SvmBridgeHub is ReentrancyGuard {
     // ------------------------------------------------------------------ types
 
-    enum RelayerStatus {
+    enum MessengerStatus {
         None,
         Pending, // asked to join; validators are checking it
         Listed, // confirmed on BNB: gets turns
@@ -35,8 +35,8 @@ contract SvmBridgeHub is ReentrancyGuard {
         uint256 unpauseDelay;
         uint256 setInterval; // least time between validator-set updates
         uint256 jailGraceBlocks; // a jailed validator keeps its weight this long
-        uint256 relayerMinBalance;
-        uint256 relayReward;
+        uint256 messengerMinBalance;
+        uint256 messengerReward;
     }
 
     struct Withdrawal {
@@ -45,7 +45,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         address to;
         uint64 createdAt;
         bool delivered;
-        address relayer;
+        address messenger;
         uint256 amount;
         uint256 fee;
     }
@@ -70,11 +70,11 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     struct CarriedFact {
         uint256 number; // withdrawal id or vote number
-        address relayer;
+        address messenger;
     }
 
-    struct RelayerInfo {
-        RelayerStatus status;
+    struct MessengerInfo {
+        MessengerStatus status;
         address payee;
         uint256 minFee;
         uint256 owed;
@@ -109,8 +109,8 @@ contract SvmBridgeHub is ReentrancyGuard {
     bool public paused;
     bool public retired;
     uint64 public pausedAt;
-    uint256 public relayerMinBalance;
-    uint256 public relayReward;
+    uint256 public messengerMinBalance;
+    uint256 public messengerReward;
     uint256 public rewardPool;
 
     mapping(uint256 id => Withdrawal) internal _withdrawals;
@@ -120,25 +120,25 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     mapping(bytes32 setHash => bool) internal _setSigned; // once with 7500 weight
 
-    address[] internal _relayerList;
-    mapping(address operator => RelayerInfo) internal _relayers;
+    address[] internal _messengerList;
+    mapping(address operator => MessengerInfo) internal _messengers;
 
     // ----------------------------------------------------------------- events
 
     event WithdrawalRequested(
         uint256 indexed id, uint32 indexed asset, address indexed sender, address to, uint256 amount, uint256 fee
     );
-    event RelayFeeRaised(uint256 indexed id, uint256 fee);
+    event MessengerFeeRaised(uint256 indexed id, uint256 fee);
     event Signed(bytes32 indexed digest, address indexed signer, uint256 weight);
     event WithdrawalReady(uint256 indexed id);
-    event WithdrawalDelivered(uint256 indexed id, address indexed relayer, uint256 fee);
+    event WithdrawalDelivered(uint256 indexed id, address indexed messenger, uint256 fee);
     event ReturnFinalized(address indexed minter, uint256 indexed number, uint32 asset, address to, uint256 amount);
     event PaidOut(address indexed minter, uint256 indexed number, uint32 asset, address indexed to, uint256 amount);
     event ActionPassed(uint256 indexed number);
     event ActionApplied(uint256 indexed number);
-    event ActionCarried(uint256 indexed number, address indexed relayer);
-    event RelayerChanged(address indexed relayer, RelayerStatus status, uint256 minFee, address payee);
-    event FeesClaimed(address indexed relayer, address indexed payee, uint256 amount);
+    event ActionCarried(uint256 indexed number, address indexed messenger);
+    event MessengerChanged(address indexed messenger, MessengerStatus status, uint256 minFee, address payee);
+    event FeesClaimed(address indexed messenger, address indexed payee, uint256 amount);
     event RewardsFunded(address indexed from, uint256 amount);
     event Paused();
     event Unpaused();
@@ -147,7 +147,7 @@ contract SvmBridgeHub is ReentrancyGuard {
     // ----------------------------------------------------------------- errors
 
     error NotValidator();
-    error NotRelayer();
+    error NotMessenger();
     error NotStarted();
     error AlreadyStarted();
     error IsPaused();
@@ -183,17 +183,17 @@ contract SvmBridgeHub is ReentrancyGuard {
         votes = new SvmBridgeVotes(c.custody, sets, rpcs, c.tokens, c.raiseDelay);
         unpauseDelay = c.unpauseDelay;
         setInterval = c.setInterval;
-        relayerMinBalance = c.relayerMinBalance;
-        relayReward = c.relayReward;
+        messengerMinBalance = c.messengerMinBalance;
+        messengerReward = c.messengerReward;
     }
 
     // ------------------------------------------------------------------ users
 
     /// @notice Sends a listed token to `to` on BNB Chain (asset 0 = STEEM, 1 = SBD, 2 = SHERPA). For STEEM,
-    /// msg.value is the amount plus the relay fee. For the others it is the fee, and the caller first
+    /// msg.value is the amount plus the messenger fee. For the others it is the fee, and the caller first
     /// approves the custody contract, except for wrapped tokens, which are burned.
     /// There is no refund: a signed withdrawal stays valid until it's delivered.
-    function bridgeOut(uint32 asset, address to, uint256 amount, uint256 relayFee)
+    function bridgeOut(uint32 asset, address to, uint256 amount, uint256 messengerFee)
         external
         payable
         live
@@ -202,20 +202,20 @@ contract SvmBridgeHub is ReentrancyGuard {
         returns (uint256 id)
     {
         tokens.checkOut(asset, to, amount, minter);
-        id = custody.lock{value: msg.value}(asset, msg.sender, amount, relayFee);
+        id = custody.lock{value: msg.value}(asset, msg.sender, amount, messengerFee);
         _withdrawals[id] =
-            Withdrawal(asset, msg.sender, to, uint64(block.timestamp), false, address(0), amount, relayFee);
-        emit WithdrawalRequested(id, asset, msg.sender, to, amount, relayFee);
+            Withdrawal(asset, msg.sender, to, uint64(block.timestamp), false, address(0), amount, messengerFee);
+        emit WithdrawalRequested(id, asset, msg.sender, to, amount, messengerFee);
     }
 
-    function raiseRelayFee(uint256 id) external payable live notPaused nonReentrant {
+    function raiseMessengerFee(uint256 id) external payable live notPaused nonReentrant {
         Withdrawal storage w = _withdrawals[id];
         if (w.amount == 0) revert Unknown();
         if (w.delivered) revert AlreadyDone();
         if (msg.value == 0) revert BadAmount();
         w.fee += msg.value;
         custody.addFees{value: msg.value}();
-        emit RelayFeeRaised(id, w.fee);
+        emit MessengerFeeRaised(id, w.fee);
     }
 
     /// @notice Pays a finalized return. The oracles send this; the recipient can too, as a backup. STEEM a
@@ -230,7 +230,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         emit PaidOut(minter_, number, r.asset, r.to, r.amount);
     }
 
-    /// @notice Adds STEEM to the pool that pays relayers for carrying set updates and settings.
+    /// @notice Adds STEEM to the pool that pays messengers for carrying set updates and settings.
     function fundRewards() external payable {
         if (retired) revert IsRetired();
         rewardPool += msg.value;
@@ -284,7 +284,7 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     /// @notice Puts a passed vote into effect on the hub.
     function applyVote(uint256 number) external live {
-        if (!_isMember(msg.sender) && _relayers[msg.sender].status != RelayerStatus.Listed) revert NotValidator();
+        if (!_isMember(msg.sender) && _messengers[msg.sender].status != MessengerStatus.Listed) revert NotValidator();
         (uint8 kind, address target, uint256 value) = votes.take(number);
         uint32 asset = uint32(uint160(target));
         if (kind == BridgeTypes.UNPAUSE) {
@@ -304,10 +304,10 @@ contract SvmBridgeHub is ReentrancyGuard {
             tokens.setOpen(asset, value == 1);
         } else if (kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.REMOVE_RPC) {
             rpcs.setActive(bytes32(value), kind == BridgeTypes.ADD_RPC);
-        } else if (kind == BridgeTypes.SET_RELAYER_MIN_BALANCE) {
-            relayerMinBalance = value;
-        } else if (kind == BridgeTypes.SET_RELAY_REWARD) {
-            relayReward = value;
+        } else if (kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE) {
+            messengerMinBalance = value;
+        } else if (kind == BridgeTypes.SET_MESSENGER_REWARD) {
+            messengerReward = value;
         } else {
             revert BadAction(); // the rest take effect here once confirmed on BNB
         }
@@ -340,7 +340,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         }
     }
 
-    /// @notice Confirms deliveries seen on BNB and credits each relay fee.
+    /// @notice Confirms deliveries seen on BNB and credits each messenger fee.
     function confirmDeliveries(CarriedFact[] calldata facts) external live {
         if (!_isMember(msg.sender)) revert NotValidator();
         for (uint256 i; i < facts.length; ++i) {
@@ -350,13 +350,13 @@ contract SvmBridgeHub is ReentrancyGuard {
             if (w.delivered) continue;
             if (!_confirm(keccak256(abi.encode("delivery", f)))) continue;
             w.delivered = true;
-            w.relayer = f.relayer;
-            _relayers[f.relayer].owed += w.fee;
-            emit WithdrawalDelivered(f.number, f.relayer, w.fee);
+            w.messenger = f.messenger;
+            _messengers[f.messenger].owed += w.fee;
+            emit WithdrawalDelivered(f.number, f.messenger, w.fee);
         }
     }
 
-    /// @notice Confirms actions carried to BNB: pays the carrier's reward and updates the relayer list, lists
+    /// @notice Confirms actions carried to BNB: pays the carrier's reward and updates the messenger list, lists
     /// a new token or, for a finished migration, changes the minter address.
     function confirmActions(CarriedFact[] calldata facts) external live {
         if (!_isMember(msg.sender)) revert NotValidator();
@@ -365,12 +365,12 @@ contract SvmBridgeHub is ReentrancyGuard {
             if (votes.action(f.number).carried) continue;
             if (!_confirm(keccak256(abi.encode("action", f)))) continue;
             (uint8 kind, address target) = votes.carry(f.number);
-            emit ActionCarried(f.number, f.relayer);
-            if (kind == BridgeTypes.ADD_RELAYER || kind == BridgeTypes.REMOVE_RELAYER) {
-                _relayerCarried(f.number, kind, target);
+            emit ActionCarried(f.number, f.messenger);
+            if (kind == BridgeTypes.ADD_MESSENGER || kind == BridgeTypes.REMOVE_MESSENGER) {
+                _messengerCarried(f.number, kind, target);
                 continue; // no reward: joining and leaving over and over would drain the pool
             }
-            _reward(f.relayer);
+            _reward(f.messenger);
             if (kind == BridgeTypes.MIGRATE) {
                 minter = target; // unchanged if the vote only cancelled a migration
                 knownMinter[target] = true;
@@ -384,9 +384,9 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     /// @notice Confirms that BNB now holds the set `setHash`. The old or the new set can confirm, so a
     /// handover can't get stuck when many validators left.
-    function confirmSetUpdate(bytes32 setHash, address relayer) external live {
+    function confirmSetUpdate(bytes32 setHash, address messenger) external live {
         if (!_isMember(msg.sender) && sets.weightIn(setHash, msg.sender) == 0) revert NotValidator();
-        Tally storage t = _tally[keccak256(abi.encode("set", setHash, relayer))];
+        Tally storage t = _tally[keccak256(abi.encode("set", setHash, messenger))];
         if (t.voted[msg.sender]) revert AlreadyDone();
         t.voted[msg.sender] = true;
         t.voters.push(msg.sender);
@@ -394,72 +394,72 @@ contract SvmBridgeHub is ReentrancyGuard {
         // The new set may confirm itself, but only what the set before it signed.
         if (!_setSigned[setHash]) revert NotPassed();
         sets.activate(setHash); // refuses anything but the next set
-        _reward(relayer);
+        _reward(messenger);
     }
 
     // --------------------------------------------------------- validator sets
 
-    /// @notice Computes new weights from live stake. Nobody can pass their own numbers. Listed relayers
+    /// @notice Computes new weights from live stake. Nobody can pass their own numbers. Listed messengers
     /// can call it `setInterval` after the last update; any validator can after twice that. It works while
     /// paused, so stolen bridge keys can be replaced.
     function startSetUpdate() external live {
-        bool relayer = _relayers[sets.operatorOf(msg.sender)].status == RelayerStatus.Listed;
-        if (!relayer && !_isMember(msg.sender)) revert NotValidator();
-        if (block.timestamp < sets.lastChange() + (relayer ? setInterval : 2 * setInterval)) revert TooEarly();
+        bool messenger = _messengers[sets.operatorOf(msg.sender)].status == MessengerStatus.Listed;
+        if (!messenger && !_isMember(msg.sender)) revert NotValidator();
+        if (block.timestamp < sets.lastChange() + (messenger ? setInterval : 2 * setInterval)) revert TooEarly();
         sets.propose();
     }
 
-    // --------------------------------------------------------------- relayers
+    // --------------------------------------------------------------- messengers
 
-    /// @notice Asks to become a relayer, or changes the fee of one. The relayer is always the validator's own
+    /// @notice Asks to become a messenger, or changes the fee of one. The messenger is always the validator's own
     /// operator address. Oracles check its BNB balance before they approve it.
-    function registerRelayer(uint256 minFee) external live {
+    function registerMessenger(uint256 minFee) external live {
         address op = sets.operatorOf(msg.sender);
         if (!_isMember(msg.sender) || !sets.bonded(op)) revert NotValidator();
-        RelayerInfo storage r = _relayers[op];
-        if (r.status == RelayerStatus.Leaving) revert TooEarly();
-        if (r.status == RelayerStatus.None && r.lastVote == 0 && r.openVote == 0) _relayerList.push(op);
+        MessengerInfo storage r = _messengers[op];
+        if (r.status == MessengerStatus.Leaving) revert TooEarly();
+        if (r.status == MessengerStatus.None && r.lastVote == 0 && r.openVote == 0) _messengerList.push(op);
         bool expired = r.openVote != 0 && !votes.isOpen(r.openVote);
-        if (r.status == RelayerStatus.None || (r.status == RelayerStatus.Pending && expired)) {
-            r.status = RelayerStatus.Pending;
-            r.openVote = votes.proposeRelayer(BridgeTypes.ADD_RELAYER, op, msg.sender);
+        if (r.status == MessengerStatus.None || (r.status == MessengerStatus.Pending && expired)) {
+            r.status = MessengerStatus.Pending;
+            r.openVote = votes.proposeMessenger(BridgeTypes.ADD_MESSENGER, op, msg.sender);
         }
         r.minFee = minFee;
-        emit RelayerChanged(op, r.status, minFee, r.payee);
+        emit MessengerChanged(op, r.status, minFee, r.payee);
     }
 
-    /// @notice Sends a relayer's future fees to another address. Only the operator key itself can do this, so
+    /// @notice Sends a messenger's future fees to another address. Only the operator key itself can do this, so
     /// a stolen bridge key can't take them.
     function setPayee(address payee) external live {
-        RelayerInfo storage r = _relayers[msg.sender];
-        if (r.lastVote == 0 && r.openVote == 0) revert NotRelayer();
+        MessengerInfo storage r = _messengers[msg.sender];
+        if (r.lastVote == 0 && r.openVote == 0) revert NotMessenger();
         r.payee = payee;
-        emit RelayerChanged(msg.sender, r.status, r.minFee, payee);
+        emit MessengerChanged(msg.sender, r.status, r.minFee, payee);
     }
 
-    function leaveRelayer() external live {
+    function leaveMessenger() external live {
         address op = sets.operatorOf(msg.sender);
         if (!_isMember(msg.sender)) revert NotValidator();
         _startRemoval(op);
     }
 
-    /// @notice Starts removing a relayer whose validator is jailed or no longer bonded.
-    function dropRelayer(address relayer) external live {
+    /// @notice Starts removing a messenger whose validator is jailed or no longer bonded.
+    function dropMessenger(address messenger) external live {
         if (!_isMember(msg.sender)) revert NotValidator();
-        if (sets.bonded(relayer)) revert BadAction();
-        _startRemoval(relayer);
+        if (sets.bonded(messenger)) revert BadAction();
+        _startRemoval(messenger);
     }
 
-    /// @notice Pays what a relayer has earned to its payee.
-    function claimFees(address relayer) external live notPaused nonReentrant {
-        RelayerInfo storage r = _relayers[relayer];
-        address payee = r.payee == address(0) ? relayer : r.payee;
-        if (msg.sender != relayer && msg.sender != payee && sets.operatorOf(msg.sender) != relayer) revert NotRelayer();
+    /// @notice Pays what a messenger has earned to its payee.
+    function claimFees(address messenger) external live notPaused nonReentrant {
+        MessengerInfo storage r = _messengers[messenger];
+        address payee = r.payee == address(0) ? messenger : r.payee;
+        if (msg.sender != messenger && msg.sender != payee && sets.operatorOf(msg.sender) != messenger) revert NotMessenger();
         uint256 amount = r.owed;
         if (amount == 0) revert BadAmount();
         r.owed = 0;
         custody.payFee(payee, amount);
-        emit FeesClaimed(relayer, payee, amount);
+        emit FeesClaimed(messenger, payee, amount);
     }
 
     // -------------------------------------------------------------------- gov
@@ -514,11 +514,11 @@ contract SvmBridgeHub is ReentrancyGuard {
         return _tally[key].voted[signer];
     }
 
-    function relayers() external view returns (address[] memory list, RelayerInfo[] memory infos) {
-        list = _relayerList;
-        infos = new RelayerInfo[](list.length);
+    function messengers() external view returns (address[] memory list, MessengerInfo[] memory infos) {
+        list = _messengerList;
+        infos = new MessengerInfo[](list.length);
         for (uint256 i; i < list.length; ++i) {
-            infos[i] = _relayers[list[i]];
+            infos[i] = _messengers[list[i]];
         }
     }
 
@@ -577,29 +577,29 @@ contract SvmBridgeHub is ReentrancyGuard {
         return ready && !before;
     }
 
-    // -- relayers
+    // -- messengers
 
     function _startRemoval(address op) private {
-        RelayerInfo storage r = _relayers[op];
-        bool retry = r.status == RelayerStatus.Leaving && !votes.isOpen(r.openVote);
-        if (r.status != RelayerStatus.Listed && r.status != RelayerStatus.Pending && !retry) revert NotRelayer();
-        r.status = RelayerStatus.Leaving;
-        r.openVote = votes.proposeRelayer(BridgeTypes.REMOVE_RELAYER, op, msg.sender);
-        emit RelayerChanged(op, r.status, r.minFee, r.payee);
+        MessengerInfo storage r = _messengers[op];
+        bool retry = r.status == MessengerStatus.Leaving && !votes.isOpen(r.openVote);
+        if (r.status != MessengerStatus.Listed && r.status != MessengerStatus.Pending && !retry) revert NotMessenger();
+        r.status = MessengerStatus.Leaving;
+        r.openVote = votes.proposeMessenger(BridgeTypes.REMOVE_MESSENGER, op, msg.sender);
+        emit MessengerChanged(op, r.status, r.minFee, r.payee);
     }
 
-    function _relayerCarried(uint256 number, uint8 kind, address relayer) private {
-        RelayerInfo storage r = _relayers[relayer];
+    function _messengerCarried(uint256 number, uint8 kind, address messenger) private {
+        MessengerInfo storage r = _messengers[messenger];
         if (number <= r.lastVote) return;
         r.lastVote = number;
         if (number != r.openVote) return; // a newer request is in progress
-        r.status = kind == BridgeTypes.ADD_RELAYER ? RelayerStatus.Listed : RelayerStatus.None;
-        emit RelayerChanged(relayer, r.status, r.minFee, r.payee);
+        r.status = kind == BridgeTypes.ADD_MESSENGER ? MessengerStatus.Listed : MessengerStatus.None;
+        emit MessengerChanged(messenger, r.status, r.minFee, r.payee);
     }
 
-    function _reward(address relayer) private {
-        uint256 amount = relayReward < rewardPool ? relayReward : rewardPool;
+    function _reward(address messenger) private {
+        uint256 amount = messengerReward < rewardPool ? messengerReward : rewardPool;
         rewardPool -= amount;
-        _relayers[relayer].owed += amount;
+        _messengers[messenger].owed += amount;
     }
 }

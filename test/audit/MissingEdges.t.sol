@@ -51,21 +51,21 @@ contract MissingEdgesTest is BaseTest {
             for (uint256 i; i < 2; ++i) {
                 if (i == 1) vm.expectRevert(SvmBridgeHub.NotPassed.selector);
                 vm.prank(vals[i].signer);
-                hub.confirmSetUpdate(h, relayer);
+                hub.confirmSetUpdate(h, messenger);
             }
             T.Sig memory s3 = sign(vals[2].signer, d);
             vm.prank(vals[2].signer);
             hub.signSet(h, s3);
             vm.prank(vals[1].signer);
-            hub.confirmSetUpdate(h, relayer);
+            hub.confirmSetUpdate(h, messenger);
             assertEq(sets.activeHash(), h);
             return;
         }
         vm.prank(vals[0].signer);
-        hub.confirmSetUpdate(h, relayer);
+        hub.confirmSetUpdate(h, messenger);
         assertTrue(sets.activeHash() != h);
         vm.prank(vals[1].signer);
-        hub.confirmSetUpdate(h, relayer);
+        hub.confirmSetUpdate(h, messenger);
         assertEq(sets.activeHash(), h);
     }
 

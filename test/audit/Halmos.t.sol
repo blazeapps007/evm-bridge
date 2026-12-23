@@ -434,7 +434,7 @@ contract VaultHalmos is Test {
 
 // --------------------------------------------------------------- signature check
 
-/// Stands in for the minter being replaced, so the real `adopt` gives the contract under test its set, a relayer and a token without
+/// Stands in for the minter being replaced, so the real `adopt` gives the contract under test its set, a messenger and a token without
 /// needing any signature.
 contract PreviousMock {
     BridgeVault public vault;
@@ -455,7 +455,7 @@ contract PreviousMock {
         (setHash, cap, lim) = (h, cap_, lim_);
     }
 
-    function relayers() external pure returns (address[] memory r) {
+    function messengers() external pure returns (address[] memory r) {
         r = new address[](1);
         r[0] = address(0x4E1);
     }
@@ -487,7 +487,7 @@ contract MinterHalmos is Test {
     BridgeMinter m;
     WrappedToken t;
     uint256 constant N = 3;
-    address constant RELAYER = address(0x4E1);
+    address constant MESSENGER = address(0x4E1);
 
     function deploy(T.ValidatorSet memory set, uint256 cap, uint256 lim) internal {
         vm.warp(1_800_000_000);
@@ -548,7 +548,7 @@ contract MinterHalmos is Test {
         T.ValidatorSet memory set = mk(s, w, 1);
         deploy(set, 1, 1);
         T.Sig[] memory sigs = cut(g, n);
-        vm.prank(RELAYER);
+        vm.prank(MESSENGER);
         m.pause(nonce, set, sigs); // a revert ends the path; what follows holds for every success
         bytes32 d = T.digest(m.domainSeparator(), T.hashAction(nonce, T.PAUSE, address(0), 0));
         assert(signedWeight(d, set, sigs) >= 6_700);
@@ -573,7 +573,7 @@ contract MinterHalmos is Test {
         valid(s, w);
         T.ValidatorSet memory set = mk(s, w, 1);
         deploy(set, 1, 1);
-        vm.prank(RELAYER);
+        vm.prank(MESSENGER);
         (bool ok,) = address(m).call(abi.encodeCall(m.pause, (nonce, set, new T.Sig[](0))));
         assert(!ok);
     }
@@ -589,14 +589,14 @@ contract MinterHalmos is Test {
         deploy(set, cap, lim);
         T.Sig[] memory sigs = cut(g, n);
         address to = address(0xB0B);
-        vm.prank(RELAYER);
+        vm.prank(MESSENGER);
         m.deliver(id, 0, to, amount, set, sigs);
         bytes32 d = T.digest(m.domainSeparator(), T.hashDeliver(id, 0, to, amount));
         assert(signedWeight(d, set, sigs) >= 7_500);
         assert(ascending(sigs, set, 7_500));
         assert(t.totalSupply() == amount && t.balanceOf(to) == amount && amount <= cap && amount <= lim);
         assert(m.delivered(id));
-        vm.prank(RELAYER);
+        vm.prank(MESSENGER);
         (bool again,) = address(m).call(abi.encodeCall(m.deliver, (id, 0, to, amount, set, sigs)));
         assert(!again);
     }
@@ -621,7 +621,7 @@ contract MinterHalmos is Test {
     ) public {
         valid(s, w);
         deploy(mk(s, w, 1), 1, 1);
-        vm.prank(RELAYER);
+        vm.prank(MESSENGER);
         m.pause(T.nonceAt(block.timestamp, 1), mk(s2, w2, nonce2), cut(g, 2));
         assert(nonce2 == 1);
         for (uint256 i; i < N; ++i) {
@@ -636,11 +636,11 @@ contract MinterHalmos is Test {
         T.ValidatorSet memory next = mk(s2, w2, nonce2);
         deploy(set, 1, 1);
         T.Sig[] memory sigs = cut(g, 3);
-        vm.prank(RELAYER);
+        vm.prank(MESSENGER);
         m.updateValidatorSet(next, set, sigs);
         assert(m.setHash() == T.setHash(set) && m.setNonce() == 1); // not before the wait
         vm.warp(1_800_000_001);
-        vm.prank(RELAYER);
+        vm.prank(MESSENGER);
         m.applySet();
         assert(nonce2 == 2 && s2[0] != address(0) && s2[0] < s2[1] && s2[1] < s2[2]);
         assert(w2[0] != 0 && w2[1] != 0 && w2[2] != 0 && uint256(w2[0]) + w2[1] + w2[2] == 10_000);
@@ -648,9 +648,9 @@ contract MinterHalmos is Test {
         assert(m.setHash() == T.setHash(next) && m.setNonce() == 2);
     }
 
-    /// Only a relayer gets past the door of the relayer functions, even with every signature right.
+    /// Only a messenger gets past the door of the messenger functions, even with every signature right.
     function check_strangersCantDeliver(address caller, address[3] memory s, uint16[3] memory w, T.Sig[3] memory g, uint256 id, uint256 amount) public {
-        vm.assume(caller != RELAYER);
+        vm.assume(caller != MESSENGER);
         valid(s, w);
         T.ValidatorSet memory set = mk(s, w, 1);
         deploy(set, type(uint128).max, type(uint128).max);
@@ -659,9 +659,9 @@ contract MinterHalmos is Test {
         assert(!ok && t.totalSupply() == 0);
     }
 
-    /// Someone who is neither a relayer nor in the set can't pause, whatever set they claim to be in.
+    /// Someone who is neither a messenger nor in the set can't pause, whatever set they claim to be in.
     function check_strangersCantPause(address caller, address[3] memory s, uint16[3] memory w, address[3] memory s2, T.Sig[3] memory g, uint256 nonce) public {
-        vm.assume(caller != RELAYER && caller != s[0] && caller != s[1] && caller != s[2]);
+        vm.assume(caller != MESSENGER && caller != s[0] && caller != s[1] && caller != s[2]);
         valid(s, w);
         deploy(mk(s, w, 1), 1, 1);
         vm.prank(caller);

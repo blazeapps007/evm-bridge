@@ -154,7 +154,7 @@ contract TokensTest is BaseTest {
         vm.prank(alice);
         hub.bridgeOut(id, bob, 10e8, 0);
         carry(n);
-        confirmAction(n, relayer, who(0, 1, 2));
+        confirmAction(n, messenger, who(0, 1, 2));
 
         SvmBridgeTokens.Row memory r = tokens.token(id);
         assertTrue(r.listed && r.open);
@@ -352,8 +352,8 @@ contract TokensTest is BaseTest {
         tokens.describe(t);
     }
 
-    /// The hash covers every field, so a relayer can't change what validators signed.
-    function test_relayerCantChangeTheToken() public {
+    /// The hash covers every field, so a messenger can't change what validators signed.
+    function test_messengerCantChangeTheToken() public {
         uint32 id = describe(usdtRow());
         uint256 n = vote(T.ADD_TOKEN, T.assetTarget(id), uint256(T.tokenHash(usdtRow())), who(0, 1, 2));
         T.ValidatorSet memory set = activeSet();
@@ -361,7 +361,7 @@ contract TokensTest is BaseTest {
         T.Token memory t = usdtRow();
         t.cap *= 2;
         vm.chainId(REMOTE);
-        vm.startPrank(relayer);
+        vm.startPrank(messenger);
         vm.expectRevert(T.BadSignature.selector);
         minter.addToken(N(n), id, t, set, s);
         vm.expectRevert(T.BadSignature.selector);
@@ -402,7 +402,7 @@ contract TokensTest is BaseTest {
         carry(nb);
         vm.expectRevert(BridgeMinter.BadAsset.selector);
         this.carryExternal(na);
-        confirmAction(nb, relayer, who(0, 1, 2));
+        confirmAction(nb, messenger, who(0, 1, 2));
         assertTrue(tokens.isListed(ib));
         assertFalse(tokens.isListed(ia));
         assertEq(custody.capOf(ib), b.cap);
@@ -433,7 +433,7 @@ contract TokensTest is BaseTest {
         vm.warp(block.timestamp + 48 hours);
         assertEq(custody.capOf(id), 500e8);
         vm.expectRevert(BridgeMinter.IsPaused.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
     }
 }

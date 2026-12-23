@@ -8,7 +8,7 @@ import {BridgeTypes} from "./lib/BridgeTypes.sol";
 import {RollingNet} from "./lib/RollingNet.sol";
 import {WrappedToken} from "./WrappedToken.sol";
 
-/// @title Holds everything locked on SteemVM: STEEM, SBD, SHERPA, later tokens and the relay fees.
+/// @title Holds everything locked on SteemVM: STEEM, SBD, SHERPA, later tokens and the messenger fees.
 /// Tokens whose home is BNB Chain are wrapped here: it mints them on arrival and burns them on the way out.
 /// It obeys one controller, the hub. Only the gov module address, which has no private key, can change
 /// the controller, so that takes a chain upgrade. The caps and daily limits are enforced here, so a bug
@@ -40,7 +40,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
 
     address public controller;
     uint256 public lastId; // withdrawal counter; never resets, even if the hub is replaced
-    uint256 public fees; // STEEM held for relay fees and rewards
+    uint256 public fees; // STEEM held for messenger fees and rewards
     uint32[] internal _assets;
     mapping(address recipient => uint256) public unclaimed; // STEEM a recipient didn't accept
     mapping(uint32 asset => AssetKind) public kindOf;
@@ -102,7 +102,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
     }
 
     /// @notice Locks `amount` from `from` (burns it, if it's a wrapped token) and gives the withdrawal its id.
-    /// For STEEM, msg.value is the amount plus the relay fee. For tokens it's the fee alone, and `from` must
+    /// For STEEM, msg.value is the amount plus the messenger fee. For tokens it's the fee alone, and `from` must
     /// have approved this contract unless the token is a wrapped one.
     function lock(uint32 asset, address from, uint256 amount, uint256 fee)
         external
@@ -165,7 +165,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
         emit Claimed(msg.sender, to, amount);
     }
 
-    /// @notice Adds STEEM to the fee balance (a raised relay fee or a reward top-up).
+    /// @notice Adds STEEM to the fee balance (a raised messenger fee or a reward top-up).
     function addFees() external payable onlyController {
         fees += msg.value;
     }

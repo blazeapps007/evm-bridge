@@ -16,7 +16,7 @@ contract MinterChecksTest is BaseTest {
     function refused(T.Sig[] memory s, bytes4 err) internal {
         T.ValidatorSet memory set = activeSet();
         vm.expectRevert(err);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(1, 0, bob, ONE, set, s);
     }
 
@@ -42,7 +42,7 @@ contract MinterChecksTest is BaseTest {
         set.weights[0] = 10_000;
         s = sigs(h, who(0, 1, 2));
         vm.expectRevert(BridgeMinter.WrongSet.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(1, 0, bob, ONE, set, s);
     }
 
@@ -71,10 +71,10 @@ contract MinterChecksTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = sigs(T.hashDeliver(1, id, bob, 5 * ONE), who(0, 1, 2));
         vm.expectRevert("frozen");
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(1, id, bob, 5 * ONE, set, s);
         s = sigs(T.hashDeliver(2, id, alice, 5 * ONE), who(0, 1, 2));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(2, id, alice, 5 * ONE, set, s);
         assertEq(vault.locked(address(odd)), 25 * ONE);
     }

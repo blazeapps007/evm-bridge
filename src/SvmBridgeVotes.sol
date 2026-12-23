@@ -89,7 +89,7 @@ contract SvmBridgeVotes {
     // ------------------------------------------------------------- validators
 
     /// @notice Opens a vote. It counts for nothing until validators sign it on the hub, the proposer too.
-    /// Relayer changes are proposed through the hub instead.
+    /// Messenger changes are proposed through the hub instead.
     /// For an unpause, `value` is the nonce of the latest pause it lifts: `pauseNonce`, or a higher one that
     /// only BNB knows.
     function propose(uint8 kind, address target, uint256 value) external returns (uint256 number) {
@@ -107,10 +107,10 @@ contract SvmBridgeVotes {
 
     // -------------------------------------------------------------------- hub
 
-    /// @notice Opens the vote about a relayer that joins or leaves.
-    function proposeRelayer(uint8 kind, address relayer, address by) external onlyHub returns (uint256) {
+    /// @notice Opens the vote about a messenger that joins or leaves.
+    function proposeMessenger(uint8 kind, address messenger, address by) external onlyHub returns (uint256) {
         _spend(by);
-        return _create(kind, relayer, 0, by);
+        return _create(kind, messenger, 0, by);
     }
 
     /// @notice Marks a vote as passed. False if it had passed before.
@@ -136,8 +136,8 @@ contract SvmBridgeVotes {
         if (_isRaise(kind, target, value) && IHubState(hub).paused()) revert IsPaused();
         if (!_counts(number, a)) revert Expired();
         if (
-            kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.SET_RELAYER_MIN_BALANCE
-                || kind == BridgeTypes.SET_RELAY_REWARD
+            kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE
+                || kind == BridgeTypes.SET_MESSENGER_REWARD
         ) {
             if (block.timestamp < a.passedAt + raiseDelay) revert TooEarly();
         }
@@ -217,7 +217,7 @@ contract SvmBridgeVotes {
 
     /// @dev Votes about the same thing. Only the newest one in effect counts.
     function _group(uint8 kind, address target, uint256 value) private pure returns (bytes32) {
-        if (kind == BridgeTypes.REMOVE_RELAYER) kind = BridgeTypes.ADD_RELAYER;
+        if (kind == BridgeTypes.REMOVE_MESSENGER) kind = BridgeTypes.ADD_MESSENGER;
         else if (kind == BridgeTypes.REMOVE_RPC) kind = BridgeTypes.ADD_RPC;
         else if (kind == BridgeTypes.MIGRATE) target = address(0);
         return keccak256(abi.encode(kind, target, kind == BridgeTypes.ADD_RPC ? value : 0));
@@ -267,12 +267,12 @@ contract SvmBridgeVotes {
         } else if (kind == BridgeTypes.MIGRATE) {
             // The current contract as target cancels a migration that is waiting on BNB.
             if (target == address(0) || value != 0) revert BadAction();
-        } else if (kind == BridgeTypes.SET_RELAYER_MIN_BALANCE || kind == BridgeTypes.SET_RELAY_REWARD) {
+        } else if (kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE || kind == BridgeTypes.SET_MESSENGER_REWARD) {
             if (target != address(0) || value > BridgeTypes.MAX_AMOUNT) revert BadAction();
         } else if (kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.REMOVE_RPC) {
             if (target != address(0) || !rpcs.canSet(bytes32(value), kind == BridgeTypes.ADD_RPC)) revert BadAction();
         } else {
-            revert BadAction(); // relayer changes come from the hub
+            revert BadAction(); // messenger changes come from the hub
         }
     }
 }

@@ -139,7 +139,7 @@ contract InvariantTest is BaseTest {
         installSet(setOf(h), cur, stored(cur, d));
         for (uint256 i; i < 4 && sets.activeHash() != h; ++i) {
             vm.prank(vals[i].signer);
-            hub.confirmSetUpdate(h, relayer);
+            hub.confirmSetUpdate(h, messenger);
         }
     }
 
@@ -165,7 +165,7 @@ contract InvariantTest is BaseTest {
             vm.prank(vals[0].signer);
             hub.applyVote(n);
             vm.warp(block.timestamp + 48 hours);
-            vm.prank(relayer);
+            vm.prank(messenger);
             minter.applySetting(N(n));
         }
         uint256 id = outSteem(alice, bob, 5 * ONE, 0);
@@ -188,7 +188,7 @@ contract InvariantTest is BaseTest {
         assertEq(minter.setHash(), sets.activeHash(), "the two sides hold different sets");
         assertEq(hub.minter(), address(minter));
         uint256 fees = hub.rewardPool();
-        (address[] memory list, SvmBridgeHub.RelayerInfo[] memory infos) = hub.relayers();
+        (address[] memory list, SvmBridgeHub.MessengerInfo[] memory infos) = hub.messengers();
         for (uint256 i; i < list.length; ++i) {
             fees += infos[i].owed;
         }

@@ -31,7 +31,7 @@ contract VotesTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.withdrawalDigest(id));
         vm.expectRevert(BridgeMinter.DailyLimitExceeded.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 100 * ONE, set, s);
         // A return frees room at once: only the net counts.
         vm.prank(bob);
@@ -42,7 +42,7 @@ contract VotesTest is BaseTest {
         signWithdrawal(id, who(0, 1, 2));
         s = stored(set, hub.withdrawalDigest(id));
         vm.expectRevert(BridgeMinter.DailyLimitExceeded.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 100 * ONE, set, s);
         vm.warp(block.timestamp + 25 hours);
         deliver(id);
@@ -88,10 +88,10 @@ contract VotesTest is BaseTest {
         vm.warp(block.timestamp + 48 hours - 1);
         assertEq(custody.capOf(T.STEEM), 25_000 * ONE);
         vm.expectRevert(BridgeMinter.NotReady.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
         vm.warp(block.timestamp + 1);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
         assertEq(cap(), 50_000 * ONE);
         assertEq(custody.capOf(T.STEEM), 50_000 * ONE);
@@ -112,7 +112,7 @@ contract VotesTest is BaseTest {
         vm.warp(block.timestamp + 72 hours);
         assertEq(custody.dailyLimitOf(T.STEEM), 1_000 * ONE);
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(up));
         uint256 limit = minter.assetInfo(T.STEEM).dailyLimit;
         assertEq(limit, 1_000 * ONE);
@@ -127,7 +127,7 @@ contract VotesTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.actionDigest(old));
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.queueSetting(N(old), T.SET_CAP, A0, 20_000 * ONE, set, s);
         vm.expectRevert(SvmBridgeVotes.Expired.selector);
         vm.prank(vals[0].signer);
@@ -173,7 +173,7 @@ contract VotesTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.withdrawalDigest(id));
         vm.expectRevert(BridgeMinter.IsPaused.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, s);
         vm.expectRevert(BridgeMinter.IsPaused.selector);
         vm.prank(bob);
@@ -185,12 +185,12 @@ contract VotesTest is BaseTest {
         vm.expectRevert(SvmBridgeHub.IsPaused.selector);
         hub.payOut(address(minter), 1);
         vm.expectRevert(SvmBridgeHub.IsPaused.selector);
-        hub.claimFees(relayer);
+        hub.claimFees(messenger);
         vm.stopPrank();
         // Waiting raises are cancelled on both chains, even after the bridge resumes.
         vm.warp(block.timestamp + 49 hours);
         vm.expectRevert(BridgeMinter.IsPaused.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(raise));
         uint256 u = vote(T.UNPAUSE, address(0), 0, who(0, 1, 2));
         apply_(u);
@@ -198,7 +198,7 @@ contract VotesTest is BaseTest {
         assertFalse(hub.paused());
         assertFalse(minter.paused());
         vm.expectRevert(BridgeMinter.IsPaused.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(raise));
         assertEq(custody.capOf(T.STEEM), 25_000 * ONE);
         // Work resumes with the same signatures.
@@ -218,7 +218,7 @@ contract VotesTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.actionDigest(u));
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7500, 9000));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.unpause(N(u), V(u), set, s);
         voteOpen(u, who(3)); // 9999
         apply_(u);
@@ -236,13 +236,13 @@ contract VotesTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.actionDigest(p1));
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.pause(N(p1), set, s);
         uint256 p2 = vote(T.PAUSE, address(0), 0, who(0, 1, 2));
         carry(p2);
         s = stored(set, hub.actionDigest(u1));
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.unpause(N(u1), V(u1), set, s);
         assertTrue(hub.paused() && minter.paused());
     }
@@ -262,7 +262,7 @@ contract VotesTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = stored(set, hub.actionDigest(u));
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.unpause(N(u), V(u), set, s);
     }
 
@@ -273,7 +273,7 @@ contract VotesTest is BaseTest {
         bytes32 d = T.digest(minter.domainSeparator(), T.hashAction(nonce, T.PAUSE, address(0), 0));
         T.Sig[] memory s = bundle(set, d, who(0, 1, 2));
         vm.expectRevert(BridgeMinter.Expired.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.pause(nonce, set, s);
     }
 
@@ -350,10 +350,10 @@ contract VotesTest is BaseTest {
     }
 
     function test_hubOnlySettings() public {
-        uint256 n = vote(T.SET_RELAYER_MIN_BALANCE, address(0), 7e15, who(0, 1, 2));
+        uint256 n = vote(T.SET_MESSENGER_MIN_BALANCE, address(0), 7e15, who(0, 1, 2));
         vm.warp(block.timestamp + 48 hours);
         apply_(n);
-        assertEq(hub.relayerMinBalance(), 7e15);
+        assertEq(hub.messengerMinBalance(), 7e15);
         n = vote(T.SET_MIN_AMOUNT, A0, 5 * ONE, who(0, 1, 2));
         apply_(n);
         carry(n);
@@ -382,12 +382,12 @@ contract VotesTest is BaseTest {
         hub.fundRewards{value: 3 * ONE}();
         uint256 n = vote(T.SET_CAP, A0, 5 * ONE, who(0, 1, 2));
         carry(n);
-        confirmAction(n, relayer, who(0, 1, 2));
-        assertEq(infoOf(relayer).owed, 2 * ONE);
+        confirmAction(n, messenger, who(0, 1, 2));
+        assertEq(infoOf(messenger).owed, 2 * ONE);
         n = vote(T.SET_CAP, A0, 4 * ONE, who(0, 1, 2));
         carry(n);
-        confirmAction(n, relayer, who(0, 1, 2));
-        assertEq(infoOf(relayer).owed, 3 * ONE); // the pool only had 1 left
+        confirmAction(n, messenger, who(0, 1, 2));
+        assertEq(infoOf(messenger).owed, 3 * ONE); // the pool only had 1 left
         assertEq(hub.rewardPool(), 0);
     }
 
@@ -406,17 +406,17 @@ contract VotesTest is BaseTest {
         carry(n);
         vm.warp(block.timestamp + 7 days - 1);
         vm.expectRevert(BridgeMinter.NotReady.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
         vm.warp(block.timestamp + 1);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
         assertEq(wSTEEM.minter(), address(next));
         assertEq(minter.migratedTo(), address(next));
-        confirmAction(n, relayer, who(0, 1, 2));
+        confirmAction(n, messenger, who(0, 1, 2));
         assertEq(hub.minter(), address(next));
         assertEq(next.setHash(), minter.setHash());
-        assertTrue(next.isRelayer(relayer));
+        assertTrue(next.isMessenger(messenger));
         // It's paused like the one before it, and needs the same vote to resume.
         assertTrue(next.paused());
         uint256 u = vote(T.UNPAUSE, address(0), 0, who(0, 1, 2));
@@ -430,7 +430,7 @@ contract VotesTest is BaseTest {
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = bundle(set, hub.withdrawalDigest(1), who(0, 1, 2));
         vm.expectRevert(BridgeMinter.AlreadyDelivered.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         next.deliver(1, T.STEEM, bob, 100 * ONE, set, s);
         // The open withdrawal is signed again for the new contract and delivered.
         signWithdrawal(open, who(0, 1, 2));
@@ -448,7 +448,7 @@ contract VotesTest is BaseTest {
         // The old contract can do nothing more.
         s = bundle(set, T.digest(old.domainSeparator(), T.hashAction(200 << 32, T.PAUSE, address(0), 0)), who(0, 1, 2));
         vm.expectRevert(BridgeMinter.Migrated.selector);
-        vm.prank(relayer);
+        vm.prank(messenger);
         old.pause(200 << 32, set, s);
     }
 
@@ -467,7 +467,7 @@ contract VotesTest is BaseTest {
         vm.expectRevert(BridgeMinter.OnlyPrevious.selector);
         next.adopt();
         vm.warp(block.timestamp + 7 days);
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.applySetting(N(n));
         assertEq(next.assetIds().length, 4);
         assertEq(address(next.vault()), address(vault));
@@ -480,7 +480,7 @@ contract VotesTest is BaseTest {
         next.depositTokens(id, 200 * ONE, bob); // same approval as before
         assertEq(vault.locked(address(usdt)), 500 * ONE);
         // A token listed afterwards still lands where SteemVM expects it.
-        confirmAction(n, relayer, who(0, 1, 2));
+        confirmAction(n, messenger, who(0, 1, 2));
         minter = next;
         MockToken late = new MockToken("Late", "LATE", 18);
         id = addToken(T.Token(LOCAL, address(late), 18, "Late", "LATE", ONE, ONE, 1));
@@ -519,7 +519,7 @@ contract VotesTest is BaseTest {
             T.Sig[] memory s = bundle(
                 set, T.digest(minter.domainSeparator(), T.hashDeliver(fakeId, T.STEEM, thief, 1_000 * ONE)), stolen
             );
-            vm.prank(relayer);
+            vm.prank(messenger);
             try minter.deliver(fakeId, T.STEEM, thief, 1_000 * ONE, set, s) {
                 got += 1_000 * ONE;
             } catch {}
@@ -549,7 +549,7 @@ contract VotesTest is BaseTest {
         vm.prank(vals[0].signer);
         hub.applyVote(u);
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7500, 9000));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.unpause(N(u), V(u), set, us);
     }
 }
@@ -567,12 +567,12 @@ contract PauseThresholdTest is BaseTest {
         assertFalse(hub.paused());
         T.Sig[] memory s = stored(set, hub.actionDigest(n));
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 6699, 6700));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.pause(N(n), set, s);
         voteOpen(n, who(1));
         assertTrue(hub.paused());
         s = stored(set, hub.actionDigest(n));
-        vm.prank(relayer);
+        vm.prank(messenger);
         minter.pause(N(n), set, s);
         assertTrue(minter.paused());
     }

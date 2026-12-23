@@ -101,7 +101,7 @@ deploy)
   [ -f "$R/deploy.json" ] || tool "$RUN_NAME" deploy
   HUB=$(jq -r .hub "$R/deploy.json" 2>/dev/null || node -p "require('$R/deploy.json').hub")
   { echo "ORACLE_BRIDGE_ENABLED=true"; echo "ORACLE_BRIDGE_HUB=$HUB"; cat "$HERE/$RUN_NAME.env"; } > "$R/oracle.env"
-  for n in 1 2 3 4 5; do [ -f "$R/oracle$n.extra.env" ] || echo "ORACLE_RELAYER_ENABLED=false" > "$R/oracle$n.extra.env"; done
+  for n in 1 2 3 4 5; do [ -f "$R/oracle$n.extra.env" ] || echo "ORACLE_MESSENGER_ENABLED=false" > "$R/oracle$n.extra.env"; done
   dc --profile oracles up -d oracle1 oracle2 oracle3 oracle4 oracle5
   echo "waiting for the validators to register their bridge keys"; sleep 25
   tool "$RUN_NAME" minter
