@@ -47,3 +47,7 @@ You need Docker. Foundry runs in a pinned image.
 ## Changing the contracts
 
 Commit and push here first. Then, in the SteemVM repository, commit the new submodule version together with any changed ABIs or vectors.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
