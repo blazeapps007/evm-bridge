@@ -1,0 +1,2 @@
+# LF everywhere: scripts and .env files run in Linux containers, and line endings change the compiled metadata.
+* text=auto eol=lf
