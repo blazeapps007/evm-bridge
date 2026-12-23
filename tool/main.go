@@ -12,6 +12,7 @@
 //	bridgetool stake  <dir> <validator> <amount> give a validator more stake
 //	bridgetool attack <dir>                      strangers call everything they shouldn't
 //	bridgetool drill  <dir>                      a thief with 75% of the keys mints until stopped
+//	bridgetool takeover <dir>                    the same thief removes the relayers and plants its own validator set
 //	bridgetool show   <dir>
 //	bridgetool rename <node home>                make a stopped testnet node report the testnet's chain name
 //
@@ -71,6 +72,7 @@ type Config struct {
 	RaiseDelay   int64  `json:"raise_delay"` // seconds
 	UnpauseDelay int64  `json:"unpause_delay"`
 	MigrateDelay int64  `json:"migrate_delay"`
+	SetDelay     int64  `json:"set_delay"` // from a signed validator set to its use on the other chain
 	SetInterval  int64  `json:"set_interval"`
 	JailGrace    int64  `json:"jail_grace_blocks"`
 	RelayerMin   string `json:"relayer_min_balance"`
@@ -123,7 +125,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) < 2 {
-		return errors.New("usage: bridgetool <keys|deploy|minter|out|back|mock|replace|gas|stake|again|race|attack|drill|show> <dir> …")
+		return errors.New("usage: bridgetool <keys|deploy|minter|out|back|mock|replace|gas|stake|again|race|attack|drill|takeover|show> <dir> …")
 	}
 	sdk.GetConfig().SetBech32PrefixForAccount("steem", "steempub")
 	cmd, dir, args := args[0], args[1], args[2:]
@@ -175,6 +177,8 @@ func run(args []string) error {
 		return t.attack()
 	case "drill":
 		return t.drill()
+	case "takeover":
+		return t.takeover()
 	case "show":
 		return t.show()
 	}
@@ -374,7 +378,7 @@ func (c chain) send(key *ecdsa.PrivateKey, to *common.Address, value *big.Int, d
 		return nil, err
 	}
 	tx, err := types.SignNewTx(key, types.LatestSignerForChainID(c.id), &types.LegacyTx{
-		Nonce: nonce, GasPrice: price, Gas: gas + gas/5, To: to, Value: value, Data: data,
+		Nonce: nonce, GasPrice: price, Gas: max(gas, min(gas+gas/5, 1<<24)), To: to, Value: value, Data: data,
 	})
 	if err != nil {
 		return nil, err
@@ -577,6 +581,10 @@ func (t *tool) hub(k *ecdsa.PrivateKey) (*evmbridge.Hub, error) {
 	return evmbridge.OpenHub(ctx, t.cfg.LocalRPC, t.dep.Hub, k)
 }
 
+func (t *tool) delays() [4]*big.Int {
+	return [4]*big.Int{big.NewInt(t.cfg.RaiseDelay), big.NewInt(t.cfg.UnpauseDelay), big.NewInt(t.cfg.MigrateDelay), big.NewInt(t.cfg.SetDelay)}
+}
+
 // minter starts the hub once enough stake has registered, then deploys the
 // other chain's contract with exactly that validator set.
 func (t *tool) minter() error {
@@ -609,7 +617,7 @@ func (t *tool) minter() error {
 	if err := t.create(t.remote, dk, "BridgeMinter", t.dep.Minter,
 		evmbridge.ValidatorSet{Nonce: v.Active.Nonce, Signers: v.Active.Signers, Weights: v.Active.Weights},
 		t.dep.Hub, t.dep.Custody, t.local.id.Uint64(), common.Address{}, t.firstTokens(),
-		[3]*big.Int{big.NewInt(t.cfg.RaiseDelay), big.NewInt(t.cfg.UnpauseDelay), big.NewInt(t.cfg.MigrateDelay)}); err != nil {
+		t.delays()); err != nil {
 		return err
 	}
 	for _, a := range append([]common.Address{t.dep.Vault}, t.dep.Tokens...) {
@@ -649,7 +657,7 @@ func (t *tool) replace() error {
 	return t.create(t.remote, dk, "BridgeMinter", crypto.CreateAddress(me, n),
 		evmbridge.ValidatorSet{Signers: []common.Address{}, Weights: []uint16{}},
 		t.dep.Hub, t.dep.Custody, t.local.id.Uint64(), v.Minter, []evmbridge.Token{},
-		[3]*big.Int{big.NewInt(t.cfg.RaiseDelay), big.NewInt(t.cfg.UnpauseDelay), big.NewInt(t.cfg.MigrateDelay)})
+		t.delays())
 }
 
 // useCurrentMinter follows a migration: deploy.json keeps the first contract, the
@@ -848,10 +856,12 @@ func (t *tool) attack() error {
 	if err != nil {
 		return err
 	}
+	votes := evmbridge.VotesABI()
+	nonce := new(big.Int).SetUint64(uint64(time.Now().Unix())<<32 | 200) //nolint:gosec // a fresh one
 	fake := evmbridge.Token{ChainId: t.remote.id.Uint64(), Token: from, Decimals: 18, Name: "Fake", Symbol: "FAKE", Cap: units("1"), DailyLimit: units("1"), MinAmount: new(big.Int)}
 	vault, tokens := evmbridge.VaultABI(), evmbridge.TokensABI()
 	calls := []call{
-		{t.remote, m, t.dep.Minter, "addToken", []any{one, uint32(9), fake, set, sigs}},
+		{t.remote, m, t.dep.Minter, "addToken", []any{nonce, uint32(9), fake, set, sigs}},
 		{t.remote, m, t.dep.Minter, "adopt", nil},
 		{t.remote, m, t.dep.Minter, "depositTokens", []any{uint32(2), units("100"), from}},
 		{t.remote, vault, t.dep.Vault, "lock", []any{t.dep.Tokens[0], from, one}},
@@ -865,19 +875,25 @@ func (t *tool) attack() error {
 		{t.local, custody.ABI, t.dep.Custody, "addAsset", []any{uint32(9), from, true, one, one}},
 		{t.remote, m, t.dep.Minter, "deliver", []any{big.NewInt(1 << 40), uint32(0), from, units("1"), set, sigs}},
 		{t.remote, m, t.dep.Minter, "updateValidatorSet", []any{set, set, sigs}},
-		{t.remote, m, t.dep.Minter, "queueSetting", []any{one, uint8(3), common.Address{}, units("1"), set, sigs}},
-		{t.remote, m, t.dep.Minter, "migrate", []any{one, t.dep.Tokens[0], set, sigs}},
-		{t.remote, m, t.dep.Minter, "applySetting", []any{one}},
-		{t.remote, m, t.dep.Minter, "addRelayer", []any{big.NewInt(200), from, set, sigs}},
-		{t.remote, m, t.dep.Minter, "removeRelayer", []any{big.NewInt(200), from, set, sigs}},
-		{t.remote, m, t.dep.Minter, "pause", []any{big.NewInt(200), set, sigs}},
-		{t.remote, m, t.dep.Minter, "unpause", []any{big.NewInt(200), set, sigs}},
+		{t.remote, m, t.dep.Minter, "queueSetting", []any{nonce, uint8(3), common.Address{}, units("1"), set, sigs}},
+		{t.remote, m, t.dep.Minter, "migrate", []any{nonce, t.dep.Tokens[0], set, sigs}},
+		{t.remote, m, t.dep.Minter, "applySet", nil},
+		{t.remote, m, t.dep.Minter, "applySetting", []any{nonce}},
+		{t.remote, m, t.dep.Minter, "addRelayer", []any{nonce, from, set, sigs}},
+		{t.remote, m, t.dep.Minter, "removeRelayer", []any{nonce, from, set, sigs}},
+		{t.remote, m, t.dep.Minter, "pause", []any{nonce, set, sigs}},
+		{t.remote, m, t.dep.Minter, "unpause", []any{nonce, nonce, set, sigs}},
 		{t.remote, evmbridge.TokenABI(), t.dep.Tokens[0], "mint", []any{from, units("1")}},
 		{t.remote, evmbridge.TokenABI(), t.dep.Tokens[0], "burn", []any{from, units("1")}},
 		{t.remote, evmbridge.TokenABI(), t.dep.Tokens[0], "setMinter", []any{from}},
 		{t.local, hu, t.dep.Hub, "signWithdrawals", []any{[]*big.Int{one}, []evmbridge.Sig{sig}}},
 		{t.local, hu, t.dep.Hub, "signSet", []any{[32]byte(v.ActiveHash), sig}},
-		{t.local, hu, t.dep.Hub, "signAction", []any{big.NewInt(int64(v.Actions) + 1), uint8(1), common.Address{}, new(big.Int), sig}},
+		{t.local, hu, t.dep.Hub, "signAction", []any{big.NewInt(int64(v.Actions)), sig}},
+		{t.local, votes, h.Votes, "propose", []any{uint8(1), common.Address{}, new(big.Int)}},
+		{t.local, votes, h.Votes, "proposeRelayer", []any{uint8(6), from, from}},
+		{t.local, votes, h.Votes, "pass", []any{one}},
+		{t.local, votes, h.Votes, "take", []any{one}},
+		{t.local, votes, h.Votes, "carry", []any{one}},
 		{t.local, hu, t.dep.Hub, "applyVote", []any{one}},
 		{t.local, hu, t.dep.Hub, "describeRpc", []any{"x", "https://x.example"}},
 		{t.local, hu, t.dep.Hub, "confirmReturns", []any{[]evmbridge.ReturnFact{{Minter: t.dep.Minter, Number: big.NewInt(1 << 40), Sender: from, To: from, Amount: units("1")}}}},
@@ -885,7 +901,8 @@ func (t *tool) attack() error {
 		{t.local, hu, t.dep.Hub, "confirmActions", []any{[]evmbridge.CarriedFact{{Number: big.NewInt(int64(v.Actions)), Relayer: from}}}},
 		{t.local, hu, t.dep.Hub, "confirmSetUpdate", []any{[32]byte(v.ActiveHash), from}},
 		{t.local, hu, t.dep.Hub, "startSetUpdate", nil},
-		{t.local, hu, t.dep.Hub, "registerRelayer", []any{one, from}},
+		{t.local, hu, t.dep.Hub, "registerRelayer", []any{one}},
+		{t.local, hu, t.dep.Hub, "setPayee", []any{from}},
 		{t.local, hu, t.dep.Hub, "leaveRelayer", nil},
 		{t.local, hu, t.dep.Hub, "dropRelayer", []any{t.keys.Validators[0].Address}},
 		{t.local, hu, t.dep.Hub, "claimFees", []any{t.keys.Validators[0].Address}},
@@ -896,6 +913,8 @@ func (t *tool) attack() error {
 		{t.local, custody.ABI, t.dep.Custody, "setCap", []any{uint32(0), units("1")}},
 		{t.local, custody.ABI, t.dep.Custody, "setDailyLimit", []any{uint32(0), units("1")}},
 		{t.local, custody.ABI, t.dep.Custody, "setController", []any{from}},
+		{t.local, custody.ABI, t.dep.Custody, "cancelRaises", nil},
+		{t.local, custody.ABI, t.dep.Custody, "claim", []any{from}},
 	}
 	bad := 0
 	for _, c := range calls {
@@ -1134,6 +1153,100 @@ func (t *tool) race(amount string, together bool) error {
 	return nil
 }
 
+// stolen signs with the bridge keys of the first four validators (over 7500 weight).
+func (t *tool) stolen(set evmbridge.ValidatorSet, digest common.Hash) ([]evmbridge.Sig, error) {
+	var sigs []evmbridge.Sig
+	for i, signer := range set.Signers {
+		for _, val := range t.keys.Validators[:4] {
+			if k := key(val.Bridge); crypto.PubkeyToAddress(k.PublicKey) == signer {
+				s, err := evmbridge.SignDigest(k, digest)
+				if err != nil {
+					return nil, err
+				}
+				s.Index = uint16(i) //nolint:gosec // small
+				sigs = append(sigs, s)
+			}
+		}
+	}
+	return sigs, nil
+}
+
+// takeover plays the same thief going for the whole bridge: it empties the relayer
+// list, so nobody else could carry a pause, and then plants a validator set with
+// only itself. The oracles have to stop that before the set takes effect. Stop the
+// first oracle before, since the thief uses its relayer key.
+func (t *tool) takeover() error {
+	h, err := t.hub(key(t.keys.Validators[0].Bridge))
+	if err != nil {
+		return err
+	}
+	v, err := h.View(ctx)
+	if err != nil {
+		return err
+	}
+	m := evmbridge.MinterABI()
+	call := func(method string) ([]any, error) {
+		data, _ := m.Pack(method)
+		out, err := t.remote.c.CallContract(ctx, ethereum.CallMsg{To: &t.dep.Minter, Data: data}, nil)
+		if err != nil {
+			return nil, err
+		}
+		return m.Unpack(method, out)
+	}
+	thief := key(t.keys.Validators[0].Operator)
+	me := crypto.PubkeyToAddress(thief.PublicKey)
+	set := evmbridge.ValidatorSet{Nonce: v.Active.Nonce, Signers: v.Active.Signers, Weights: v.Active.Weights}
+	list, err := call("relayers")
+	if err != nil {
+		return err
+	}
+	for i, r := range list[0].([]common.Address) {
+		if r == me {
+			continue
+		}
+		nonce := new(big.Int).SetUint64(uint64(time.Now().Unix())<<32 | uint64(1<<31+i)) //nolint:gosec // a fresh one
+		sigs, err := t.stolen(set, evmbridge.Digest(v.Domain, evmbridge.HashAction(nonce, evmbridge.KindRemoveRelayer, r, new(big.Int))))
+		if err != nil {
+			return err
+		}
+		data, _ := m.Pack("removeRelayer", nonce, r, set, sigs)
+		if _, err := t.remote.send(thief, &t.dep.Minter, nil, data); err != nil {
+			return fmt.Errorf("removing %s: %w", r, err)
+		}
+	}
+	next := evmbridge.ValidatorSet{Nonce: v.Active.Nonce + 1, Signers: []common.Address{crypto.PubkeyToAddress(key(t.keys.Stranger).PublicKey)}, Weights: []uint16{10000}}
+	sigs, err := t.stolen(set, evmbridge.Digest(v.Domain, evmbridge.HashSet(next)))
+	if err != nil {
+		return err
+	}
+	data, _ := m.Pack("updateValidatorSet", next, set, sigs)
+	if _, err := t.remote.send(thief, &t.dep.Minter, nil, data); err != nil {
+		return fmt.Errorf("planting a set: %w", err)
+	}
+	start := time.Now()
+	fmt.Println("the thief is the only relayer left, and its validator set is waiting")
+	apply, _ := m.Pack("applySet")
+	for time.Since(start) < time.Duration(t.cfg.SetDelay+120)*time.Second {
+		if _, err := t.remote.send(thief, &t.dep.Minter, nil, apply); err == nil {
+			return fmt.Errorf("after %.0f s the thief owns the bridge", time.Since(start).Seconds())
+		}
+		paused, err := call("paused")
+		if err != nil {
+			return err
+		}
+		waiting, err := call("nextSet")
+		if err != nil {
+			return err
+		}
+		if paused[0].(bool) && waiting[2].(uint64) == 0 {
+			fmt.Printf("after %.0f s the bridge is paused and the thief's set is gone\n", time.Since(start).Seconds())
+			return nil
+		}
+		time.Sleep(2 * time.Second)
+	}
+	return errors.New("nobody paused the bridge")
+}
+
 // drill plays a thief who has the bridge keys of four validators (over 7500
 // weight) and the operator key of a listed relayer. It mints tokens nobody
 // locked STEEM for, again and again, until the bridge stops it.
@@ -1148,25 +1261,15 @@ func (t *tool) drill() error {
 	}
 	thief := key(t.keys.Validators[0].Operator)
 	to := crypto.PubkeyToAddress(key(t.keys.Stranger).PublicKey)
+	set := evmbridge.ValidatorSet{Nonce: v.Active.Nonce, Signers: v.Active.Signers, Weights: v.Active.Weights}
 	start, stolen := time.Now(), new(big.Int)
 	for i := int64(0); i < 200; i++ {
 		id, amount := big.NewInt(1<<40+i), units("1000")
-		digest := evmbridge.Digest(v.Domain, evmbridge.HashDeliver(id, 0, to, amount))
-		var sigs []evmbridge.Sig
-		for idx, signer := range v.Active.Signers {
-			for _, val := range t.keys.Validators[:4] {
-				if k := key(val.Bridge); crypto.PubkeyToAddress(k.PublicKey) == signer {
-					s, err := evmbridge.SignDigest(k, digest)
-					if err != nil {
-						return err
-					}
-					s.Index = uint16(idx) //nolint:gosec // small
-					sigs = append(sigs, s)
-				}
-			}
+		sigs, err := t.stolen(set, evmbridge.Digest(v.Domain, evmbridge.HashDeliver(id, 0, to, amount)))
+		if err != nil {
+			return err
 		}
-		data, err := evmbridge.MinterABI().Pack("deliver", id, uint32(0), to, amount,
-			evmbridge.ValidatorSet{Nonce: v.Active.Nonce, Signers: v.Active.Signers, Weights: v.Active.Weights}, sigs)
+		data, err := evmbridge.MinterABI().Pack("deliver", id, uint32(0), to, amount, set, sigs)
 		if err != nil {
 			return err
 		}

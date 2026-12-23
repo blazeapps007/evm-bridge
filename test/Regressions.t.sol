@@ -288,6 +288,47 @@ contract RegressionsTest is BaseTest {
         assertEq(minter.setHash(), T.setHash(old));
     }
 
+    /// Once the thieves are out, relayers they removed on BNB can join again, though SteemVM still lists them and
+    /// BNB has nobody left who could carry anything.
+    function test_H4_emptiedRelayerListCanBeRefilled() public {
+        uint256 i = 1;
+        joinRelayer(i);
+        address op = vals[i].op;
+        address me = makeAddr("thief");
+        uint256 nonce = at(200);
+        (T.ValidatorSet memory set, T.Sig[] memory s) = direct(nonce, T.ADD_RELAYER, me, 0, who(0, 1, 2));
+        vm.startPrank(me);
+        minter.addRelayer(nonce, me, set, s);
+        address[] memory all = minter.relayers();
+        for (uint256 k; k < all.length; ++k) {
+            if (all[k] == me) continue;
+            (, s) = direct(nonce + 1 + k, T.REMOVE_RELAYER, all[k], 0, who(0, 1, 2));
+            minter.removeRelayer(nonce + 1 + k, all[k], set, s);
+        }
+        (, s) = direct(nonce + 50, T.REMOVE_RELAYER, me, 0, who(0, 1, 2));
+        minter.removeRelayer(nonce + 50, me, set, s);
+        vm.stopPrank();
+        assertEq(minter.relayerCount(), 0);
+        assertEq(uint8(statusOf(op)), uint8(SvmBridgeHub.RelayerStatus.Listed));
+
+        vm.warp(block.timestamp + 1 minutes);
+        vm.prank(vals[i].signer);
+        hub.leaveRelayer();
+        uint256 n = votes.count();
+        voteOpen(n, who(0, 1, 2));
+        vm.expectRevert(BridgeMinter.OnlyRelayer.selector);
+        this.carryFor(n, bob); // nobody else can
+        carryBy(n, op);
+        confirmAction(n, op, who(0, 1, 2));
+        joinRelayer(i);
+        assertTrue(minter.isRelayer(op));
+        assertEq(uint8(statusOf(op)), uint8(SvmBridgeHub.RelayerStatus.Listed));
+    }
+
+    function carryFor(uint256 number, address by) external {
+        carryBy(number, by);
+    }
+
     /// The public still can't pause, even with good signatures.
     function test_L1_strangersCantCarryAPause() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));

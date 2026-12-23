@@ -436,12 +436,15 @@ contract BridgeMinter is ReentrancyGuard {
         _addRelayer(relayer);
     }
 
+    /// @notice Takes a relayer off the list. It may carry its own removal, listed or not: if thieves emptied the
+    /// list, SteemVM still counts it as a relayer, and it has to leave there before it can join again.
     function removeRelayer(
         uint256 nonce,
         address relayer,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
-    ) external onlyRelayer {
+    ) external {
+        if (!isRelayer(msg.sender) && msg.sender != relayer) revert OnlyRelayer();
         _action(nonce, BridgeTypes.REMOVE_RELAYER, relayer, 0, set, sigs, BridgeTypes.THRESHOLD);
         uint256 at = _relayerIndex[relayer];
         if (at != 0) {

@@ -14,6 +14,7 @@
   "raise_delay": 120,
   "unpause_delay": 120,
   "migrate_delay": 180,
+  "set_delay": 120,
   "set_interval": 120,
   "jail_grace_blocks": 14400,
   "relayer_min_balance": "0.005",
