@@ -26,10 +26,11 @@ contract FlowTest is BaseTest {
         minter.returnTokens(T.STEEM, 4 * ONE, alice);
         vm.stopPrank();
         uint256[] memory nonces = new uint256[](2);
-        nonces[0] = vote(T.SET_MIN_AMOUNT, T.assetTarget(T.STEEM), 2 * ONE, who(0, 1, 2));
+        uint256 n = vote(T.SET_MIN_AMOUNT, T.assetTarget(T.STEEM), 2 * ONE, who(0, 1, 2));
+        nonces[0] = N(n);
         nonces[1] = 99;
         T.ValidatorSet memory set = activeSet();
-        T.Sig[] memory sigs = stored(set, hub.actionDigest(nonces[0]));
+        T.Sig[] memory sigs = stored(set, hub.actionDigest(n));
         vm.prank(relayer);
         minter.queueSetting(nonces[0], T.SET_MIN_AMOUNT, T.assetTarget(T.STEEM), 2 * ONE, set, sigs);
 
@@ -182,11 +183,11 @@ contract FlowTest is BaseTest {
         uint256 id = outSteem(alice, bob, 10 * ONE, 0);
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = bundle(set, hub.withdrawalDigest(id), who(0, 1, 2));
-        uint256[3] memory delays = [uint256(1), 1, 1];
+        uint256[4] memory quick = [uint256(1), 1, 1, 1];
         vm.chainId(REMOTE);
         BridgeMinter otherContract =
-            new BridgeMinter(set, address(hub), address(custody), LOCAL, address(0), firstTokens(), delays);
-        uint256 n = hub.actionCount() + 1;
+            new BridgeMinter(set, address(hub), address(custody), LOCAL, address(0), firstTokens(), quick);
+        uint256 n = T.nonceAt(block.timestamp, 99);
         bytes32 join = T.digest(otherContract.domainSeparator(), T.hashAction(n, T.ADD_RELAYER, relayer, 0));
         otherContractRelayer(otherContract, n, set, bundle(set, join, who(0, 1, 2)));
         vm.expectRevert(T.BadSignature.selector);
@@ -237,14 +238,25 @@ contract FlowTest is BaseTest {
         vm.stopPrank();
         confirmReturn(1, who(0, 1, 2));
         confirmReturn(2, who(0, 1, 2));
-        vm.expectRevert(SvmBridgeCustody.TransferFailed.selector);
         vm.prank(vals[0].signer);
-        hub.payOut(address(minter), 1);
+        hub.payOut(address(minter), 1); // counts as paid; its STEEM waits in custody
+        assertEq(custody.unclaimed(address(bad)), 10 * ONE);
         uint256 before = alice.balance;
         vm.prank(vals[0].signer);
         hub.payOut(address(minter), 2);
         assertEq(alice.balance - before, 10 * ONE);
-        assertEq(custody.locked(T.STEEM), 90 * ONE);
+        assertEq(custody.locked(T.STEEM), 80 * ONE);
+        // Only the recipient itself can collect it, to an address that accepts it.
+        vm.expectRevert(SvmBridgeCustody.BadAmount.selector);
+        vm.prank(bob);
+        custody.claim(bob);
+        vm.expectRevert(SvmBridgeCustody.TransferFailed.selector);
+        vm.prank(address(bad));
+        custody.claim(address(bad));
+        vm.prank(address(bad));
+        custody.claim(bob);
+        assertEq(bob.balance, 10 * ONE);
+        assertEq(custody.unclaimed(address(bad)), 0);
     }
 
     /// Different facts for one return number are counted apart, so a lie can't borrow honest votes.
@@ -292,17 +304,29 @@ contract FlowTest is BaseTest {
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.signWithdrawals(ids, s);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
-        hub.signAction(99, T.PAUSE, address(0), 0, s[0]);
+        hub.signAction(99, s[0]);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.startSetUpdate();
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
-        hub.registerRelayer(0, bob);
+        hub.registerRelayer(0);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.leaveRelayer();
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.dropRelayer(relayer);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.applyVote(1);
+        vm.expectRevert(SvmBridgeVotes.NotValidator.selector);
+        votes.propose(T.PAUSE, address(0), 0);
+        vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
+        votes.proposeRelayer(T.ADD_RELAYER, bob, bob);
+        vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
+        votes.pass(1);
+        vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
+        votes.take(1);
+        vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
+        votes.carry(1);
+        vm.expectRevert(SvmBridgeHub.NotRelayer.selector);
+        hub.setPayee(bob);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.describeRpc("evil", "https://evil.example");
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
@@ -394,13 +418,15 @@ contract FlowTest is BaseTest {
         vm.expectRevert(no);
         minter.pause(9, set, s);
         vm.expectRevert(no);
-        minter.unpause(9, set, s);
+        minter.unpause(9, 0, set, s);
         vm.expectRevert(no);
         minter.removeRelayer(9, relayer, set, s);
         vm.expectRevert(no);
         minter.addRelayer(9, alice, set, s);
+        vm.expectRevert(no);
+        minter.applySet();
         vm.expectRevert(T.BadSignature.selector); // may carry its own approval, but has none
-        minter.addRelayer(9, bob, set, s);
+        minter.addRelayer(T.nonceAt(block.timestamp, 9), bob, set, s);
         vm.expectRevert(WrappedToken.OnlyMinter.selector);
         wSTEEM.mint(bob, 1);
         vm.expectRevert(WrappedToken.OnlyMinter.selector);

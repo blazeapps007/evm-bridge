@@ -3,8 +3,9 @@ pragma solidity ^0.8.28;
 
 import "./Base.t.sol";
 
-/// Random mixes of transfers both ways, returns, payouts, repeats, stake changes, limits and time.
-/// However they interleave, minted must never exceed locked and custody must hold what it owes.
+/// Random mixes of transfers both ways, returns, payouts, repeats, stake changes, limits, pauses, migrations and
+/// time. However they interleave, minted must never exceed locked, custody must hold what it owes, both sides
+/// must agree on the validator set, and the bridge must be able to pause, resume and pay afterwards.
 contract InvariantTest is BaseTest {
     uint256 public delivered;
     uint256 public paidOut;
@@ -20,7 +21,7 @@ contract InvariantTest is BaseTest {
         vm.prank(alice);
         usdt.approve(address(vault), type(uint256).max);
         usdtId = addToken(T.Token(REMOTE, address(usdt), 6, "Tether USD", "USDT", 20_000e6, 5_000e6, 1e6));
-        bytes4[] memory f = new bytes4[](8);
+        bytes4[] memory f = new bytes4[](12);
         f[0] = this.doOut.selector;
         f[1] = this.doDeliver.selector;
         f[2] = this.doReturn.selector;
@@ -29,6 +30,10 @@ contract InvariantTest is BaseTest {
         f[5] = this.doTime.selector;
         f[6] = this.doLimit.selector;
         f[7] = this.doDeposit.selector;
+        f[8] = this.doPause.selector;
+        f[9] = this.doResume.selector;
+        f[10] = this.doStake.selector;
+        f[11] = this.doMigrate.selector;
         targetSelector(FuzzSelector(address(this), f));
         targetContract(address(this));
     }
@@ -58,11 +63,11 @@ contract InvariantTest is BaseTest {
         uint256 id = openIds[pick % openIds.length]; // may already be delivered: must then fail
         if (!minter.delivered(id)) {
             (address[] memory signers,,) = hub.signaturesOf(hub.withdrawalDigest(id));
-            if (signers.length == 0) signWithdrawal(id, who(0, 1, 2));
+            if (signers.length == 0) signWithdrawal(id, who(0, 1, 2, 3));
         }
         deliver(id);
         ++delivered;
-        confirmDelivery(id, who(0, 1, 2));
+        confirmDelivery(id, who(0, 1, 2, 3));
     }
 
     function doReturn(uint256 amount, uint8 which) public {
@@ -77,7 +82,7 @@ contract InvariantTest is BaseTest {
 
     function doConfirm() public {
         if (confirmed == minter.returnCount()) return;
-        confirmReturn(++confirmed, who(0, 1, 2));
+        confirmReturn(++confirmed, who(0, 1, 2, 3));
     }
 
     function doPay(uint256 pick) public {
@@ -93,13 +98,95 @@ contract InvariantTest is BaseTest {
 
     function doLimit(uint256 value, bool useCap) public {
         value = bound(value, 1_000 * ONE, 30_000 * ONE);
-        uint256 n = vote(useCap ? T.SET_CAP : T.SET_DAILY_LIMIT, address(0), value, who(0, 1, 2));
+        vm.warp(block.timestamp + 3 hours); // a validator may only propose so often
+        uint256 n = vote(useCap ? T.SET_CAP : T.SET_DAILY_LIMIT, address(0), value, who(0, 1, 2, 3));
         vm.prank(vals[0].signer);
         hub.applyVote(n);
     }
 
+    /// Sometimes only one side hears of a pause, or one validator leaves a vote open.
+    function doPause(uint8 how) public {
+        if (how > 80) return; // not too often, or nothing else happens
+        uint256 n = vote(T.PAUSE, address(0), 0, how % 4 == 0 ? who(3) : who(0, 1, 2, 3));
+        if (how % 4 > 1) carry(n);
+    }
+
+    function doResume(bool fast) public {
+        uint256 last = minter.lastPause() > votes.pauseNonce() ? minter.lastPause() : votes.pauseNonce();
+        uint256 n = vote(T.UNPAUSE, address(0), last, who(0, 1, 2, 3));
+        if (!fast) vm.warp(block.timestamp + 48 hours);
+        if (hub.paused()) {
+            vm.prank(vals[0].signer);
+            hub.applyVote(n);
+        }
+        if (minter.paused()) carry(n);
+    }
+
+    /// The four large validators keep over 90%, so the others can't block anything here.
+    function doStake(uint256 which, uint256 stake) public {
+        STAKING.set(vals[which % 5].op, which % 5 == 4 ? bound(stake, 1, 500 * ONE) : bound(stake, 2_400 * ONE, 2_600 * ONE), 3);
+        vm.warp(block.timestamp + 24 hours);
+        vm.prank(vals[0].signer);
+        hub.startSetUpdate();
+        bytes32 h = sets.pendingHash();
+        bytes32 d = hub.setDigest(h);
+        for (uint256 i; i < 4; ++i) {
+            T.Sig memory one = sign(vals[i].signer, d);
+            vm.prank(vals[i].signer);
+            hub.signSet(h, one);
+        }
+        T.ValidatorSet memory cur = activeSet();
+        installSet(setOf(h), cur, stored(cur, d));
+        for (uint256 i; i < 4 && sets.activeHash() != h; ++i) {
+            vm.prank(vals[i].signer);
+            hub.confirmSetUpdate(h, relayer);
+        }
+    }
+
+    function doMigrate(uint8 odds) public {
+        if (odds % 8 != 0 || confirmed != minter.returnCount()) return;
+        migrateTo(replacement(minter), who(0, 1, 2, 3));
+        confirmed = 0;
+    }
+
+    /// Whatever happened, the validators can stop the bridge, start it again and move funds both ways.
+    function recovers() internal {
+        vm.stopPrank(); // a step that reverted may have left one
+        vm.warp(block.timestamp + 25 hours);
+        carry(vote(T.PAUSE, address(0), 0, who(0, 1, 2, 3)));
+        assertTrue(hub.paused() && minter.paused());
+        this.doResume(true);
+        assertFalse(hub.paused() || minter.paused());
+        vm.warp(block.timestamp + 1); // a raise in the very second of the pause would count as older
+        for (uint32 a; a < 2; ++a) {
+            uint256 v = a == 0 ? T.SET_CAP : T.SET_DAILY_LIMIT;
+            uint256 n = vote(uint8(v), address(0), (90_000 + uint256(a)) * ONE, who(0, 1, 2, 3));
+            carry(n);
+            vm.prank(vals[0].signer);
+            hub.applyVote(n);
+            vm.warp(block.timestamp + 48 hours);
+            vm.prank(relayer);
+            minter.applySetting(N(n));
+        }
+        uint256 id = outSteem(alice, bob, 5 * ONE, 0);
+        signWithdrawal(id, who(0, 1, 2, 3));
+        deliver(id);
+        confirmDelivery(id, who(0, 1, 2, 3));
+        vm.prank(bob);
+        uint256 number = minter.returnTokens(T.STEEM, 5 * ONE, alice);
+        confirmReturn(number, who(0, 1, 2, 3));
+        pay(number);
+        backed();
+    }
+
+    function test_recovers() public {
+        recovers();
+    }
+
     function invariant_alwaysBacked() public view {
         backed();
+        assertEq(minter.setHash(), sets.activeHash(), "the two sides hold different sets");
+        assertEq(hub.minter(), address(minter));
         uint256 fees = hub.rewardPool();
         (address[] memory list, SvmBridgeHub.RelayerInfo[] memory infos) = hub.relayers();
         for (uint256 i; i < list.length; ++i) {
@@ -112,7 +199,7 @@ contract InvariantTest is BaseTest {
         assertEq(custody.fees(), fees, "fees don't add up");
     }
 
-    function afterInvariant() public view {
-        assertGe(delivered + paidOut + custody.lastId(), 1); // the run did something
+    function afterInvariant() public {
+        recovers();
     }
 }

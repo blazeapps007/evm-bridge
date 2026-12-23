@@ -12,8 +12,9 @@ import {BridgeVault} from "./BridgeVault.sol";
 /// signatures and burns them on the way back. Tokens whose home is BNB Chain are locked in its vault and
 /// released instead. It holds no funds itself, has no owner and can't be upgraded.
 ///
-/// The public can only call `returnTokens` and `depositTokens`. Every other write needs a caller on the relayer list AND the
-/// validators' signatures (`applySetting` finishes something they already signed).
+/// The public can only call `returnTokens` and `depositTokens`. Every other write needs a caller on the relayer
+/// list AND the validators' signatures (`applySetting` and `applySet` finish something they already signed). Two
+/// exceptions: a new relayer may carry its own approval, and any key in the validator set may carry a pause.
 contract BridgeMinter is ReentrancyGuard {
     using RollingNet for RollingNet.Window;
 
@@ -64,6 +65,13 @@ contract BridgeMinter is ReentrancyGuard {
         uint256 value;
     }
 
+    struct NextSet {
+        bytes32 hash;
+        uint64 nonce;
+        uint64 readyAt; // 0 = nothing waiting
+        address carrier;
+    }
+
     struct ActionView {
         uint256 nonce;
         address relayer; // zero = not carried yet
@@ -77,7 +85,10 @@ contract BridgeMinter is ReentrancyGuard {
         uint64 setBlock;
         address setCarrier;
         bytes32 setHash;
+        NextSet nextSet;
         bool paused;
+        uint64 pausedAt;
+        uint256 lastPause;
         address migratedTo;
         address previous;
         AssetState[] assets;
@@ -86,7 +97,12 @@ contract BridgeMinter is ReentrancyGuard {
         ActionView[] actions;
     }
 
-    uint256 internal constant MAX_NONCE_JUMP = 256;
+    /// @dev How far SteemVM's clock may be ahead of this chain's.
+    uint256 internal constant CLOCK_SKEW = 1 hours;
+    /// @dev How long a signed action works, counted from its proposal on SteemVM.
+    uint256 internal constant ACTION_LIFETIME = 14 days;
+    /// @dev A pause nobody carried must not surprise anyone after the bridge was unpaused, which takes 48 hours.
+    uint256 internal constant PAUSE_LIFETIME = 2 days;
 
     BridgeVault public immutable vault;
     address public immutable previous; // the minter this one replaced, or zero
@@ -96,6 +112,7 @@ contract BridgeMinter is ReentrancyGuard {
     uint256 public immutable raiseDelay;
     uint256 public immutable unpauseDelay;
     uint256 public immutable migrateDelay;
+    uint256 public immutable setDelay;
     bytes32 public immutable domainSeparator;
 
     // The validator set, stored as a hash; callers pass the full set.
@@ -103,9 +120,11 @@ contract BridgeMinter is ReentrancyGuard {
     uint64 public setBlock;
     address public setCarrier;
     bytes32 public setHash;
+    NextSet public nextSet; // signed, and waiting so that validators can stop a set they never made
 
     bool public paused;
     uint64 public pausedAt;
+    uint256 public lifted; // every pause up to this nonce is over
     address public migratedTo;
     address[] internal _relayers;
     mapping(address => uint256 indexPlusOne) internal _relayerIndex;
@@ -121,10 +140,10 @@ contract BridgeMinter is ReentrancyGuard {
     mapping(uint256 nonce => Carried) public carried;
     mapping(uint256 nonce => Queued) public queued;
     mapping(bytes32 group => uint256) public lastNonce;
-    uint256 public highestNonce;
 
     event Delivered(uint256 indexed id, uint32 indexed asset, address indexed to, uint256 amount, address relayer);
     event Returned(uint256 indexed number, uint32 indexed asset, address indexed sender, address to, uint256 amount);
+    event ValidatorSetQueued(uint64 indexed nonce, bytes32 setHash, uint256 readyAt, address relayer);
     event ValidatorSetUpdated(uint64 indexed nonce, bytes32 setHash, address relayer);
     event ActionCarried(uint256 indexed nonce, uint8 indexed kind, address target, uint256 value, address relayer);
     event SettingApplied(uint256 indexed nonce, uint8 indexed kind, address target, uint256 value);
@@ -143,6 +162,8 @@ contract BridgeMinter is ReentrancyGuard {
     error BadSignatureOrder();
     error NotEnoughWeight(uint256 have, uint256 need);
     error StaleNonce();
+    error Expired();
+    error AlreadyQueued();
     error BadKind();
     error BadAsset();
     error Closed();
@@ -169,7 +190,7 @@ contract BridgeMinter is ReentrancyGuard {
         uint64 svmChainId_,
         address previous_,
         BridgeTypes.Token[] memory first,
-        uint256[3] memory delays // raise, unpause, migrate
+        uint256[4] memory delays // raise, unpause, migrate, set update
     ) {
         // The vault comes first, so its address follows from this contract's.
         vault = previous_ == address(0) ? new BridgeVault() : BridgeMinter(previous_).vault();
@@ -177,7 +198,10 @@ contract BridgeMinter is ReentrancyGuard {
         svmCustody = svmCustody_;
         svmChainId = svmChainId_;
         previous = previous_;
-        (raiseDelay, unpauseDelay, migrateDelay) = (delays[0], delays[1], delays[2]);
+        (raiseDelay, unpauseDelay, migrateDelay, setDelay) = (delays[0], delays[1], delays[2], delays[3]);
+        if (svmHub_ == address(0) || svmCustody_ == address(0) || svmChainId_ == 0 || svmChainId_ == block.chainid) {
+            revert BadTarget();
+        }
         domainSeparator = BridgeTypes.minterDomain(block.chainid, address(this));
         if (previous_ != address(0)) {
             if (first.length != 0 || set.signers.length != 0) revert BadTarget();
@@ -194,13 +218,15 @@ contract BridgeMinter is ReentrancyGuard {
     }
 
     /// @notice The last step of a migration, called by the contract this one replaces. Takes over its list of
-    /// tokens with their limits, the current validator set and the relayers. Transfers already delivered stay
-    /// known through `previous`.
+    /// tokens with their limits and what was paid out today, the validator set, the relayers and a pause.
+    /// Transfers already delivered stay known through `previous`. Raises and set updates that were waiting
+    /// there are dropped: they need new signatures.
     function adopt() external {
         if (msg.sender != previous) revert OnlyPrevious();
         BridgeMinter p = BridgeMinter(previous);
         (setNonce, setBlock, setCarrier, setHash) = (p.setNonce(), uint64(block.number), p.setCarrier(), p.setHash());
-        highestNonce = p.highestNonce();
+        (paused, pausedAt, lifted) = (p.paused(), p.pausedAt(), p.lifted());
+        lastNonce[_group(BridgeTypes.PAUSE, address(0))] = p.lastPause();
         address[] memory r = p.relayers();
         for (uint256 i; i < r.length; ++i) {
             _addRelayer(r[i]);
@@ -208,6 +234,8 @@ contract BridgeMinter is ReentrancyGuard {
         uint32[] memory ids = p.assetIds();
         for (uint256 i; i < ids.length; ++i) {
             _store(ids[i], p.assetInfo(ids[i]));
+            int256 net = p.netMinted(ids[i]);
+            if (net > 0) _net[ids[i]].add(net);
         }
         emit ValidatorSetUpdated(setNonce, setHash, setCarrier);
     }
@@ -244,8 +272,8 @@ contract BridgeMinter is ReentrancyGuard {
 
     // --------------------------------------------------------------- relayers
 
-    /// @notice Mints a signed withdrawal, or releases it if the token's home is this chain. The delivered check comes first, so a second relayer wastes
-    /// little gas.
+    /// @notice Mints a signed withdrawal, or releases it if the token's home is this chain. The delivered check
+    /// comes first, so a second relayer wastes little gas.
     function deliver(
         uint256 id,
         uint32 asset,
@@ -256,6 +284,7 @@ contract BridgeMinter is ReentrancyGuard {
     ) external onlyRelayer nonReentrant {
         if (delivered(id)) revert AlreadyDelivered();
         if (paused) revert IsPaused();
+        if (amount == 0) revert BadAmount();
         _verify(BridgeTypes.hashDeliver(id, asset, to, amount), set, sigs, BridgeTypes.THRESHOLD);
         Asset storage a = _asset(asset);
         if (!a.home && WrappedToken(a.token).totalSupply() + amount > a.cap) revert CapExceeded();
@@ -268,21 +297,32 @@ contract BridgeMinter is ReentrancyGuard {
         emit Delivered(id, asset, to, amount, msg.sender);
     }
 
-    /// @notice Replaces the validator set. Signed by the current one.
+    /// @notice Queues the next validator set, signed by the current one. It takes effect with `applySet` after
+    /// `setDelay`; until then a pause cancels it. So stolen keys can't shut the validators out at once. Works
+    /// while paused, so that stolen keys can be replaced. The first one queued stays until then.
     function updateValidatorSet(
         BridgeTypes.ValidatorSet calldata next,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
     ) external onlyRelayer {
-        if (paused) revert IsPaused();
+        if (migratedTo != address(0)) revert Migrated();
+        if (nextSet.readyAt != 0) revert AlreadyQueued();
         if (next.nonce != setNonce + 1) revert StaleNonce();
         _checkSet(next);
         _verify(BridgeTypes.hashSetStruct(next), set, sigs, BridgeTypes.THRESHOLD);
-        setNonce = next.nonce;
-        setBlock = uint64(block.number);
-        setCarrier = msg.sender;
-        setHash = BridgeTypes.setHash(next);
-        emit ValidatorSetUpdated(next.nonce, setHash, msg.sender);
+        nextSet =
+            NextSet(BridgeTypes.setHash(next), next.nonce, uint64(block.timestamp + setDelay), msg.sender);
+        emit ValidatorSetQueued(next.nonce, nextSet.hash, nextSet.readyAt, msg.sender);
+    }
+
+    /// @notice Puts the queued validator set into effect once its wait is over.
+    function applySet() external onlyRelayer {
+        if (migratedTo != address(0)) revert Migrated();
+        NextSet memory n = nextSet;
+        if (n.readyAt == 0 || block.timestamp < n.readyAt) revert NotReady();
+        delete nextSet;
+        (setNonce, setBlock, setCarrier, setHash) = (n.nonce, uint64(block.number), n.carrier, n.hash);
+        emit ValidatorSetUpdated(n.nonce, n.hash, n.carrier);
     }
 
     /// @notice Lists a token under a new ID, with its limits. Creates the wrapped token if its home is SteemVM.
@@ -307,7 +347,8 @@ contract BridgeMinter is ReentrancyGuard {
     }
 
     /// @notice Changes a cap, daily limit or minimum, or closes and reopens a token. Raising a cap or limit
-    /// waits `raiseDelay`; everything else applies at once.
+    /// waits `raiseDelay`; everything else applies at once. A pause ends every raise proposed before it, and
+    /// none starts while it lasts.
     function queueSetting(
         uint256 nonce,
         uint8 kind,
@@ -321,10 +362,13 @@ contract BridgeMinter is ReentrancyGuard {
         }
         if (uint160(target) > type(uint32).max) revert BadAsset();
         Asset storage a = _asset(uint32(uint160(target)));
+        if (kind != BridgeTypes.SET_TOKEN_OPEN && value > BridgeTypes.MAX_AMOUNT) revert BadAmount();
         _action(nonce, kind, target, value, set, sigs, BridgeTypes.THRESHOLD);
         bool raise = (kind == BridgeTypes.SET_CAP && value > a.cap)
             || (kind == BridgeTypes.SET_DAILY_LIMIT && value > a.dailyLimit);
         if (raise) {
+            if (paused) revert IsPaused();
+            if (BridgeTypes.timeOf(nonce) <= pausedAt) revert Expired();
             queued[nonce] =
                 Queued(kind, target, uint64(block.timestamp), uint64(block.timestamp + raiseDelay), value);
         } else {
@@ -333,15 +377,23 @@ contract BridgeMinter is ReentrancyGuard {
     }
 
     /// @notice Starts moving the tokens to a new minter. Works while paused, so a faulty contract can
-    /// always be replaced. `applySetting` finishes it after `migrateDelay`.
+    /// always be replaced. `applySetting` finishes it after `migrateDelay`. The new one must have been
+    /// deployed to replace this one. This contract's own address cancels a migration that is waiting.
     function migrate(
         uint256 nonce,
         address newMinter,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
     ) external onlyRelayer {
-        if (newMinter.code.length == 0 || newMinter == address(this)) revert BadTarget();
+        if (newMinter != address(this)) {
+            BridgeMinter n = BridgeMinter(newMinter);
+            if (
+                newMinter.code.length == 0 || n.previous() != address(this) || n.vault() != vault
+                    || n.svmHub() != svmHub || n.svmCustody() != svmCustody || n.svmChainId() != svmChainId
+            ) revert BadTarget();
+        }
         _action(nonce, BridgeTypes.MIGRATE, newMinter, 0, set, sigs, BridgeTypes.THRESHOLD);
+        if (newMinter == address(this)) return; // being the newest is enough to stop the one before it
         queued[nonce] = Queued(
             BridgeTypes.MIGRATE, newMinter, uint64(block.timestamp), uint64(block.timestamp + migrateDelay), 0
         );
@@ -362,6 +414,7 @@ contract BridgeMinter is ReentrancyGuard {
             }
             vault.setController(q.target);
             BridgeMinter(q.target).adopt(); // refuses unless it was made to replace this contract
+            if (BridgeMinter(q.target).setHash() != setHash) revert BadTarget();
         } else if (paused || pausedAt >= q.queuedAt) {
             revert IsPaused();
         } else {
@@ -401,28 +454,36 @@ contract BridgeMinter is ReentrancyGuard {
         }
     }
 
-    /// @notice 67% of the weight stops the bridge at once. Pausing again restarts the unpause wait.
-    function pause(uint256 nonce, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)
-        external
-        onlyRelayer
-    {
+    /// @notice 67% of the weight stops the bridge at once and cancels a waiting validator set. Pausing again
+    /// restarts the unpause wait. Any key in the validator set may carry this too: whoever steals 75% of the
+    /// keys could otherwise empty the relayer list first.
+    function pause(uint256 nonce, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs) external {
+        bool allowed = isRelayer(msg.sender);
+        for (uint256 i; !allowed && i < set.signers.length; ++i) {
+            allowed = set.signers[i] == msg.sender; // `_action` checks that this is the current set
+        }
+        if (!allowed) revert OnlyRelayer();
+        if (nonce <= lifted) revert StaleNonce();
         _action(nonce, BridgeTypes.PAUSE, address(0), 0, set, sigs, BridgeTypes.PAUSE_THRESHOLD);
+        delete nextSet;
         paused = true;
         pausedAt = uint64(block.timestamp);
         emit Paused(nonce);
     }
 
-    /// @notice 75% after `unpauseDelay`, or 90% at once.
-    function unpause(uint256 nonce, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)
+    /// @notice 75% after `unpauseDelay`, or 90% at once. `pauseNonce` is the latest pause the validators lift.
+    /// If another one came after it, this is refused.
+    function unpause(uint256 nonce, uint256 pauseNonce, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)
         external
         onlyRelayer
     {
         if (!paused) revert NotPaused();
+        if (pauseNonce < lastPause() || BridgeTypes.timeOf(pauseNonce) > block.timestamp) revert StaleNonce();
         _action(
             nonce,
             BridgeTypes.UNPAUSE,
             address(0),
-            0,
+            pauseNonce,
             set,
             sigs,
             block.timestamp >= pausedAt + unpauseDelay
@@ -430,10 +491,16 @@ contract BridgeMinter is ReentrancyGuard {
                 : BridgeTypes.FAST_UNPAUSE_THRESHOLD
         );
         paused = false;
+        lifted = pauseNonce;
         emit Unpaused(nonce);
     }
 
     // ------------------------------------------------------------------ reads
+
+    /// @notice Nonce of the latest pause carried here.
+    function lastPause() public view returns (uint256) {
+        return lastNonce[_group(BridgeTypes.PAUSE, address(0))];
+    }
 
     function tokenOf(uint32 asset) external view returns (address) {
         return _asset(asset).token;
@@ -500,7 +567,10 @@ contract BridgeMinter is ReentrancyGuard {
         s.setBlock = setBlock;
         s.setCarrier = setCarrier;
         s.setHash = setHash;
+        s.nextSet = nextSet;
         s.paused = paused;
+        s.pausedAt = pausedAt;
+        s.lastPause = lastPause();
         s.migratedTo = migratedTo;
         s.previous = previous;
         s.assets = new AssetState[](_assetIds.length);
@@ -570,6 +640,9 @@ contract BridgeMinter is ReentrancyGuard {
 
     function _store(uint32 asset, Asset memory a) private {
         if (_known[a.token] || (!a.home && _knownSvm[a.svmToken])) revert BadAsset();
+        if (_assetIds.length >= BridgeTypes.MAX_TOKENS || a.cap > BridgeTypes.MAX_AMOUNT || a.dailyLimit > BridgeTypes.MAX_AMOUNT) {
+            revert BadAsset();
+        }
         _known[a.token] = true;
         if (!a.home) _knownSvm[a.svmToken] = true;
         assets[asset] = a;
@@ -595,10 +668,10 @@ contract BridgeMinter is ReentrancyGuard {
     }
 
     /// @dev Actions about the same thing share a group, and only a higher nonce is accepted. So an old
-    /// signed action that nobody carried can't undo a newer one.
+    /// signed action that nobody carried can't undo a newer one. Pausing and unpausing don't share one: an
+    /// unpause names the pause it lifts.
     function _group(uint8 kind, address target) private pure returns (bytes32) {
-        if (kind == BridgeTypes.UNPAUSE) kind = BridgeTypes.PAUSE;
-        else if (kind == BridgeTypes.REMOVE_RELAYER) kind = BridgeTypes.ADD_RELAYER;
+        if (kind == BridgeTypes.REMOVE_RELAYER) kind = BridgeTypes.ADD_RELAYER;
         else if (kind == BridgeTypes.MIGRATE) target = address(0);
         return keccak256(abi.encode(kind, target));
     }
@@ -613,14 +686,18 @@ contract BridgeMinter is ReentrancyGuard {
         uint256 need
     ) private {
         if (migratedTo != address(0)) revert Migrated();
+        // A nonce contains the time of the proposal. One from the future is refused, so nobody can block a
+        // group for good. How many votes SteemVM has seen doesn't matter here.
+        uint256 time = BridgeTypes.timeOf(nonce);
+        if (
+            time > block.timestamp + CLOCK_SKEW
+                || block.timestamp > time + (kind == BridgeTypes.PAUSE ? PAUSE_LIFETIME : ACTION_LIFETIME)
+        ) revert Expired();
         bytes32 group = _group(kind, target);
-        // The upper bound stops a signed action with a huge nonce from blocking its group for good, such as a
-        // pause nobody could ever lift.
-        if (nonce <= lastNonce[group] || nonce > highestNonce + MAX_NONCE_JUMP) revert StaleNonce();
+        if (nonce <= lastNonce[group]) revert StaleNonce();
         bytes32 h = BridgeTypes.hashAction(nonce, kind, target, value);
         _verify(h, set, sigs, need);
         lastNonce[group] = nonce;
-        if (nonce > highestNonce) highestNonce = nonce;
         carried[nonce] = Carried(msg.sender, uint64(block.number), h);
         emit ActionCarried(nonce, kind, target, value, msg.sender);
     }

@@ -184,8 +184,13 @@ contract SvmBridgeSets {
             }
             if (found) continue;
             IStaking.Validator memory v = STAKING.validator(current[i]);
-            if (!v.jailed || v.tokens == 0 || v.unbondingHeight <= 0) continue;
-            if (uint256(uint64(v.unbondingHeight)) + jailGraceBlocks <= block.number) continue;
+            if (!v.jailed || v.tokens == 0) continue;
+            // In the block of the jailing itself it's still bonded and has no unbonding height yet.
+            if (
+                v.status != 3
+                    && (v.unbondingHeight <= 0
+                        || uint256(uint64(v.unbondingHeight)) + jailGraceBlocks <= block.number)
+            ) continue;
             ops[n] = current[i];
             stakes[n++] = v.tokens;
         }

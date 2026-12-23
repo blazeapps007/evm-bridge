@@ -336,7 +336,7 @@ contract MissingListsTest is BaseTest {
         as_(0);
         assertEq(hub.describeRpc("p", string.concat("https://", text(120))), id);
         assertEq(rpcs.list().length, n, "stored once");
-        assertEq(rpcs.list()[n - 1].provider, "p");
+        assertEq(rpcs.get(id).provider, "p");
         assertFalse(rpcs.canSet(bytes32(uint256(1)), true));
         assertFalse(rpcs.canSet(id, false)); // off already
         assertTrue(rpcs.canSet(id, true));

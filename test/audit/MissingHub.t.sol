@@ -22,13 +22,11 @@ contract MissingHubTest is BaseTest {
         hub.applyVote(nonce);
     }
 
-    /// Tries to create an action the hub must refuse.
+    /// Tries to propose something that must be refused.
     function createFails(uint8 kind, address target, uint256 value, bytes4 err) internal {
-        uint256 n = hub.actionCount() + 1;
-        T.Sig memory s = sign(vals[0].signer, T.digest(T.minterDomain(REMOTE, hub.minter()), T.hashAction(n, kind, target, value)));
         vm.expectRevert(err);
         as_(0);
-        hub.signAction(n, kind, target, value, s);
+        votes.propose(kind, target, value);
     }
 
     /// New weights for everyone, active on both chains.
@@ -44,9 +42,7 @@ contract MissingHubTest is BaseTest {
         }
         T.ValidatorSet memory cur = activeSet();
         T.ValidatorSet memory next = setOf(h);
-        T.Sig[] memory s = stored(cur, d);
-        vm.prank(relayer);
-        minter.updateValidatorSet(next, cur, s);
+        installSet(next, cur, stored(cur, d));
         for (uint256 i; i < 4 && sets.activeHash() != h; ++i) {
             as_(i);
             hub.confirmSetUpdate(h, relayer);
@@ -75,12 +71,12 @@ contract MissingHubTest is BaseTest {
         hub.confirmReturns(f); // 5000 + 2500 by the old weights, 4287 by the new ones
         assertEq(hub.returnState(address(minter), 1).finalizedAt, 0);
         voteOpen(n, who(2));
-        assertEq(hub.action(n).passedAt, 0);
+        assertEq(votes.action(n).passedAt, 0);
         as_(4);
         hub.confirmReturns(f);
         assertGt(hub.returnState(address(minter), 1).finalizedAt, 0);
         voteOpen(n, who(4));
-        assertGt(hub.action(n).passedAt, 0);
+        assertGt(votes.action(n).passedAt, 0);
     }
 
     /// Someone who voted already may repeat the vote after a set change, only to have it counted again.
@@ -126,17 +122,18 @@ contract MissingHubTest is BaseTest {
     // ---- actions
 
     function test_malformedActionsRefused() public {
-        bytes4 bad = SvmBridgeHub.BadAction.selector;
+        bytes4 bad = SvmBridgeVotes.BadAction.selector;
         createFails(T.PAUSE, bob, 0, bad);
         createFails(T.PAUSE, A0, 1, bad);
-        createFails(T.UNPAUSE, A0, 0, SvmBridgeHub.NotPaused.selector);
+        createFails(T.UNPAUSE, A0, 0, SvmBridgeVotes.NotPaused.selector);
         createFails(T.SET_CAP, address(9), 1, bad);
         createFails(T.SET_CAP, address(uint160(1) << 32), 1, bad);
         createFails(T.SET_TOKEN_OPEN, address(9), 0, bad);
         createFails(T.SET_TOKEN_OPEN, A0, 2, bad);
         createFails(T.ADD_TOKEN, A0, 1, bad);
         createFails(T.MIGRATE, A0, 0, bad);
-        createFails(T.MIGRATE, address(minter), 0, bad);
+        createFails(T.SET_CAP, A0, uint256(type(uint128).max) + 1, bad);
+        createFails(T.SET_MIN_AMOUNT, A0, custody.dailyLimitOf(0) + 1, bad);
         createFails(T.MIGRATE, bob, 1, bad);
         createFails(T.SET_RELAYER_MIN_BALANCE, bob, 1, bad);
         createFails(T.SET_RELAY_REWARD, bob, 1, bad);
@@ -148,26 +145,36 @@ contract MissingHubTest is BaseTest {
         createFails(11, A0, 0, bad);
         createFails(19, A0, 0, bad);
         createFails(24, A0, 0, bad);
-        assertEq(hub.actionCount(), 1);
+        assertEq(votes.count(), 1);
     }
 
     function test_signedActionMustMatchInEveryField() public {
         uint256 n = vote(T.SET_CAP, A0, 5 * ONE, who(0));
-        T.Sig memory s = sign(vals[1].signer, hub.actionDigest(n));
+        bytes32 dom = T.minterDomain(REMOTE, address(minter));
+        bytes32[5] memory wrong = [
+            T.hashAction(n, T.SET_CAP, A0, 5 * ONE), // the number instead of the nonce
+            T.hashAction(N(n), T.SET_DAILY_LIMIT, A0, 5 * ONE),
+            T.hashAction(N(n), T.SET_CAP, address(1), 5 * ONE),
+            T.hashAction(N(n), T.SET_CAP, A0, 6 * ONE),
+            T.hashAction(N(n) + 1, T.SET_CAP, A0, 5 * ONE)
+        ];
+        T.Sig memory s;
+        for (uint256 i; i < 5; ++i) {
+            s = sign(vals[1].signer, T.digest(dom, wrong[i]));
+            vm.expectRevert(T.BadSignature.selector);
+            as_(1);
+            hub.signAction(n, s);
+        }
         vm.startPrank(vals[1].signer);
-        vm.expectRevert(SvmBridgeHub.BadAction.selector);
-        hub.signAction(n, T.SET_DAILY_LIMIT, A0, 5 * ONE, s);
-        vm.expectRevert(SvmBridgeHub.BadAction.selector);
-        hub.signAction(n, T.SET_CAP, address(1), 5 * ONE, s);
-        vm.expectRevert(SvmBridgeHub.Unknown.selector);
-        hub.signAction(0, T.SET_CAP, A0, 5 * ONE, s);
-        vm.expectRevert(SvmBridgeHub.Unknown.selector);
-        hub.signAction(n + 2, T.SET_CAP, A0, 5 * ONE, s);
+        vm.expectRevert(SvmBridgeVotes.Unknown.selector);
+        hub.signAction(0, s);
+        vm.expectRevert(SvmBridgeVotes.Unknown.selector);
+        hub.signAction(n + 1, s);
         vm.stopPrank();
-        vm.expectRevert(SvmBridgeHub.Unknown.selector);
-        hub.action(0);
-        vm.expectRevert(SvmBridgeHub.Unknown.selector);
-        hub.action(n + 1);
+        vm.expectRevert(SvmBridgeVotes.Unknown.selector);
+        votes.action(0);
+        vm.expectRevert(SvmBridgeVotes.Unknown.selector);
+        votes.action(n + 1);
     }
 
     /// Seven days to the second: still open at the end, closed a second later, and only then can it be asked again.
@@ -175,39 +182,42 @@ contract MissingHubTest is BaseTest {
         uint256 n = vote(T.SET_CAP, A0, 5 * ONE, who(0));
         uint256 t = block.timestamp;
         vm.warp(t + 7 days);
-        createFails(T.SET_CAP, A0, 5 * ONE, SvmBridgeHub.AlreadyDone.selector);
+        createFails(T.SET_CAP, A0, 5 * ONE, SvmBridgeVotes.AlreadyDone.selector);
         voteOpen(n, who(1));
         vm.warp(t + 7 days + 1);
         T.Sig memory s = sign(vals[2].signer, hub.actionDigest(n));
-        vm.expectRevert(SvmBridgeHub.Expired.selector);
+        vm.expectRevert(SvmBridgeVotes.Expired.selector);
         as_(2);
-        hub.signAction(n, T.SET_CAP, A0, 5 * ONE, s);
+        hub.signAction(n, s);
         assertEq(vote(T.SET_CAP, A0, 5 * ONE, who(0)), n + 1);
     }
 
-    /// A passed vote doesn't expire, and can't be asked again until it has taken effect.
+    /// A passed vote works for 21 days from its proposal, and can't be asked again until it has taken effect.
     function test_passedVoteStaysOpenUntilApplied() public {
         uint256 n = vote(T.SET_CAP, A0, 5 * ONE, who(0, 1, 2));
-        vm.warp(block.timestamp + 30 days);
-        createFails(T.SET_CAP, A0, 5 * ONE, SvmBridgeHub.AlreadyDone.selector);
+        vm.warp(block.timestamp + 21 days);
+        createFails(T.SET_CAP, A0, 5 * ONE, SvmBridgeVotes.AlreadyDone.selector);
         voteOpen(n, who(3)); // late signatures still help the minter side
         apply_(n);
         assertEq(custody.capOf(T.STEEM), 5 * ONE);
-        assertEq(vote(T.SET_CAP, A0, 5 * ONE, who(0)), n + 1);
+        n = vote(T.SET_CAP, A0, 4 * ONE, who(0, 1, 2));
+        vm.warp(block.timestamp + 21 days + 1);
+        applyFails(n, SvmBridgeVotes.Expired.selector);
+        assertEq(vote(T.SET_CAP, A0, 4 * ONE, who(0)), n + 1);
     }
 
     function test_hubSettingsWait48h() public {
         uint256 a = vote(T.SET_RELAY_REWARD, A0, 9 * ONE, who(0, 1, 2));
         uint256 b = vote(T.SET_RELAYER_MIN_BALANCE, A0, 77, who(0, 1, 2));
         vm.warp(block.timestamp + 48 hours - 1);
-        applyFails(a, SvmBridgeHub.TooEarly.selector);
-        applyFails(b, SvmBridgeHub.TooEarly.selector);
+        applyFails(a, SvmBridgeVotes.TooEarly.selector);
+        applyFails(b, SvmBridgeVotes.TooEarly.selector);
         vm.warp(block.timestamp + 1);
         apply_(a);
         apply_(b);
         assertEq(hub.relayReward(), 9 * ONE);
         assertEq(hub.relayerMinBalance(), 77);
-        applyFails(a, SvmBridgeHub.AlreadyDone.selector);
+        applyFails(a, SvmBridgeVotes.AlreadyDone.selector);
     }
 
     /// These take effect on BNB first; applyVote must not mark them as done.
@@ -218,7 +228,7 @@ contract MissingHubTest is BaseTest {
         uint32 id = tokens.describe(t);
         uint256 m = vote(T.MIGRATE, address(x), 0, who(0, 1, 2));
         uint256 k = vote(T.ADD_TOKEN, T.assetTarget(id), uint256(T.tokenHash(t)), who(0, 1, 2));
-        vm.warp(block.timestamp + 30 days);
+        vm.warp(block.timestamp + 20 days);
         applyFails(m, SvmBridgeHub.BadAction.selector);
         applyFails(k, SvmBridgeHub.BadAction.selector);
         assertFalse(tokens.isListed(id));
@@ -236,13 +246,16 @@ contract MissingHubTest is BaseTest {
         vm.warp(block.timestamp + 48 hours);
         apply_(nb);
         apply_(na);
-        assertTrue(rpcs.list()[4].active && rpcs.list()[5].active);
+        assertEq(rpcs.list().length, 6);
+        assertTrue(rpcs.get(a).active && rpcs.get(b).active);
         bytes32 one = keccak256(abi.encode("one", "https://one.example"));
         na = vote(T.REMOVE_RPC, A0, uint256(one), who(0, 1, 2));
         nb = vote(T.REMOVE_RPC, A0, uint256(a), who(0, 1, 2));
         apply_(nb);
         apply_(na);
-        assertFalse(rpcs.list()[0].active || rpcs.list()[4].active);
+        assertEq(rpcs.list().length, 4);
+        assertFalse(rpcs.get(one).active || rpcs.get(a).active);
+        assertTrue(rpcs.get(b).active);
     }
 
     // ---- pause
@@ -253,8 +266,8 @@ contract MissingHubTest is BaseTest {
         uint256 a = vote(T.SET_CAP, A0, cap + 1, who(0, 1, 2));
         uint256 b = vote(T.SET_DAILY_LIMIT, A0, lim + 1, who(0, 1, 2));
         vote(T.PAUSE, A0, 0, who(0, 1, 2));
-        applyFails(a, SvmBridgeHub.IsPaused.selector);
-        applyFails(b, SvmBridgeHub.IsPaused.selector);
+        applyFails(a, SvmBridgeVotes.IsPaused.selector);
+        applyFails(b, SvmBridgeVotes.IsPaused.selector);
         uint256 c = vote(T.SET_CAP, A0, cap, who(0, 1, 2)); // no raise
         uint256 d = vote(T.SET_DAILY_LIMIT, A0, lim, who(0, 1, 2));
         apply_(c);
@@ -275,7 +288,7 @@ contract MissingHubTest is BaseTest {
         vm.warp(block.timestamp + 1);
         apply_(u);
         assertFalse(hub.paused());
-        applyFails(u, SvmBridgeHub.AlreadyDone.selector);
+        applyFails(u, SvmBridgeVotes.AlreadyDone.selector);
     }
 
     /// Two unpause votes can't both exist in effect: with nothing paused there is nothing to lift.
@@ -285,7 +298,8 @@ contract MissingHubTest is BaseTest {
         vm.warp(block.timestamp + 7 days);
         voteOpen(u, who(2));
         apply_(u);
-        createFails(T.UNPAUSE, A0, 0, SvmBridgeHub.NotPaused.selector);
+        createFails(T.UNPAUSE, A0, votes.pauseNonce(), SvmBridgeVotes.NotPaused.selector);
+        createFails(T.UNPAUSE, A0, 0, SvmBridgeVotes.BadAction.selector); // not the latest pause
     }
 
     function test_pauseStopsFeesAndNewFees() public {
@@ -334,7 +348,7 @@ contract MissingHubTest is BaseTest {
         vm.expectRevert(SvmBridgeHub.Unknown.selector);
         as_(0);
         hub.confirmDeliveries(c);
-        vm.expectRevert(SvmBridgeHub.Unknown.selector);
+        vm.expectRevert(SvmBridgeVotes.Unknown.selector);
         as_(0);
         hub.confirmActions(c);
         vm.expectRevert(SvmBridgeHub.Unknown.selector);
@@ -366,7 +380,7 @@ contract MissingHubTest is BaseTest {
         carry(n);
         confirmAction(n, relayer, who(0, 1, 2));
         assertEq(infoOf(relayer).owed, 4 * ONE);
-        assertTrue(hub.action(n).carried);
+        assertTrue(votes.action(n).carried);
         confirmAction(n, relayer, who(3, 4)); // no second reward
         assertEq(infoOf(relayer).owed, 4 * ONE);
         assertEq(hub.rewardPool(), 8 * ONE);
@@ -444,8 +458,8 @@ contract MissingHubTest is BaseTest {
         hub.claimFees(nobody);
         assertEq(nobody.balance, ONE); // no payee: to itself
         address payee = makeAddr("payee");
-        as_(0);
-        hub.registerRelayer(0, payee);
+        vm.prank(relayer);
+        hub.setPayee(payee);
         for (uint256 k; k < 2; ++k) {
             id = outSteem(alice, bob, 10 * ONE, ONE);
             signWithdrawal(id, who(0, 1, 2));
@@ -465,22 +479,22 @@ contract MissingHubTest is BaseTest {
         vm.expectRevert(SvmBridgeHub.NotRelayer.selector); // never asked
         hub.leaveRelayer();
         as_(1);
-        hub.registerRelayer(0, A0);
-        uint256 add = hub.actionCount();
+        hub.registerRelayer(0);
+        uint256 add = votes.count();
         as_(1);
         hub.leaveRelayer(); // may withdraw a pending request
-        uint256 rem = hub.actionCount();
+        uint256 rem = votes.count();
         assertEq(rem, add + 1);
         as_(1);
         vm.expectRevert(SvmBridgeHub.TooEarly.selector);
-        hub.registerRelayer(0, A0);
+        hub.registerRelayer(0);
         as_(1);
         vm.expectRevert(SvmBridgeHub.NotRelayer.selector); // the removal is still open
         hub.leaveRelayer();
         vm.warp(block.timestamp + 7 days + 1);
         as_(1);
         hub.leaveRelayer(); // expired: ask again
-        assertEq(hub.actionCount(), rem + 1);
+        assertEq(votes.count(), rem + 1);
         (address[] memory list,) = hub.relayers();
         assertEq(list.length, 2);
     }
@@ -488,30 +502,30 @@ contract MissingHubTest is BaseTest {
     /// An older approval reported late doesn't undo a newer request.
     function test_lateRelayerReportsDontCount() public {
         as_(1);
-        hub.registerRelayer(0, A0);
-        uint256 add = hub.actionCount();
+        hub.registerRelayer(0);
+        uint256 add = votes.count();
         as_(1);
         hub.leaveRelayer();
-        uint256 rem = hub.actionCount();
+        uint256 rem = votes.count();
         confirmAction(add, relayer, who(0, 1, 2));
         assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.RelayerStatus.Leaving));
-        assertEq(infoOf(vals[1].op).lastNonce, add);
+        assertEq(infoOf(vals[1].op).lastVote, add);
         confirmAction(rem, relayer, who(0, 1, 2));
         assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.RelayerStatus.None));
         // The other way round: the removal first, then the older approval.
         as_(2);
-        hub.registerRelayer(0, A0);
-        add = hub.actionCount();
+        hub.registerRelayer(0);
+        add = votes.count();
         as_(2);
         hub.leaveRelayer();
-        rem = hub.actionCount();
+        rem = votes.count();
         confirmAction(rem, relayer, who(0, 1, 2));
         confirmAction(add, relayer, who(0, 1, 2));
         assertEq(uint8(statusOf(vals[2].op)), uint8(SvmBridgeHub.RelayerStatus.None));
-        assertEq(infoOf(vals[2].op).lastNonce, rem);
+        assertEq(infoOf(vals[2].op).lastVote, rem);
         // Asking again doesn't list it twice.
         as_(2);
-        hub.registerRelayer(0, A0);
+        hub.registerRelayer(0);
         (address[] memory list,) = hub.relayers();
         assertEq(list.length, 3);
     }
@@ -520,7 +534,7 @@ contract MissingHubTest is BaseTest {
         STAKING.jail(vals[1].op); // still in the set
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         as_(1);
-        hub.registerRelayer(0, A0);
+        hub.registerRelayer(0);
     }
 
     function test_relayerMayApplyVotes() public {
@@ -533,15 +547,12 @@ contract MissingHubTest is BaseTest {
     /// After a migration, tokens sent back through the new contract count too, and so do late ones from the old.
     function test_returnsFromTheNewMinter() public {
         sendOut(T.STEEM, bob, 100 * ONE);
-        T.ValidatorSet memory none;
-        BridgeMinter next = new BridgeMinter(
-            none, address(hub), address(custody), LOCAL, address(minter), new T.Token[](0), [uint256(48 hours), 48 hours, 7 days]
-        );
+        BridgeMinter next = replacement(minter);
         uint256 n = vote(T.MIGRATE, address(next), 0, who(0, 1, 2));
         carry(n);
         vm.warp(block.timestamp + 7 days);
         vm.prank(relayer);
-        minter.applySetting(n);
+        minter.applySetting(N(n));
         confirmAction(n, relayer, who(0, 1, 2));
         assertTrue(hub.knownMinter(address(next)) && hub.knownMinter(address(minter)));
         minter = next;
@@ -551,7 +562,6 @@ contract MissingHubTest is BaseTest {
         uint256 before = alice.balance;
         pay(1);
         assertEq(alice.balance - before, 40 * ONE);
-        createFails(T.MIGRATE, address(next), 0, SvmBridgeHub.BadAction.selector);
     }
 
     // ---- setup, retirement
@@ -561,7 +571,8 @@ contract MissingHubTest is BaseTest {
         assertEq(address(hub.tokens()), address(tokens));
         assertEq(hub.gov(), GOV);
         assertEq(hub.remoteChainId(), REMOTE);
-        assertEq(hub.raiseDelay(), 48 hours);
+        assertEq(votes.raiseDelay(), 48 hours);
+        assertEq(votes.hub(), address(hub));
         assertEq(hub.unpauseDelay(), 48 hours);
         assertEq(hub.setInterval(), 24 hours);
         assertEq(hub.relayerMinBalance(), 5e15);
@@ -578,12 +589,12 @@ contract MissingHubTest is BaseTest {
         hub.retire();
         bytes4 no = SvmBridgeHub.IsRetired.selector;
         T.Sig memory s;
-        bytes[17] memory calls = [
+        bytes[18] memory calls = [
             abi.encodeCall(hub.raiseRelayFee, (id)),
             abi.encodeCall(hub.payOut, (address(minter), 1)),
             abi.encodeCall(hub.signWithdrawals, (new uint256[](0), new T.Sig[](0))),
             abi.encodeCall(hub.signSet, (bytes32(0), s)),
-            abi.encodeCall(hub.signAction, (1, 1, A0, 0, s)),
+            abi.encodeCall(hub.signAction, (1, s)),
             abi.encodeCall(hub.applyVote, (1)),
             abi.encodeCall(hub.describeRpc, ("a", "https://a.example")),
             abi.encodeCall(hub.confirmReturns, (new SvmBridgeHub.ReturnFact[](0))),
@@ -591,7 +602,8 @@ contract MissingHubTest is BaseTest {
             abi.encodeCall(hub.confirmActions, (new SvmBridgeHub.CarriedFact[](0))),
             abi.encodeCall(hub.confirmSetUpdate, (bytes32(0), relayer)),
             abi.encodeCall(hub.startSetUpdate, ()),
-            abi.encodeCall(hub.registerRelayer, (0, A0)),
+            abi.encodeCall(hub.registerRelayer, (0)),
+            abi.encodeCall(hub.setPayee, (bob)),
             abi.encodeCall(hub.leaveRelayer, ()),
             abi.encodeCall(hub.dropRelayer, (relayer)),
             abi.encodeCall(hub.claimFees, (relayer)),
@@ -603,6 +615,7 @@ contract MissingHubTest is BaseTest {
             assertFalse(ok);
             assertEq(bytes4(out), no);
         }
+        createFails(T.PAUSE, A0, 0, SvmBridgeVotes.IsRetired.selector);
     }
 
     // ---- reentrancy
@@ -626,8 +639,8 @@ contract MissingHubTest is BaseTest {
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         confirmDelivery(id, who(0, 1, 2));
-        as_(0);
-        hub.registerRelayer(0, address(r));
+        vm.prank(relayer);
+        hub.setPayee(address(r));
         r.arm(address(hub), abi.encodeCall(hub.bridgeOut, (T.STEEM, bob, ONE, 0)));
         vm.prank(relayer);
         hub.claimFees(relayer);

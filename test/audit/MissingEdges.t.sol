@@ -40,6 +40,27 @@ contract MissingEdgesTest is BaseTest {
         uint256 next = uint256(sets.weightIn(h, vals[0].signer)) + sets.weightIn(h, vals[1].signer);
         assertEq(old > next ? old : next, 7_500);
         assertLt(old > next ? next : old, 7_500);
+        bytes32 d = hub.setDigest(h);
+        for (uint256 i; i < 2; ++i) {
+            T.Sig memory s = sign(vals[i].signer, d);
+            vm.prank(vals[i].signer);
+            hub.signSet(h, s);
+        }
+        if (old < 7_500) {
+            // The new set can't confirm itself before the old one has signed it.
+            for (uint256 i; i < 2; ++i) {
+                if (i == 1) vm.expectRevert(SvmBridgeHub.NotPassed.selector);
+                vm.prank(vals[i].signer);
+                hub.confirmSetUpdate(h, relayer);
+            }
+            T.Sig memory s3 = sign(vals[2].signer, d);
+            vm.prank(vals[2].signer);
+            hub.signSet(h, s3);
+            vm.prank(vals[1].signer);
+            hub.confirmSetUpdate(h, relayer);
+            assertEq(sets.activeHash(), h);
+            return;
+        }
         vm.prank(vals[0].signer);
         hub.confirmSetUpdate(h, relayer);
         assertTrue(sets.activeHash() != h);

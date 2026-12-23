@@ -141,7 +141,7 @@ contract SvmBridgeTokens {
 
     /// @notice Whether a vote can list this description.
     function canList(uint256 asset, bytes32 hash) external view returns (bool) {
-        if (asset >= _rows.length || _rows[asset].listed) return false;
+        if (asset >= _rows.length || _rows[asset].listed || _listed.length >= BridgeTypes.MAX_TOKENS) return false;
         BridgeTypes.Token memory t = _rows[asset].info;
         return !_pairs[_pair(t)] && BridgeTypes.tokenHash(t) == hash;
     }
@@ -185,7 +185,7 @@ contract SvmBridgeTokens {
         uint256 n = bytes(t.name).length;
         uint256 s = bytes(t.symbol).length;
         if (n == 0 || n > 64 || s == 0 || s > 16 || t.decimals > 18 || t.dailyLimit > t.cap) revert BadToken();
-        if (t.cap > type(uint128).max || t.minAmount > t.dailyLimit) revert BadToken();
+        if (t.cap > BridgeTypes.MAX_AMOUNT || t.minAmount > t.dailyLimit) revert BadToken();
         if (t.chainId == block.chainid) {
             if (t.token != address(0) && IERC20Metadata(t.token).decimals() != t.decimals) revert BadToken();
         } else if (t.chainId != remoteChainId) {

@@ -13,21 +13,6 @@ contract MinterChecksTest is BaseTest {
         deliver(id);
     }
 
-    /// The way out of M-01: 7500 sign a nonce inside BNB's window by hand, outside the hub and its software.
-    function test_M01a_recoveryNeedsSignaturesMadeByHand() public {
-        for (uint256 i; i < 257; ++i) {
-            voteOne(hub.actionCount() + 1, T.SET_CAP, T.assetTarget(0), i, 4);
-        }
-        uint256 p = vote(T.PAUSE, address(0), 0, who(0, 1, 2, 3));
-        uint256 n = minter.highestNonce() + 256;
-        T.ValidatorSet memory set = activeSet();
-        T.Sig[] memory s = sigs(T.hashAction(n, T.REMOVE_RELAYER, address(1), 0), who(0, 1, 2));
-        vm.prank(relayer);
-        minter.removeRelayer(n, address(1), set, s); // harmless; the hub has another action under n
-        carry(p);
-        assertTrue(minter.paused());
-    }
-
     function refused(T.Sig[] memory s, bytes4 err) internal {
         T.ValidatorSet memory set = activeSet();
         vm.expectRevert(err);

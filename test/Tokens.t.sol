@@ -147,9 +147,9 @@ contract TokensTest is BaseTest {
         assertFalse(tokens.isListed(id));
         uint256 h = uint256(T.tokenHash(extraRow()));
         uint256 n = vote(T.ADD_TOKEN, T.assetTarget(id), h, who(0, 1, 3)); // 7499
-        assertEq(hub.action(n).passedAt, 0);
+        assertEq(votes.action(n).passedAt, 0);
         voteOne(n, T.ADD_TOKEN, T.assetTarget(id), h, 4); // 7500
-        assertGt(hub.action(n).passedAt, 0);
+        assertGt(votes.action(n).passedAt, 0);
         vm.expectRevert(SvmBridgeTokens.BadToken.selector); // not before BNB has it
         vm.prank(alice);
         hub.bridgeOut(id, bob, 10e8, 0);
@@ -301,7 +301,7 @@ contract TokensTest is BaseTest {
     }
 
     function test_noVoteWithoutChange() public {
-        vm.expectRevert(SvmBridgeHub.NoChange.selector);
+        vm.expectRevert(SvmBridgeVotes.NoChange.selector);
         this.voteExternal(T.SET_TOKEN_OPEN, T.assetTarget(T.SHERPA), 1);
         vm.expectRevert(SvmBridgeHub.BadAction.selector);
         this.voteExternal(T.SET_TOKEN_OPEN, T.assetTarget(T.SHERPA), 2);
@@ -310,7 +310,7 @@ contract TokensTest is BaseTest {
     }
 
     function voteExternal(uint8 kind, address target, uint256 value) external {
-        voteOne(hub.actionCount() + 1, kind, target, value, 0);
+        voteOne(votes.count() + 1, kind, target, value, 0);
     }
 
     // -- what can't be listed
@@ -363,12 +363,12 @@ contract TokensTest is BaseTest {
         vm.chainId(REMOTE);
         vm.startPrank(relayer);
         vm.expectRevert(T.BadSignature.selector);
-        minter.addToken(n, id, t, set, s);
+        minter.addToken(N(n), id, t, set, s);
         vm.expectRevert(T.BadSignature.selector);
-        minter.addToken(n, id + 1, usdtRow(), set, s);
-        minter.addToken(n, id, usdtRow(), set, s);
+        minter.addToken(N(n), id + 1, usdtRow(), set, s);
+        minter.addToken(N(n), id, usdtRow(), set, s);
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        minter.addToken(n, id, usdtRow(), set, s);
+        minter.addToken(N(n), id, usdtRow(), set, s);
         vm.stopPrank();
     }
 
@@ -434,6 +434,6 @@ contract TokensTest is BaseTest {
         assertEq(custody.capOf(id), 500e8);
         vm.expectRevert(BridgeMinter.IsPaused.selector);
         vm.prank(relayer);
-        minter.applySetting(n);
+        minter.applySetting(N(n));
     }
 }

@@ -13,7 +13,7 @@ contract SvmBridgeRpcs {
     }
 
     address public immutable hub;
-    bytes32[] internal _ids;
+    bytes32[] internal _active;
     mapping(bytes32 id => Rpc) internal _rpcs;
 
     error OnlyHub();
@@ -27,7 +27,10 @@ contract SvmBridgeRpcs {
     constructor(Rpc[] memory initial) {
         hub = msg.sender;
         for (uint256 i; i < initial.length; ++i) {
-            _rpcs[_store(initial[i].provider, initial[i].url)].active = true;
+            bytes32 id = _store(initial[i].provider, initial[i].url);
+            if (_rpcs[id].active) revert BadRpc();
+            _rpcs[id].active = true;
+            _active.push(id);
         }
         if (providersWithout(0) < MIN_PROVIDERS) revert BadRpc();
     }
@@ -40,6 +43,18 @@ contract SvmBridgeRpcs {
     function setActive(bytes32 id, bool active) external onlyHub {
         if (!canSet(id, active)) revert BadRpc();
         _rpcs[id].active = active;
+        if (active) {
+            _active.push(id);
+            return;
+        }
+        uint256 last = _active.length - 1;
+        for (uint256 i; i < last; ++i) {
+            if (_active[i] == id) {
+                _active[i] = _active[last];
+                break;
+            }
+        }
+        _active.pop();
     }
 
     /// @notice Whether the change is possible: the entry exists, isn't already in that state, and at least
@@ -50,20 +65,26 @@ contract SvmBridgeRpcs {
         return active || providersWithout(id) >= MIN_PROVIDERS;
     }
 
+    /// @notice The addresses in use. Ones that were only recorded aren't here, so nobody can fill the list.
     function list() external view returns (Rpc[] memory out) {
-        out = new Rpc[](_ids.length);
+        out = new Rpc[](_active.length);
         for (uint256 i; i < out.length; ++i) {
-            out[i] = _rpcs[_ids[i]];
+            out[i] = _rpcs[_active[i]];
         }
+    }
+
+    /// @notice One entry, in use or not. Its id is keccak256(abi.encode(provider, url)).
+    function get(bytes32 id) external view returns (Rpc memory) {
+        return _rpcs[id];
     }
 
     /// @notice Number of different active providers, leaving out one entry.
     function providersWithout(bytes32 id) public view returns (uint256 count) {
-        uint256 n = _ids.length;
+        uint256 n = _active.length;
         bytes32[] memory seen = new bytes32[](n);
         for (uint256 i; i < n; ++i) {
-            if (_ids[i] == id || !_rpcs[_ids[i]].active) continue;
-            bytes32 p = keccak256(bytes(_rpcs[_ids[i]].provider));
+            if (_active[i] == id) continue;
+            bytes32 p = keccak256(bytes(_rpcs[_active[i]].provider));
             bool found;
             for (uint256 k; k < count && !found; ++k) {
                 found = seen[k] == p;
@@ -81,7 +102,6 @@ contract SvmBridgeRpcs {
         id = keccak256(abi.encode(provider, url));
         if (bytes(_rpcs[id].url).length == 0) {
             _rpcs[id] = Rpc(provider, url, false);
-            _ids.push(id);
         }
     }
 }

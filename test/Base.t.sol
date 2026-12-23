@@ -10,6 +10,7 @@ import {SvmBridgeHub} from "../src/SvmBridgeHub.sol";
 import {SvmBridgeSets} from "../src/SvmBridgeSets.sol";
 import {SvmBridgeRpcs} from "../src/SvmBridgeRpcs.sol";
 import {SvmBridgeTokens} from "../src/SvmBridgeTokens.sol";
+import {SvmBridgeVotes} from "../src/SvmBridgeVotes.sol";
 import {BridgeMinter} from "../src/BridgeMinter.sol";
 import {BridgeVault} from "../src/BridgeVault.sol";
 import {WrappedToken} from "../src/WrappedToken.sol";
@@ -59,6 +60,11 @@ contract MockStaking {
         jailed[op] = true;
         status[op] = 2;
         unbondingHeight[op] = int64(int256(block.number));
+    }
+
+    /// @dev As in the very block of a jailing: still bonded, no unbonding height yet.
+    function jailNow(address op) external {
+        jailed[op] = true;
     }
 
     function hexOf(address a) public pure returns (string memory) {
@@ -132,6 +138,7 @@ abstract contract BaseTest is Test {
     SvmBridgeSets sets;
     SvmBridgeRpcs rpcs;
     SvmBridgeTokens tokens;
+    SvmBridgeVotes votes;
     BridgeMinter minter;
     BridgeVault vault;
     WrappedToken wSTEEM;
@@ -220,6 +227,7 @@ abstract contract BaseTest is Test {
         assertEq(address(hub), hubAddr);
         sets = hub.sets();
         rpcs = hub.rpcs();
+        votes = hub.votes();
     }
 
     function bscDeployer() internal returns (address) {
@@ -244,7 +252,7 @@ abstract contract BaseTest is Test {
             LOCAL,
             address(0),
             firstTokens(),
-            [uint256(48 hours), 48 hours, 7 days]
+            delays()
         );
         vm.chainId(LOCAL);
         assertEq(address(minter), hub.minter());
@@ -252,6 +260,11 @@ abstract contract BaseTest is Test {
         wSTEEM = WrappedToken(minter.tokenOf(T.STEEM));
         wSBD = WrappedToken(minter.tokenOf(T.SBD));
         wSHERPA = WrappedToken(minter.tokenOf(T.SHERPA));
+    }
+
+    /// @dev Raise, unpause, migrate, set update.
+    function delays() internal pure returns (uint256[4] memory) {
+        return [uint256(48 hours), 48 hours, 7 days, 6 hours];
     }
 
     // -- helpers
@@ -411,46 +424,111 @@ abstract contract BaseTest is Test {
         }
     }
 
-    function voteOne(uint256 nonce, uint8 kind, address target, uint256 value, uint256 i) internal {
-        bytes32 d = T.digest(
-            T.minterDomain(REMOTE, hub.minter()), T.hashAction(nonce, kind, target, value)
-        );
-        T.Sig memory s = sign(vals[i].signer, d);
+    /// @dev Nonce and value of a vote, remembered so that reading them isn't a call that uses up a prank.
+    mapping(uint256 number => uint256) private _nonces;
+    mapping(uint256 number => uint256) private _values;
+
+    function N(uint256 number) internal view returns (uint256 n) {
+        n = _nonces[number];
+        require(n != 0, "vote not remembered");
+    }
+
+    /// @dev A nonce made now, for actions signed without the hub.
+    function at(uint256 number) internal view returns (uint256) {
+        return T.nonceAt(block.timestamp, number);
+    }
+
+    function V(uint256 number) internal view returns (uint256) {
+        return _values[number];
+    }
+
+    function remember(uint256 number) internal {
+        (_nonces[number], _values[number]) = (votes.nonceOf(number), votes.action(number).value);
+    }
+
+    /// @dev Proposes the vote if `number` is the next free one, then signs it.
+    function voteOne(uint256 number, uint8 kind, address target, uint256 value, uint256 i) internal {
+        if (number == votes.count() + 1) {
+            vm.prank(vals[i].signer);
+            assertEq(votes.propose(kind, target, value), number);
+        }
+        signOne(number, i);
+    }
+
+    function signOne(uint256 number, uint256 i) internal {
+        remember(number);
+        T.Sig memory s = sign(vals[i].signer, hub.actionDigest(number));
         vm.prank(vals[i].signer);
-        hub.signAction(nonce, kind, target, value, s);
+        hub.signAction(number, s);
     }
 
-    /// @dev Creates an action with the first voter and lets the rest sign it.
-    function vote(uint8 kind, address target, uint256 value, uint256[] memory w) internal returns (uint256 nonce) {
-        nonce = hub.actionCount() + 1;
+    /// @dev The first voter proposes, all sign. An unpause lifts the latest pause.
+    function vote(uint8 kind, address target, uint256 value, uint256[] memory w) internal returns (uint256 number) {
+        if (kind == T.UNPAUSE && value == 0) value = votes.pauseNonce();
+        number = votes.count() + 1;
         for (uint256 i; i < w.length; ++i) {
-            voteOne(nonce, kind, target, value, w[i]);
+            voteOne(number, kind, target, value, w[i]);
         }
     }
 
-    function voteOpen(uint256 nonce, uint256[] memory w) internal {
-        SvmBridgeHub.Action memory a = hub.action(nonce);
+    function voteOpen(uint256 number, uint256[] memory w) internal {
         for (uint256 i; i < w.length; ++i) {
-            voteOne(nonce, a.kind, a.target, a.value, w[i]);
+            signOne(number, w[i]);
         }
     }
 
-    /// @dev Carries a passed action to BNB with the signatures stored on the hub.
-    function carry(uint256 nonce) internal {
-        SvmBridgeHub.Action memory a = hub.action(nonce);
+    /// @dev Carries a passed vote to BNB with the signatures stored on the hub.
+    function carry(uint256 number) internal {
+        carryBy(number, relayer);
+    }
+
+    function carryBy(uint256 number, address by) internal {
+        SvmBridgeVotes.Action memory a = votes.action(number);
         T.ValidatorSet memory set = activeSet();
-        T.Sig[] memory s = stored(set, hub.actionDigest(nonce));
+        T.Sig[] memory s = stored(set, hub.actionDigest(number));
+        uint256 nonce = votes.nonceOf(number);
         uint32 asset = uint32(uint160(a.target));
         T.Token memory t = a.kind == T.ADD_TOKEN ? tokens.token(asset).info : firstTokens()[0];
         vm.chainId(REMOTE); // addToken compares the token's home with the chain it's on
-        vm.prank(relayer);
+        vm.prank(by);
         if (a.kind == T.PAUSE) minter.pause(nonce, set, s);
-        else if (a.kind == T.UNPAUSE) minter.unpause(nonce, set, s);
+        else if (a.kind == T.UNPAUSE) minter.unpause(nonce, a.value, set, s);
         else if (a.kind == T.MIGRATE) minter.migrate(nonce, a.target, set, s);
+        else if (a.kind == T.ADD_RELAYER) minter.addRelayer(nonce, a.target, set, s);
         else if (a.kind == T.REMOVE_RELAYER) minter.removeRelayer(nonce, a.target, set, s);
         else if (a.kind == T.ADD_TOKEN) minter.addToken(nonce, asset, t, set, s);
         else minter.queueSetting(nonce, a.kind, a.target, a.value, set, s);
         vm.chainId(LOCAL);
+    }
+
+    /// @dev A minter deployed on BNB to take over from `old`.
+    function replacement(BridgeMinter old) internal returns (BridgeMinter next) {
+        T.ValidatorSet memory none;
+        vm.chainId(REMOTE);
+        next = new BridgeMinter(
+            none, address(hub), address(custody), LOCAL, address(old), new T.Token[](0), delays()
+        );
+        vm.chainId(LOCAL);
+    }
+
+    /// @dev Votes, carries, waits and finishes a migration to `next`, and confirms it on SteemVM.
+    function migrateTo(BridgeMinter next, uint256[] memory w) internal returns (uint256 n) {
+        n = vote(T.MIGRATE, address(next), 0, w);
+        carry(n);
+        vm.warp(block.timestamp + 7 days);
+        vm.prank(relayer);
+        minter.applySetting(N(n));
+        confirmAction(n, relayer, w);
+        minter = next;
+    }
+
+    /// @dev Queues a signed set on BNB, waits, and puts it into effect.
+    function installSet(T.ValidatorSet memory next, T.ValidatorSet memory old, T.Sig[] memory s) internal {
+        vm.prank(relayer);
+        minter.updateValidatorSet(next, old, s);
+        vm.warp(block.timestamp + 6 hours);
+        vm.prank(relayer);
+        minter.applySet();
     }
 
     /// @dev Describes a token, votes it in, carries it and confirms that.
@@ -479,14 +557,11 @@ abstract contract BaseTest is Test {
     /// @dev Full join: ask on the hub, validators approve, the relayer carries its own approval.
     function joinRelayer(uint256 i) internal {
         vm.prank(vals[i].signer);
-        hub.registerRelayer(0, address(0));
-        uint256 nonce = hub.actionCount();
-        voteOpen(nonce, who(0, 1, 2));
-        T.ValidatorSet memory set = activeSet();
-        T.Sig[] memory s = stored(set, hub.actionDigest(nonce));
-        vm.prank(vals[i].op);
-        minter.addRelayer(nonce, vals[i].op, set, s);
-        confirmAction(nonce, vals[i].op, who(0, 1, 2));
+        hub.registerRelayer(0);
+        uint256 number = votes.count();
+        voteOpen(number, who(0, 1, 2));
+        carryBy(number, vals[i].op);
+        confirmAction(number, vals[i].op, who(0, 1, 2));
     }
 
     function statusOf(address op) internal view returns (SvmBridgeHub.RelayerStatus) {

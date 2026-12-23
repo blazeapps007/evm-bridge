@@ -33,6 +33,8 @@ contract SvmBridgeCustody is ReentrancyGuard {
         uint64 dailyLimitAt;
     }
 
+    uint256 internal constant PAYOUT_GAS = 100_000;
+
     address public immutable gov;
     uint256 public immutable raiseDelay;
 
@@ -40,6 +42,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
     uint256 public lastId; // withdrawal counter; never resets, even if the hub is replaced
     uint256 public fees; // STEEM held for relay fees and rewards
     uint32[] internal _assets;
+    mapping(address recipient => uint256) public unclaimed; // STEEM a recipient didn't accept
     mapping(uint32 asset => AssetKind) public kindOf;
     mapping(uint32 asset => address) public tokenOf; // zero = STEEM
     mapping(uint32 asset => uint256) public locked; // zero for wrapped tokens
@@ -49,6 +52,8 @@ contract SvmBridgeCustody is ReentrancyGuard {
     event AssetAdded(uint32 indexed asset, address indexed token, AssetKind kind, uint256 cap, uint256 dailyLimit);
     event Locked(uint256 indexed id, uint32 indexed asset, address indexed from, uint256 amount);
     event Released(uint32 indexed asset, address indexed to, uint256 amount);
+    event Unclaimed(address indexed to, uint256 amount);
+    event Claimed(address indexed recipient, address indexed to, uint256 amount);
     event FeePaid(address indexed to, uint256 amount);
     event CapSet(uint32 indexed asset, uint256 value, uint256 effectiveAt);
     event DailyLimitSet(uint32 indexed asset, uint256 value, uint256 effectiveAt);
@@ -62,6 +67,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
     error CapExceeded();
     error DailyLimitExceeded();
     error TransferFailed();
+    error NotEnoughGas();
 
     modifier onlyController() {
         if (msg.sender != controller) revert OnlyController();
@@ -125,14 +131,21 @@ contract SvmBridgeCustody is ReentrancyGuard {
         emit Locked(id, asset, from, amount);
     }
 
-    /// @notice Sends locked funds to `to`, or mints a wrapped token, within the daily limit.
+    /// @notice Sends locked funds to `to`, or mints a wrapped token, within the daily limit. A recipient of
+    /// STEEM gets PAYOUT_GAS and no more, so it can't burn the gas of whoever pays out. If it needs more or
+    /// refuses, its STEEM waits here until it calls `claim`.
     function release(uint32 asset, address to, uint256 amount) external onlyController nonReentrant {
         AssetKind kind = _known(asset);
         if (kind != AssetKind.Wrapped) locked[asset] -= amount; // reverts if more than is locked
         _net[asset].add(int256(amount));
         if (_net[asset].sum() > int256(dailyLimitOf(asset))) revert DailyLimitExceeded();
         if (kind == AssetKind.Steem) {
-            _send(to, amount);
+            // Without this, a caller could make a good transfer fail by sending too little gas.
+            if (gasleft() < PAYOUT_GAS + PAYOUT_GAS / 32 + 60_000) revert NotEnoughGas();
+            if (!_send(to, amount, PAYOUT_GAS)) {
+                unclaimed[to] += amount;
+                emit Unclaimed(to, amount);
+            }
         } else if (kind == AssetKind.Home) {
             IERC20(tokenOf[asset]).safeTransfer(to, amount);
         } else {
@@ -143,6 +156,15 @@ contract SvmBridgeCustody is ReentrancyGuard {
         emit Released(asset, to, amount);
     }
 
+    /// @notice Sends the caller the STEEM a payout couldn't deliver, to any address it names.
+    function claim(address to) external nonReentrant {
+        uint256 amount = unclaimed[msg.sender];
+        if (amount == 0) revert BadAmount();
+        unclaimed[msg.sender] = 0;
+        if (!_send(to, amount, gasleft())) revert TransferFailed();
+        emit Claimed(msg.sender, to, amount);
+    }
+
     /// @notice Adds STEEM to the fee balance (a raised relay fee or a reward top-up).
     function addFees() external payable onlyController {
         fees += msg.value;
@@ -150,7 +172,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
 
     function payFee(address to, uint256 amount) external onlyController nonReentrant {
         fees -= amount;
-        _send(to, amount);
+        if (!_send(to, amount, PAYOUT_GAS)) revert TransferFailed();
         emit FeePaid(to, amount);
     }
 
@@ -233,7 +255,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
     }
 
     function _add(uint32 asset, address token, AssetKind kind, uint256 cap, uint256 dailyLimit) private {
-        if (kindOf[asset] != AssetKind.None) revert BadAsset();
+        if (kindOf[asset] != AssetKind.None || cap > BridgeTypes.MAX_AMOUNT || dailyLimit > cap) revert BadAsset();
         kindOf[asset] = kind;
         tokenOf[asset] = token;
         _limits[asset].cap = cap;
@@ -242,8 +264,10 @@ contract SvmBridgeCustody is ReentrancyGuard {
         emit AssetAdded(asset, token, kind, cap, dailyLimit);
     }
 
-    function _send(address to, uint256 amount) private {
-        (bool ok,) = to.call{value: amount}("");
-        if (!ok) revert TransferFailed();
+    /// @dev Ignores what the recipient returns: copying a long answer would cost the caller gas.
+    function _send(address to, uint256 amount, uint256 gasLimit) private returns (bool ok) {
+        assembly ("memory-safe") {
+            ok := call(gasLimit, to, amount, 0, 0, 0, 0)
+        }
     }
 }

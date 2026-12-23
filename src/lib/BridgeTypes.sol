@@ -9,6 +9,9 @@ library BridgeTypes {
     uint256 internal constant PAUSE_THRESHOLD = 6_700;
     uint256 internal constant FAST_UNPAUSE_THRESHOLD = 9_000;
 
+    uint256 internal constant MAX_AMOUNT = type(uint128).max; // keeps sums and signed conversions safe
+    uint256 internal constant MAX_TOKENS = 50; // a migration moves them all in one transaction
+
     // The tokens listed from the start. SvmBridgeTokens has the full list.
     uint32 internal constant STEEM = 0;
     uint32 internal constant SBD = 1;
@@ -17,13 +20,13 @@ library BridgeTypes {
     // Actions validators sign. The same signature counts as the vote on the hub and as the proof on
     // the minter, so one command covers both chains.
     uint8 internal constant PAUSE = 1; // both
-    uint8 internal constant UNPAUSE = 2; // both
+    uint8 internal constant UNPAUSE = 2; // both; value = nonce of the latest pause it lifts
     uint8 internal constant SET_CAP = 3; // both; target = asset
     uint8 internal constant SET_DAILY_LIMIT = 4; // both; target = asset
     uint8 internal constant SET_MIN_AMOUNT = 5; // both; target = asset
     uint8 internal constant ADD_RELAYER = 6; // minter; target = relayer
     uint8 internal constant REMOVE_RELAYER = 7; // minter; target = relayer
-    uint8 internal constant MIGRATE = 8; // minter; target = new minter
+    uint8 internal constant MIGRATE = 8; // minter; target = new minter, or the current one to cancel
     uint8 internal constant ADD_TOKEN = 9; // both; target = asset, value = tokenHash
     uint8 internal constant SET_TOKEN_OPEN = 10; // both; target = asset, value = 1 open, 0 closed
     uint8 internal constant SET_RELAYER_MIN_BALANCE = 20; // hub only
@@ -121,6 +124,16 @@ library BridgeTypes {
         if (uint256(s) > 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0) revert BadSignature();
         signer = ecrecover(digest_, v, r, s);
         if (signer == address(0)) revert BadSignature();
+    }
+
+    /// @dev An action's nonce: when it was proposed on SteemVM, and its number there. So a later proposal
+    /// always has a higher nonce, and BNB can tell how old one is.
+    function nonceAt(uint256 time, uint256 number) internal pure returns (uint256) {
+        return (time << 32) | number;
+    }
+
+    function timeOf(uint256 nonce) internal pure returns (uint256) {
+        return nonce >> 32;
     }
 
     function assetTarget(uint32 asset) internal pure returns (address) {

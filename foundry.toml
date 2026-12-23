@@ -22,6 +22,7 @@ runs = 256
 runs = 32
 depth = 60
 fail_on_revert = false
+shrink_run_limit = 100
 
 [fmt]
 line_length = 120

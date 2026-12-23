@@ -7,12 +7,13 @@ import {SvmBridgeCustody} from "./SvmBridgeCustody.sol";
 import {SvmBridgeSets} from "./SvmBridgeSets.sol";
 import {SvmBridgeRpcs} from "./SvmBridgeRpcs.sol";
 import {SvmBridgeTokens} from "./SvmBridgeTokens.sol";
+import {SvmBridgeVotes} from "./SvmBridgeVotes.sol";
 
-/// @title The SteemVM side of the bridge: transfers, confirmations, signatures, votes and relayers.
+/// @title The SteemVM side of the bridge: transfers, confirmations, signatures and relayers.
 /// It holds no funds (SvmBridgeCustody does), has no owner and can't be upgraded.
 ///
-/// It creates two helpers: SvmBridgeSets (who the validators are and what they weigh) and SvmBridgeRpcs (the
-/// shared BNB RPC list). SvmBridgeTokens, deployed just before it, holds the accepted tokens. Everything is
+/// It creates three helpers: SvmBridgeSets (who the validators are and what they weigh), SvmBridgeRpcs (the
+/// shared BNB RPC list) and SvmBridgeVotes (what was proposed and which votes count). SvmBridgeTokens, deployed just before it, holds the accepted tokens. Everything is
 /// counted against the ACTIVE set: the one the BNB contract holds now.
 contract SvmBridgeHub is ReentrancyGuard {
     // ------------------------------------------------------------------ types
@@ -68,18 +69,8 @@ contract SvmBridgeHub is ReentrancyGuard {
     }
 
     struct CarriedFact {
-        uint256 number; // withdrawal id or action nonce
+        uint256 number; // withdrawal id or vote number
         address relayer;
-    }
-
-    struct Action {
-        uint8 kind;
-        address target;
-        uint64 createdAt;
-        uint64 passedAt; // when it first reached its threshold
-        bool applied; // took effect on the hub
-        bool carried; // confirmed on BNB
-        uint256 value;
     }
 
     struct RelayerInfo {
@@ -87,8 +78,8 @@ contract SvmBridgeHub is ReentrancyGuard {
         address payee;
         uint256 minFee;
         uint256 owed;
-        uint256 lastNonce; // latest ADD or REMOVE action confirmed for it
-        uint256 openNonce; // the action in progress
+        uint256 lastVote; // latest vote about it that was carried to BNB
+        uint256 openVote; // the one in progress
     }
 
     struct Tally {
@@ -101,15 +92,13 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     // ----------------------------------------------------------------- config
 
-    uint256 internal constant ACTION_LIFETIME = 7 days;
-
     SvmBridgeCustody public immutable custody;
     SvmBridgeSets public immutable sets;
     SvmBridgeRpcs public immutable rpcs;
     SvmBridgeTokens public immutable tokens;
+    SvmBridgeVotes public immutable votes;
     address public immutable gov;
     uint64 public immutable remoteChainId;
-    uint256 public immutable raiseDelay;
     uint256 public immutable unpauseDelay;
     uint256 public immutable setInterval;
 
@@ -126,12 +115,10 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     mapping(uint256 id => Withdrawal) internal _withdrawals;
     mapping(address minter => mapping(uint256 number => ReturnState)) internal _returns;
-    Action[] internal _actions; // nonce n is element n - 1
-    mapping(bytes32 key => uint256 nonce) internal _openAction;
-    mapping(bytes32 group => uint256 nonce) internal _lastApplied;
-
     mapping(bytes32 => Tally) internal _tally; // by signature digest or fact hash
     mapping(bytes32 digest => mapping(address signer => BridgeTypes.Sig)) internal _sigs;
+
+    mapping(bytes32 setHash => bool) internal _setSigned; // once with 7500 weight
 
     address[] internal _relayerList;
     mapping(address operator => RelayerInfo) internal _relayers;
@@ -147,10 +134,9 @@ contract SvmBridgeHub is ReentrancyGuard {
     event WithdrawalDelivered(uint256 indexed id, address indexed relayer, uint256 fee);
     event ReturnFinalized(address indexed minter, uint256 indexed number, uint32 asset, address to, uint256 amount);
     event PaidOut(address indexed minter, uint256 indexed number, uint32 asset, address indexed to, uint256 amount);
-    event ActionCreated(uint256 indexed nonce, uint8 indexed kind, address target, uint256 value);
-    event ActionPassed(uint256 indexed nonce);
-    event ActionApplied(uint256 indexed nonce);
-    event ActionCarried(uint256 indexed nonce, address indexed relayer);
+    event ActionPassed(uint256 indexed number);
+    event ActionApplied(uint256 indexed number);
+    event ActionCarried(uint256 indexed number, address indexed relayer);
     event RelayerChanged(address indexed relayer, RelayerStatus status, uint256 minFee, address payee);
     event FeesClaimed(address indexed relayer, address indexed payee, uint256 amount);
     event RewardsFunded(address indexed from, uint256 amount);
@@ -165,7 +151,6 @@ contract SvmBridgeHub is ReentrancyGuard {
     error NotStarted();
     error AlreadyStarted();
     error IsPaused();
-    error NotPaused();
     error IsRetired();
     error OnlyGov();
     error BadAmount();
@@ -173,9 +158,7 @@ contract SvmBridgeHub is ReentrancyGuard {
     error Unknown();
     error AlreadyDone();
     error TooEarly();
-    error Expired();
     error NotPassed();
-    error NoChange();
 
     modifier live() {
         if (retired) revert IsRetired();
@@ -197,7 +180,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         minter = c.minter;
         knownMinter[c.minter] = true;
         tokens = c.tokens;
-        raiseDelay = c.raiseDelay;
+        votes = new SvmBridgeVotes(c.custody, sets, rpcs, c.tokens, c.raiseDelay);
         unpauseDelay = c.unpauseDelay;
         setInterval = c.setInterval;
         relayerMinBalance = c.relayerMinBalance;
@@ -235,7 +218,8 @@ contract SvmBridgeHub is ReentrancyGuard {
         emit RelayFeeRaised(id, w.fee);
     }
 
-    /// @notice Pays a finalized return. The oracles send this; the recipient can too, as a backup.
+    /// @notice Pays a finalized return. The oracles send this; the recipient can too, as a backup. STEEM a
+    /// recipient doesn't accept stays in custody, where only that recipient can claim it.
     function payOut(address minter_, uint256 number) external live notPaused nonReentrant {
         ReturnState storage r = _returns[minter_][number];
         if (r.finalizedAt == 0) revert Unknown();
@@ -277,82 +261,57 @@ contract SvmBridgeHub is ReentrancyGuard {
     /// @notice Stores the caller's signature for a pending validator set.
     function signSet(bytes32 setHash, BridgeTypes.Sig calldata sig) external live {
         if (setHash != sets.pendingHash()) revert Unknown();
-        _sign(setDigest(setHash), sig);
+        if (_sign(setDigest(setHash), sig)) _setSigned[setHash] = true;
     }
 
-    /// @notice Signs, and so votes for, an action. If `nonce` is the next free one, this also creates it.
-    /// A pause takes effect here as soon as it has 6700 weight.
-    function signAction(uint256 nonce, uint8 kind, address target, uint256 value, BridgeTypes.Sig calldata sig)
-        external
-        live
-    {
+    /// @notice Signs, and so votes for, what was proposed as vote `number`. The signature is also the proof
+    /// on BNB. A pause takes effect here as soon as it has 6700 weight.
+    function signAction(uint256 number, BridgeTypes.Sig calldata sig) external live {
         if (!_isMember(msg.sender)) revert NotValidator();
-        if (nonce == _actions.length + 1) {
-            _checkNewAction(kind, target, value);
-            _createAction(kind, target, value);
-        }
-        Action storage a = _action(nonce);
-        if (a.kind != kind || a.target != target || a.value != value) revert BadAction();
-        if (a.passedAt == 0 && block.timestamp > a.createdAt + ACTION_LIFETIME) revert Expired();
-        bytes32 d = _actionDigest(nonce, a);
+        (bytes32 h, uint8 kind) = votes.toSign(number);
+        bytes32 d = _remoteDigest(h);
         _sign(d, sig);
         uint256 need = kind == BridgeTypes.PAUSE ? BridgeTypes.PAUSE_THRESHOLD : BridgeTypes.THRESHOLD;
-        if (a.passedAt == 0 && _tally[d].weight >= need) {
-            a.passedAt = uint64(block.timestamp);
-            emit ActionPassed(nonce);
-            if (kind == BridgeTypes.PAUSE) {
-                a.applied = true;
-                paused = true;
-                pausedAt = uint64(block.timestamp);
-                custody.cancelRaises();
-                emit Paused();
-            }
+        if (_tally[d].weight < need || !votes.pass(number)) return;
+        emit ActionPassed(number);
+        if (kind == BridgeTypes.PAUSE) {
+            paused = true;
+            pausedAt = uint64(block.timestamp);
+            custody.cancelRaises();
+            emit Paused();
         }
     }
 
-    /// @notice Puts a passed action into effect on the hub.
-    function applyVote(uint256 nonce) external live {
+    /// @notice Puts a passed vote into effect on the hub.
+    function applyVote(uint256 number) external live {
         if (!_isMember(msg.sender) && _relayers[msg.sender].status != RelayerStatus.Listed) revert NotValidator();
-        Action storage a = _action(nonce);
-        if (a.applied) revert AlreadyDone();
-        if (a.passedAt == 0) revert NotPassed();
-        uint8 kind = a.kind;
-        bytes32 group = keccak256(abi.encode(kind, a.target, kind >= BridgeTypes.ADD_RPC ? a.value : 0));
-        if (nonce <= _lastApplied[group]) revert AlreadyDone();
-        _lastApplied[group] = nonce;
-        a.applied = true;
-        uint32 asset = uint32(uint160(a.target));
-
+        (uint8 kind, address target, uint256 value) = votes.take(number);
+        uint32 asset = uint32(uint160(target));
         if (kind == BridgeTypes.UNPAUSE) {
-            if (!paused) revert NotPaused();
-            // Only votes made after the latest pause count.
-            if (a.createdAt < pausedAt) revert Expired();
             if (
-                block.timestamp < pausedAt + unpauseDelay
-                    && _count(_tally[_actionDigest(nonce, a)], sets.activeHash()) < BridgeTypes.FAST_UNPAUSE_THRESHOLD
+                paused && block.timestamp < pausedAt + unpauseDelay
+                    && _count(_tally[actionDigest(number)], sets.activeHash()) < BridgeTypes.FAST_UNPAUSE_THRESHOLD
             ) revert TooEarly();
             paused = false;
             emit Unpaused();
         } else if (kind == BridgeTypes.SET_CAP) {
-            if (paused && a.value > custody.capOf(asset)) revert IsPaused();
-            custody.setCap(asset, a.value);
+            custody.setCap(asset, value);
         } else if (kind == BridgeTypes.SET_DAILY_LIMIT) {
-            if (paused && a.value > custody.dailyLimitOf(asset)) revert IsPaused();
-            custody.setDailyLimit(asset, a.value);
+            custody.setDailyLimit(asset, value);
         } else if (kind == BridgeTypes.SET_MIN_AMOUNT) {
-            tokens.setMinAmount(asset, a.value);
+            tokens.setMinAmount(asset, value);
         } else if (kind == BridgeTypes.SET_TOKEN_OPEN) {
-            tokens.setOpen(asset, a.value == 1);
-        } else if (kind == BridgeTypes.REMOVE_RPC) {
-            rpcs.setActive(bytes32(a.value), false);
+            tokens.setOpen(asset, value == 1);
+        } else if (kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.REMOVE_RPC) {
+            rpcs.setActive(bytes32(value), kind == BridgeTypes.ADD_RPC);
+        } else if (kind == BridgeTypes.SET_RELAYER_MIN_BALANCE) {
+            relayerMinBalance = value;
+        } else if (kind == BridgeTypes.SET_RELAY_REWARD) {
+            relayReward = value;
         } else {
-            if (block.timestamp < a.passedAt + raiseDelay) revert TooEarly();
-            if (kind == BridgeTypes.ADD_RPC) rpcs.setActive(bytes32(a.value), true);
-            else if (kind == BridgeTypes.SET_RELAYER_MIN_BALANCE) relayerMinBalance = a.value;
-            else if (kind == BridgeTypes.SET_RELAY_REWARD) relayReward = a.value;
-            else revert BadAction(); // the rest take effect here once confirmed on BNB
+            revert BadAction(); // the rest take effect here once confirmed on BNB
         }
-        emit ActionApplied(nonce);
+        emit ActionApplied(number);
     }
 
     /// @notice Records an RPC address so validators can vote on its id. It isn't used until they do.
@@ -403,19 +362,20 @@ contract SvmBridgeHub is ReentrancyGuard {
         if (!_isMember(msg.sender)) revert NotValidator();
         for (uint256 i; i < facts.length; ++i) {
             CarriedFact calldata f = facts[i];
-            Action storage a = _action(f.number);
-            if (a.carried) continue;
+            if (votes.action(f.number).carried) continue;
             if (!_confirm(keccak256(abi.encode("action", f)))) continue;
-            a.carried = true;
-            _reward(f.relayer);
+            (uint8 kind, address target) = votes.carry(f.number);
             emit ActionCarried(f.number, f.relayer);
-            if (a.kind == BridgeTypes.ADD_RELAYER || a.kind == BridgeTypes.REMOVE_RELAYER) {
-                _relayerCarried(f.number, a);
-            } else if (a.kind == BridgeTypes.MIGRATE) {
-                minter = a.target;
-                knownMinter[a.target] = true;
-            } else if (a.kind == BridgeTypes.ADD_TOKEN) {
-                uint32 asset = uint32(uint160(a.target));
+            if (kind == BridgeTypes.ADD_RELAYER || kind == BridgeTypes.REMOVE_RELAYER) {
+                _relayerCarried(f.number, kind, target);
+                continue; // no reward: joining and leaving over and over would drain the pool
+            }
+            _reward(f.relayer);
+            if (kind == BridgeTypes.MIGRATE) {
+                minter = target; // unchanged if the vote only cancelled a migration
+                knownMinter[target] = true;
+            } else if (kind == BridgeTypes.ADD_TOKEN) {
+                uint32 asset = uint32(uint160(target));
                 (address token, bool home, uint256 cap, uint256 dailyLimit) = tokens.list(asset);
                 custody.addAsset(asset, token, home, cap, dailyLimit);
             }
@@ -431,6 +391,8 @@ contract SvmBridgeHub is ReentrancyGuard {
         t.voted[msg.sender] = true;
         t.voters.push(msg.sender);
         if (_count(t, sets.activeHash()) < BridgeTypes.THRESHOLD && _count(t, setHash) < BridgeTypes.THRESHOLD) return;
+        // The new set may confirm itself, but only what the set before it signed.
+        if (!_setSigned[setHash]) revert NotPassed();
         sets.activate(setHash); // refuses anything but the next set
         _reward(relayer);
     }
@@ -438,8 +400,9 @@ contract SvmBridgeHub is ReentrancyGuard {
     // --------------------------------------------------------- validator sets
 
     /// @notice Computes new weights from live stake. Nobody can pass their own numbers. Listed relayers
-    /// can call it `setInterval` after the last update; any validator can after twice that.
-    function startSetUpdate() external live notPaused {
+    /// can call it `setInterval` after the last update; any validator can after twice that. It works while
+    /// paused, so stolen bridge keys can be replaced.
+    function startSetUpdate() external live {
         bool relayer = _relayers[sets.operatorOf(msg.sender)].status == RelayerStatus.Listed;
         if (!relayer && !_isMember(msg.sender)) revert NotValidator();
         if (block.timestamp < sets.lastChange() + (relayer ? setInterval : 2 * setInterval)) revert TooEarly();
@@ -448,22 +411,30 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     // --------------------------------------------------------------- relayers
 
-    /// @notice Asks to become a relayer, or changes the fee and payee of one. The relayer is always the
-    /// validator's own operator address. Oracles check its BNB balance before they approve it.
-    function registerRelayer(uint256 minFee, address payee) external live {
+    /// @notice Asks to become a relayer, or changes the fee of one. The relayer is always the validator's own
+    /// operator address. Oracles check its BNB balance before they approve it.
+    function registerRelayer(uint256 minFee) external live {
         address op = sets.operatorOf(msg.sender);
         if (!_isMember(msg.sender) || !sets.bonded(op)) revert NotValidator();
         RelayerInfo storage r = _relayers[op];
         if (r.status == RelayerStatus.Leaving) revert TooEarly();
-        if (r.status == RelayerStatus.None && r.lastNonce == 0 && r.openNonce == 0) _relayerList.push(op);
-        bool expired = r.openNonce != 0 && !_open(r.openNonce);
+        if (r.status == RelayerStatus.None && r.lastVote == 0 && r.openVote == 0) _relayerList.push(op);
+        bool expired = r.openVote != 0 && !votes.isOpen(r.openVote);
         if (r.status == RelayerStatus.None || (r.status == RelayerStatus.Pending && expired)) {
             r.status = RelayerStatus.Pending;
-            r.openNonce = _createAction(BridgeTypes.ADD_RELAYER, op, 0);
+            r.openVote = votes.proposeRelayer(BridgeTypes.ADD_RELAYER, op, msg.sender);
         }
         r.minFee = minFee;
-        r.payee = payee == address(0) ? op : payee;
         emit RelayerChanged(op, r.status, minFee, r.payee);
+    }
+
+    /// @notice Sends a relayer's future fees to another address. Only the operator key itself can do this, so
+    /// a stolen bridge key can't take them.
+    function setPayee(address payee) external live {
+        RelayerInfo storage r = _relayers[msg.sender];
+        if (r.lastVote == 0 && r.openVote == 0) revert NotRelayer();
+        r.payee = payee;
+        emit RelayerChanged(msg.sender, r.status, r.minFee, payee);
     }
 
     function leaveRelayer() external live {
@@ -511,8 +482,8 @@ contract SvmBridgeHub is ReentrancyGuard {
         return _remoteDigest(sets.structHash(setHash));
     }
 
-    function actionDigest(uint256 nonce) external view returns (bytes32) {
-        return _actionDigest(nonce, _action(nonce));
+    function actionDigest(uint256 number) public view returns (bytes32) {
+        return _remoteDigest(votes.structHash(number));
     }
 
     function withdrawal(uint256 id) external view returns (Withdrawal memory) {
@@ -521,14 +492,6 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     function returnState(address minter_, uint256 number) external view returns (ReturnState memory) {
         return _returns[minter_][number];
-    }
-
-    function actionCount() external view returns (uint256) {
-        return _actions.length;
-    }
-
-    function action(uint256 nonce) external view returns (Action memory) {
-        return _action(nonce);
     }
 
     /// @notice Everyone who signed a digest, their signatures, and when it first reached 7500.
@@ -563,15 +526,6 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     function _remoteDigest(bytes32 structHash) private view returns (bytes32) {
         return BridgeTypes.digest(BridgeTypes.minterDomain(remoteChainId, minter), structHash);
-    }
-
-    function _actionDigest(uint256 nonce, Action storage a) private view returns (bytes32) {
-        return _remoteDigest(BridgeTypes.hashAction(nonce, a.kind, a.target, a.value));
-    }
-
-    function _action(uint256 nonce) private view returns (Action storage) {
-        if (nonce == 0 || nonce > _actions.length) revert Unknown();
-        return _actions[nonce - 1];
     }
 
     function _isMember(address signer) private view returns (bool) {
@@ -623,65 +577,24 @@ contract SvmBridgeHub is ReentrancyGuard {
         return ready && !before;
     }
 
-    // -- actions
-
-    function _checkNewAction(uint8 kind, address target, uint256 value) private view {
-        if (kind == BridgeTypes.PAUSE || kind == BridgeTypes.UNPAUSE) {
-            if (target != address(0) || value != 0) revert BadAction();
-            if (kind == BridgeTypes.UNPAUSE && !paused) revert NotPaused();
-        } else if (kind >= BridgeTypes.SET_CAP && kind <= BridgeTypes.SET_MIN_AMOUNT) {
-            if (!tokens.isListed(uint160(target))) revert BadAction();
-        } else if (kind == BridgeTypes.ADD_TOKEN) {
-            if (!tokens.canList(uint160(target), bytes32(value))) revert BadAction();
-        } else if (kind == BridgeTypes.SET_TOKEN_OPEN) {
-            if (!tokens.isListed(uint160(target)) || value > 1) revert BadAction();
-            if (tokens.isOpen(uint32(uint160(target))) == (value == 1)) revert NoChange();
-        } else if (kind == BridgeTypes.MIGRATE) {
-            if (target == address(0) || target == minter || value != 0) revert BadAction();
-        } else if (kind == BridgeTypes.SET_RELAYER_MIN_BALANCE || kind == BridgeTypes.SET_RELAY_REWARD) {
-            if (target != address(0)) revert BadAction();
-        } else if (kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.REMOVE_RPC) {
-            if (target != address(0) || !rpcs.canSet(bytes32(value), kind == BridgeTypes.ADD_RPC)) revert BadAction();
-        } else {
-            revert BadAction(); // relayer actions come from registerRelayer, leaveRelayer and dropRelayer
-        }
-        // One open action per change, so votes don't split.
-        uint256 same = _openAction[keccak256(abi.encode(kind, target, value))];
-        if (same != 0 && _open(same)) revert AlreadyDone();
-    }
-
-    function _createAction(uint8 kind, address target, uint256 value) private returns (uint256 nonce) {
-        _actions.push(Action(kind, target, uint64(block.timestamp), 0, false, false, value));
-        nonce = _actions.length;
-        _openAction[keccak256(abi.encode(kind, target, value))] = nonce;
-        emit ActionCreated(nonce, kind, target, value);
-    }
-
-    /// @dev Still collecting votes, or passed and not yet in effect.
-    function _open(uint256 nonce) private view returns (bool) {
-        Action storage a = _actions[nonce - 1];
-        if (a.applied || a.carried) return false;
-        return a.passedAt != 0 || block.timestamp <= a.createdAt + ACTION_LIFETIME;
-    }
-
     // -- relayers
 
     function _startRemoval(address op) private {
         RelayerInfo storage r = _relayers[op];
-        bool retry = r.status == RelayerStatus.Leaving && !_open(r.openNonce);
+        bool retry = r.status == RelayerStatus.Leaving && !votes.isOpen(r.openVote);
         if (r.status != RelayerStatus.Listed && r.status != RelayerStatus.Pending && !retry) revert NotRelayer();
         r.status = RelayerStatus.Leaving;
-        r.openNonce = _createAction(BridgeTypes.REMOVE_RELAYER, op, 0);
+        r.openVote = votes.proposeRelayer(BridgeTypes.REMOVE_RELAYER, op, msg.sender);
         emit RelayerChanged(op, r.status, r.minFee, r.payee);
     }
 
-    function _relayerCarried(uint256 nonce, Action storage a) private {
-        RelayerInfo storage r = _relayers[a.target];
-        if (nonce <= r.lastNonce) return;
-        r.lastNonce = nonce;
-        if (nonce != r.openNonce) return; // a newer request is in progress
-        r.status = a.kind == BridgeTypes.ADD_RELAYER ? RelayerStatus.Listed : RelayerStatus.None;
-        emit RelayerChanged(a.target, r.status, r.minFee, r.payee);
+    function _relayerCarried(uint256 number, uint8 kind, address relayer) private {
+        RelayerInfo storage r = _relayers[relayer];
+        if (number <= r.lastVote) return;
+        r.lastVote = number;
+        if (number != r.openVote) return; // a newer request is in progress
+        r.status = kind == BridgeTypes.ADD_RELAYER ? RelayerStatus.Listed : RelayerStatus.None;
+        emit RelayerChanged(relayer, r.status, r.minFee, r.payee);
     }
 
     function _reward(address relayer) private {

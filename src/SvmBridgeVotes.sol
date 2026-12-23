@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import {BridgeTypes} from "./lib/BridgeTypes.sol";
+import {SvmBridgeCustody} from "./SvmBridgeCustody.sol";
+import {SvmBridgeSets} from "./SvmBridgeSets.sol";
+import {SvmBridgeRpcs} from "./SvmBridgeRpcs.sol";
+import {SvmBridgeTokens} from "./SvmBridgeTokens.sol";
+
+interface IHubState {
+    function paused() external view returns (bool);
+    function pausedAt() external view returns (uint64);
+    function retired() external view returns (bool);
+}
+
+/// @title The votes of the bridge: what was proposed, and which votes still count. Created by the hub, which
+/// counts the signatures and puts passed votes into effect. Holds no funds.
+///
+/// A vote is proposed first and signed afterwards, so nobody has to guess its number. What validators sign
+/// contains the vote's NONCE: its creation time and its number. BNB compares the time with its own clock, so
+/// the number of votes made here doesn't matter there, and old signatures stop working.
+contract SvmBridgeVotes {
+    struct Action {
+        uint8 kind;
+        address target;
+        uint64 createdAt;
+        uint64 passedAt; // when it first reached its threshold
+        bool applied; // took effect on the hub
+        bool carried; // confirmed on BNB
+        uint256 value;
+    }
+
+    uint256 internal constant VOTE_LIFETIME = 7 days; // to reach the threshold
+    uint256 internal constant PAUSE_VOTE_LIFETIME = 1 days;
+    uint256 internal constant USE_LIFETIME = 21 days; // to take effect, counted from the proposal
+    uint256 internal constant PER_DAY = 10; // proposals per validator; pausing and unpausing always work
+
+    address public immutable hub;
+    SvmBridgeCustody public immutable custody;
+    SvmBridgeSets public immutable sets;
+    SvmBridgeRpcs public immutable rpcs;
+    SvmBridgeTokens public immutable tokens;
+    uint256 public immutable raiseDelay;
+
+    uint256 public pauseNonce; // the latest pause that passed
+    uint256 public lifted; // every pause up to this nonce is over
+
+    Action[] internal _actions; // number n is element n - 1
+    mapping(bytes32 key => uint256 number) internal _openAction;
+    mapping(bytes32 group => uint256 number) internal _latest; // newest that took effect on either chain
+    mapping(address validator => uint256) internal _busyUntil;
+
+    event ActionCreated(uint256 indexed number, uint8 indexed kind, address target, uint256 value, address by);
+
+    error OnlyHub();
+    error NotValidator();
+    error IsRetired();
+    error IsPaused();
+    error NotPaused();
+    error BadAction();
+    error NoChange();
+    error Unknown();
+    error AlreadyDone();
+    error Expired();
+    error NotPassed();
+    error TooEarly();
+    error TooMany();
+
+    modifier onlyHub() {
+        if (msg.sender != hub) revert OnlyHub();
+        _;
+    }
+
+    constructor(
+        SvmBridgeCustody custody_,
+        SvmBridgeSets sets_,
+        SvmBridgeRpcs rpcs_,
+        SvmBridgeTokens tokens_,
+        uint256 raiseDelay_
+    ) {
+        hub = msg.sender;
+        custody = custody_;
+        sets = sets_;
+        rpcs = rpcs_;
+        tokens = tokens_;
+        raiseDelay = raiseDelay_;
+    }
+
+    // ------------------------------------------------------------- validators
+
+    /// @notice Opens a vote. It counts for nothing until validators sign it on the hub, the proposer too.
+    /// Relayer changes are proposed through the hub instead.
+    /// For an unpause, `value` is the nonce of the latest pause it lifts: `pauseNonce`, or a higher one that
+    /// only BNB knows.
+    function propose(uint8 kind, address target, uint256 value) external returns (uint256 number) {
+        (, uint16 weight) = sets.activeWeight(msg.sender);
+        if (weight == 0) revert NotValidator();
+        if (IHubState(hub).retired()) revert IsRetired();
+        _check(kind, target, value);
+        // One open vote per change, so votes don't split.
+        uint256 same = _openAction[keccak256(abi.encode(kind, target, value))];
+        if (same != 0 && isOpen(same)) revert AlreadyDone();
+        bool always = kind == BridgeTypes.PAUSE || (kind == BridgeTypes.UNPAUSE && value == pauseNonce);
+        if (!always) _spend(msg.sender);
+        return _create(kind, target, value, msg.sender);
+    }
+
+    // -------------------------------------------------------------------- hub
+
+    /// @notice Opens the vote about a relayer that joins or leaves.
+    function proposeRelayer(uint8 kind, address relayer, address by) external onlyHub returns (uint256) {
+        _spend(by);
+        return _create(kind, relayer, 0, by);
+    }
+
+    /// @notice Marks a vote as passed. False if it had passed before.
+    function pass(uint256 number) external onlyHub returns (bool) {
+        Action storage a = _action(number);
+        if (a.passedAt != 0) return false;
+        a.passedAt = uint64(block.timestamp);
+        if (a.kind == BridgeTypes.PAUSE) {
+            a.applied = true;
+            pauseNonce = _nonce(number, a);
+        } else if (a.kind == BridgeTypes.UNPAUSE) {
+            lifted = a.value;
+        }
+        return true;
+    }
+
+    /// @notice Marks a passed vote as in effect on SteemVM, if it still may be. The hub then does it.
+    function take(uint256 number) external onlyHub returns (uint8 kind, address target, uint256 value) {
+        Action storage a = _action(number);
+        if (a.applied) revert AlreadyDone();
+        if (a.passedAt == 0) revert NotPassed();
+        (kind, target, value) = (a.kind, a.target, a.value);
+        if (_isRaise(kind, target, value) && IHubState(hub).paused()) revert IsPaused();
+        if (!_counts(number, a)) revert Expired();
+        if (
+            kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.SET_RELAYER_MIN_BALANCE
+                || kind == BridgeTypes.SET_RELAY_REWARD
+        ) {
+            if (block.timestamp < a.passedAt + raiseDelay) revert TooEarly();
+        }
+        a.applied = true;
+        _latest[_group(kind, target, value)] = number;
+    }
+
+    /// @notice Marks a vote as carried to BNB.
+    function carry(uint256 number) external onlyHub returns (uint8 kind, address target) {
+        Action storage a = _action(number);
+        a.carried = true;
+        (kind, target) = (a.kind, a.target);
+        bytes32 group = _group(kind, target, a.value);
+        if (number > _latest[group]) _latest[group] = number;
+    }
+
+    // ------------------------------------------------------------------ reads
+
+    function count() external view returns (uint256) {
+        return _actions.length;
+    }
+
+    function action(uint256 number) external view returns (Action memory) {
+        return _action(number);
+    }
+
+    /// @notice What stands for this vote in the signatures: its creation time and its number.
+    function nonceOf(uint256 number) external view returns (uint256) {
+        return _nonce(number, _action(number));
+    }
+
+    /// @notice The EIP-712 struct hash validators sign.
+    function structHash(uint256 number) public view returns (bytes32) {
+        Action storage a = _action(number);
+        return BridgeTypes.hashAction(_nonce(number, a), a.kind, a.target, a.value);
+    }
+
+    /// @notice What to sign, if the vote still accepts signatures. After it passed, more may be needed for BNB.
+    function toSign(uint256 number) external view returns (bytes32 hash, uint8 kind) {
+        Action storage a = _action(number);
+        if (!_counts(number, a) || (a.passedAt == 0 && _late(a))) revert Expired();
+        return (structHash(number), a.kind);
+    }
+
+    /// @notice Still collecting signatures, or passed and not in effect anywhere yet.
+    function isOpen(uint256 number) public view returns (bool) {
+        Action storage a = _action(number);
+        if (a.applied || a.carried || !_counts(number, a)) return false;
+        return a.passedAt != 0 || !_late(a);
+    }
+
+    // --------------------------------------------------------------- internal
+
+    function _action(uint256 number) private view returns (Action storage) {
+        if (number == 0 || number > _actions.length) revert Unknown();
+        return _actions[number - 1];
+    }
+
+    function _nonce(uint256 number, Action storage a) private view returns (uint256) {
+        return BridgeTypes.nonceAt(a.createdAt, number);
+    }
+
+    function _late(Action storage a) private view returns (bool) {
+        return block.timestamp
+            > a.createdAt + (a.kind == BridgeTypes.PAUSE ? PAUSE_VOTE_LIFETIME : VOTE_LIFETIME);
+    }
+
+    /// @dev False once something newer took its place, or it's simply too old. BNB decides the same way.
+    function _counts(uint256 number, Action storage a) private view returns (bool) {
+        if (block.timestamp > a.createdAt + USE_LIFETIME) return false;
+        if (a.kind == BridgeTypes.PAUSE) return _nonce(number, a) > lifted;
+        if (a.kind == BridgeTypes.UNPAUSE) return a.value >= pauseNonce;
+        // A pause ends every raise proposed before it.
+        if (_isRaise(a.kind, a.target, a.value) && a.createdAt <= IHubState(hub).pausedAt()) return false;
+        return number >= _latest[_group(a.kind, a.target, a.value)];
+    }
+
+    /// @dev Votes about the same thing. Only the newest one in effect counts.
+    function _group(uint8 kind, address target, uint256 value) private pure returns (bytes32) {
+        if (kind == BridgeTypes.REMOVE_RELAYER) kind = BridgeTypes.ADD_RELAYER;
+        else if (kind == BridgeTypes.REMOVE_RPC) kind = BridgeTypes.ADD_RPC;
+        else if (kind == BridgeTypes.MIGRATE) target = address(0);
+        return keccak256(abi.encode(kind, target, kind == BridgeTypes.ADD_RPC ? value : 0));
+    }
+
+    function _isRaise(uint8 kind, address target, uint256 value) private view returns (bool) {
+        uint32 asset = uint32(uint160(target));
+        return (kind == BridgeTypes.SET_CAP && value > custody.capOf(asset))
+            || (kind == BridgeTypes.SET_DAILY_LIMIT && value > custody.dailyLimitOf(asset));
+    }
+
+    /// @dev Ten at once, then one every 2.4 hours. More would only slow every oracle down.
+    function _spend(address by) private {
+        uint256 at = _busyUntil[by] > block.timestamp ? _busyUntil[by] : block.timestamp;
+        at += 1 days / PER_DAY;
+        if (at > block.timestamp + 1 days) revert TooMany();
+        _busyUntil[by] = at;
+    }
+
+    function _create(uint8 kind, address target, uint256 value, address by) private returns (uint256 number) {
+        _actions.push(Action(kind, target, uint64(block.timestamp), 0, false, false, value));
+        number = _actions.length;
+        _openAction[keccak256(abi.encode(kind, target, value))] = number;
+        emit ActionCreated(number, kind, target, value, by);
+    }
+
+    function _check(uint8 kind, address target, uint256 value) private view {
+        if (kind == BridgeTypes.PAUSE) {
+            if (target != address(0) || value != 0) revert BadAction();
+        } else if (kind == BridgeTypes.UNPAUSE) {
+            if (target != address(0) || value < pauseNonce || BridgeTypes.timeOf(value) > block.timestamp) {
+                revert BadAction();
+            }
+            // While SteemVM runs, only a pause it doesn't know can be lifted.
+            if (!IHubState(hub).paused() && (value == pauseNonce || value <= lifted)) revert NotPaused();
+        } else if (kind >= BridgeTypes.SET_CAP && kind <= BridgeTypes.SET_MIN_AMOUNT) {
+            if (!tokens.isListed(uint160(target)) || value > BridgeTypes.MAX_AMOUNT) revert BadAction();
+            if (kind == BridgeTypes.SET_MIN_AMOUNT && value > custody.dailyLimitOf(uint32(uint160(target)))) {
+                revert BadAction();
+            }
+            if (_isRaise(kind, target, value) && IHubState(hub).paused()) revert IsPaused();
+        } else if (kind == BridgeTypes.ADD_TOKEN) {
+            if (!tokens.canList(uint160(target), bytes32(value))) revert BadAction();
+        } else if (kind == BridgeTypes.SET_TOKEN_OPEN) {
+            if (!tokens.isListed(uint160(target)) || value > 1) revert BadAction();
+            if (tokens.isOpen(uint32(uint160(target))) == (value == 1)) revert NoChange();
+        } else if (kind == BridgeTypes.MIGRATE) {
+            // The current contract as target cancels a migration that is waiting on BNB.
+            if (target == address(0) || value != 0) revert BadAction();
+        } else if (kind == BridgeTypes.SET_RELAYER_MIN_BALANCE || kind == BridgeTypes.SET_RELAY_REWARD) {
+            if (target != address(0) || value > BridgeTypes.MAX_AMOUNT) revert BadAction();
+        } else if (kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.REMOVE_RPC) {
+            if (target != address(0) || !rpcs.canSet(bytes32(value), kind == BridgeTypes.ADD_RPC)) revert BadAction();
+        } else {
+            revert BadAction(); // relayer changes come from the hub
+        }
+    }
+}

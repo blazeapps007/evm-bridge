@@ -178,9 +178,11 @@ contract CustodyHalmos is Test {
     }
 
     /// Nobody but the controller (or gov, for one function) can change anything or take STEEM out.
+    /// The one exception is someone whose own payout failed: `check_claim` covers it.
     function check_onlyControllerActs(address caller, uint32 asset, uint256 balance) public {
         address ctrl = c.controller();
         vm.assume(caller != ctrl && caller != GOV && caller != address(c));
+        vm.assume(c.unclaimed(caller) == 0);
         vm.deal(address(c), balance);
         vm.deal(caller, 0);
         uint256 locked = c.locked(asset);
@@ -197,9 +199,25 @@ contract CustodyHalmos is Test {
         assert(c.capOf(asset) == cap && c.dailyLimitOf(asset) == lim);
     }
 
+    /// A claim pays exactly the caller's own unclaimed STEEM, once, and leaves every other number alone.
+    function check_claim(address caller, address other, uint32 asset, uint256 balance) public {
+        address to = address(0xBEEF);
+        vm.assume(caller != address(c) && other != caller);
+        vm.deal(address(c), balance);
+        uint256 mine = c.unclaimed(caller);
+        uint256 theirs = c.unclaimed(other);
+        uint256 locked = c.locked(asset);
+        uint256 fees = c.fees();
+        vm.prank(caller);
+        c.claim(to);
+        assert(mine > 0 && to.balance == mine && address(c).balance == balance - mine);
+        assert(c.unclaimed(caller) == 0 && c.unclaimed(other) == theirs);
+        assert(c.locked(asset) == locked && c.fees() == fees);
+    }
+
     /// Gov can change the controller and nothing else.
     function check_govOnlySetsController(uint32 asset, uint256 balance) public {
-        vm.assume(c.controller() != GOV);
+        vm.assume(c.controller() != GOV && c.unclaimed(GOV) == 0);
         vm.deal(address(c), balance);
         uint256 locked = c.locked(asset);
         uint256 fees = c.fees();
@@ -424,7 +442,10 @@ contract PreviousMock {
     bytes32 public setHash;
     uint64 public setNonce = 1;
     address public setCarrier;
-    uint256 public highestNonce;
+    bool public paused;
+    uint64 public pausedAt;
+    uint256 public lifted;
+    uint256 public lastPause;
     uint256 cap;
     uint256 lim;
 
@@ -445,6 +466,10 @@ contract PreviousMock {
 
     function assetInfo(uint32) external view returns (BridgeMinter.Asset memory) {
         return BridgeMinter.Asset(address(token), false, true, address(0), cap, lim, 1);
+    }
+
+    function netMinted(uint32) external pure returns (int256) {
+        return 0;
     }
 
     function delivered(uint256) external pure returns (bool) {
@@ -469,7 +494,7 @@ contract MinterHalmos is Test {
         PreviousMock p = new PreviousMock(T.setHash(set), cap, lim);
         T.ValidatorSet memory none;
         m = new BridgeMinter(
-            none, address(1), address(2), 81630, address(p), new T.Token[](0), [uint256(48 hours), 48 hours, 7 days]
+            none, address(1), address(2), 81630, address(p), new T.Token[](0), [uint256(1), 1, 1, 1]
         );
         p.hand(m);
         t = p.token();
@@ -597,7 +622,7 @@ contract MinterHalmos is Test {
         valid(s, w);
         deploy(mk(s, w, 1), 1, 1);
         vm.prank(RELAYER);
-        m.pause(1, mk(s2, w2, nonce2), cut(g, 2));
+        m.pause(T.nonceAt(block.timestamp, 1), mk(s2, w2, nonce2), cut(g, 2));
         assert(nonce2 == 1);
         for (uint256 i; i < N; ++i) {
             assert(s[i] == s2[i] && w[i] == w2[i]);
@@ -613,6 +638,10 @@ contract MinterHalmos is Test {
         T.Sig[] memory sigs = cut(g, 3);
         vm.prank(RELAYER);
         m.updateValidatorSet(next, set, sigs);
+        assert(m.setHash() == T.setHash(set) && m.setNonce() == 1); // not before the wait
+        vm.warp(1_800_000_001);
+        vm.prank(RELAYER);
+        m.applySet();
         assert(nonce2 == 2 && s2[0] != address(0) && s2[0] < s2[1] && s2[1] < s2[2]);
         assert(w2[0] != 0 && w2[1] != 0 && w2[2] != 0 && uint256(w2[0]) + w2[1] + w2[2] == 10_000);
         assert(signedWeight(T.digest(m.domainSeparator(), T.hashSetStruct(next)), set, sigs) >= 7_500);
@@ -628,5 +657,15 @@ contract MinterHalmos is Test {
         vm.prank(caller);
         (bool ok,) = address(m).call(abi.encodeCall(m.deliver, (id, 0, address(0xB0B), amount, set, cut(g, 3))));
         assert(!ok && t.totalSupply() == 0);
+    }
+
+    /// Someone who is neither a relayer nor in the set can't pause, whatever set they claim to be in.
+    function check_strangersCantPause(address caller, address[3] memory s, uint16[3] memory w, address[3] memory s2, T.Sig[3] memory g, uint256 nonce) public {
+        vm.assume(caller != RELAYER && caller != s[0] && caller != s[1] && caller != s[2]);
+        valid(s, w);
+        deploy(mk(s, w, 1), 1, 1);
+        vm.prank(caller);
+        (bool ok,) = address(m).call(abi.encodeCall(m.pause, (nonce, mk(s2, w, 1), cut(g, 3))));
+        assert(!ok && !m.paused());
     }
 }
