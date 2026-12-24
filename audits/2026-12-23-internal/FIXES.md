@@ -13,6 +13,12 @@
 **Since the report, relayers are called messengers.** A bridge fee and a required messenger fee were added too, in a new contract, `SvmBridgeFees`. That is new code: the
 audit never saw it.
 
+**Later on 24 December the contracts became upgradable,** which changes some entries below. Neither the audit nor these fixes cover it:
+- **Upgrades replace migrations.** A new version now keeps the address and the storage, so `migrate`, `adopt` and everything that guarded them are gone (M-10, M-14, L-2, L-6, I-13).
+  The waiting time and the cancelling vote stay, and a pause now cancels an upgrade too.
+- **No limits at launch.** Caps and daily limits still work but start at "none". Entries that rely on them (M-8, L-10, and the thief's 5,000 STEEM in the second drill) hold only once validators set limits.
+- **New:** a minimum of $5 per transfer to BNB Chain. The pool for messenger rewards is gone.
+
 The contracts on BNB testnet in [DEPLOYMENTS.md](../../DEPLOYMENTS.md) have the fixes since 24 December 2026. Those on Sepolia are the **old** ones.
 
 **Where the tests are:** contracts in [`test/Regressions.t.sol`](../../test/Regressions.t.sol), named after the finding

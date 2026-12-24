@@ -120,7 +120,7 @@ contract RegressionsTest is BaseTest {
         assertEq(minter.assetInfo(0).dailyLimit, 4_000 * ONE);
         joinMessenger(1);
         pauseAndResume();
-        carry(vote(T.MIGRATE, address(replacement(minter)), 0, who(0, 1, 2)));
+        upgradeRemote(address(minter), address(new BridgeMinter()), who(0, 1, 2));
     }
 
     /// Someone out of proposals can still ask for a pause and an unpause.
@@ -387,8 +387,6 @@ contract RegressionsTest is BaseTest {
 
     /// Joining and leaving earns nothing, and stops after ten requests a day.
     function test_M4_cyclingEarnsNothing() public {
-        vm.deal(address(this), 100 * ONE);
-        hub.fundRewards{value: 100 * ONE}();
         address op = vals[TINY].op;
         for (uint256 i; i < 5; ++i) {
             joinMessenger(TINY);
@@ -399,19 +397,13 @@ contract RegressionsTest is BaseTest {
             carryBy(n, op);
             confirmAction(n, op, who(0, 1, 2));
         }
-        assertEq(book.rewardPool(), 100 * ONE);
         assertEq(book.owed(op, 0), 0);
         vm.expectRevert(SvmBridgeVotes.TooMany.selector);
         vm.prank(vals[TINY].signer);
         hub.registerMessenger();
-        // Carrying a setting is still paid.
-        uint256 m = vote(T.SET_CAP, A0, 5 * ONE, who(0, 1, 2));
-        carry(m);
-        confirmAction(m, messenger, who(0, 1, 2));
-        assertEq(book.owed(messenger, 0), 2 * ONE);
     }
 
-    // -------------------------------------------------------------- M-5, M-14
+    // --------------------------------------------------------------------- M-5
 
     /// A stolen key is replaced on both chains while the bridge is paused.
     function test_M5_keyRotationWhilePaused() public {
@@ -432,45 +424,6 @@ contract RegressionsTest is BaseTest {
         assertEq(sets.activeHash(), minter.setHash());
         assertEq(sets.weightIn(h, stolen), 0);
         assertEq(sets.weightIn(h, k), 2_499);
-    }
-
-    /// The old contract takes no set update once the migration is over, queued or not. The two sides can't
-    /// drift apart, and the next update goes to the new one.
-    function test_M14_noSetUpdateOnTheOldContract() public {
-        BridgeMinter next = replacement(minter);
-        uint256 m = vote(T.MIGRATE, address(next), 0, who(0, 1, 2));
-        carry(m);
-        vm.warp(block.timestamp + 7 days);
-        STAKING.set(vals[0].op, 3_500 * ONE, 3);
-        vm.prank(vals[0].signer);
-        hub.startSetUpdate();
-        bytes32 h = signNext(who(0, 1, 2, 3));
-        T.ValidatorSet memory cur = activeSet();
-        T.ValidatorSet memory two = setOf(h);
-        T.Sig[] memory s = stored(cur, hub.setDigest(h));
-        uint256 snap = vm.snapshotState();
-        for (uint256 queuedBefore; queuedBefore < 2; ++queuedBefore) {
-            vm.startPrank(messenger);
-            if (queuedBefore == 1) minter.updateValidatorSet(two, cur, s);
-            minter.applySetting(N(m));
-            vm.warp(block.timestamp + 6 hours);
-            vm.expectRevert(BridgeMinter.Migrated.selector);
-            minter.updateValidatorSet(two, cur, s);
-            vm.expectRevert(BridgeMinter.Migrated.selector);
-            minter.applySet();
-            vm.stopPrank();
-            confirmAction(m, messenger, who(0, 1, 2));
-            BridgeMinter old = minter;
-            minter = next;
-            assertEq(next.setHash(), sets.activeHash());
-            signNext(who(0, 1, 2, 3)); // the same set, signed again for the new contract
-            installSet(two, cur, stored(cur, hub.setDigest(h)));
-            confirmSet(h, who(0, 1, 2));
-            assertEq(next.setHash(), sets.activeHash());
-            assertEq(next.setNonce(), 2);
-            minter = old;
-            vm.revertToState(snap);
-        }
     }
 
     // -------------------------------------------------------------------- M-7
@@ -519,80 +472,7 @@ contract RegressionsTest is BaseTest {
         minter.deliver(1, 0, bob, 0, set, s);
     }
 
-    // -------------------------------------------------------------- M-10, L-2
-
-    /// Only a contract made to replace this one, for the same hub, custody and chain, can be the target.
-    function test_M10_wrongMigrationTargetsRefused() public {
-        T.ValidatorSet memory none;
-        T.Token[] memory empty = new T.Token[](0);
-        vm.chainId(REMOTE);
-        address[5] memory bad = [
-            address(new BridgeMinter(none, bob, address(custody), LOCAL, address(minter), empty, delays())),
-            address(new BridgeMinter(none, address(hub), bob, LOCAL, address(minter), empty, delays())),
-            address(new BridgeMinter(none, address(hub), address(custody), 5, address(minter), empty, delays())),
-            address(new Permissive()),
-            address(vault)
-        ];
-        vm.chainId(LOCAL);
-        for (uint256 i; i < bad.length; ++i) {
-            uint256 n = vote(T.MIGRATE, bad[i], 0, who(0, 1, 2));
-            vm.expectRevert();
-            this.carryExternal(n);
-        }
-        assertEq(minter.migratedTo(), A0);
-    }
-
-    /// A migration that was a mistake can be cancelled while it waits: vote for the contract in use.
-    function test_M10_migrationCanBeCancelled() public {
-        uint256 m = vote(T.MIGRATE, address(replacement(minter)), 0, who(0, 1, 2));
-        carry(m);
-        uint256 cancel = vote(T.MIGRATE, address(minter), 0, who(0, 1, 2));
-        carry(cancel);
-        confirmAction(cancel, messenger, who(0, 1, 2));
-        vm.warp(block.timestamp + 7 days);
-        vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        vm.prank(messenger);
-        minter.applySetting(N(m));
-        vm.expectRevert(BridgeMinter.NotReady.selector);
-        vm.prank(messenger);
-        minter.applySetting(N(cancel));
-        assertEq(hub.minter(), address(minter));
-        sendOut(T.STEEM, bob, 10 * ONE);
-        migrateTo(replacement(minter), who(0, 1, 2)); // and a later one still works
-        sendOut(T.STEEM, bob, 10 * ONE);
-    }
-
-    /// The pause and what was paid out today move with the bridge.
-    function test_L2_migrationKeepsPauseAndWindow() public {
-        BridgeMinter next = replacement(minter);
-        uint256 m = vote(T.MIGRATE, address(next), 0, who(0, 1, 2));
-        carry(m);
-        vm.warp(block.timestamp + 7 days);
-        sendOut(T.STEEM, bob, 5_000 * ONE); // today's limit is used up
-        vm.prank(bob);
-        minter.returnTokens(T.STEEM, 1_000 * ONE, alice);
-        carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
-        uint64 since = minter.pausedAt();
-        vm.warp(block.timestamp + 1 hours);
-        vm.prank(messenger);
-        minter.applySetting(N(m));
-        confirmAction(m, messenger, who(0, 1, 2));
-        BridgeMinter old = minter;
-        minter = next;
-        assertTrue(next.paused());
-        assertEq(next.pausedAt(), since);
-        assertEq(next.lastPause(), old.lastPause());
-        assertEq(next.netMinted(0), int256(4_000 * ONE));
-        uint256 u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2, 3));
-        apply_(u);
-        carry(u);
-        uint256 id = outSteem(alice, bob, 2_000 * ONE, 0);
-        signWithdrawal(id, who(0, 1, 2));
-        vm.expectRevert(BridgeMinter.DailyLimitExceeded.selector);
-        this.deliverExternal(id);
-        vm.warp(block.timestamp + 25 hours);
-        deliver(id);
-    }
+    // ------------------------------------------------------------- helpers
 
     function deliverExternal(uint256 id) external {
         deliver(id);
@@ -658,8 +538,8 @@ contract RegressionsTest is BaseTest {
 
     // -------------------------------------------------------------------- L-6
 
-    /// There are at most 50 tokens, and a migration with all of them fits in one transaction.
-    function test_L6_migrationWithEveryToken() public {
+    /// There are at most 50 tokens, and oracles can still read them all in one call.
+    function test_L6_everyToken() public {
         for (uint256 i = 3; i < T.MAX_TOKENS; ++i) {
             MockToken t = new MockToken("T", string.concat("T", vm.toString(i)), 18);
             vm.warp(block.timestamp + 3 hours);
@@ -673,19 +553,11 @@ contract RegressionsTest is BaseTest {
         vm.prank(vals[0].signer);
         votes.propose(T.ADD_TOKEN, T.assetTarget(id), uint256(T.tokenHash(x)));
 
-        BridgeMinter next = replacement(minter);
-        uint256 m = vote(T.MIGRATE, address(next), 0, who(0, 1, 2));
-        carry(m);
-        vm.warp(block.timestamp + 7 days);
         vm.cool(address(minter));
-        vm.cool(address(next));
-        vm.cool(address(vault));
-        uint256 nonce = N(m);
-        vm.prank(messenger);
         uint256 g = gasleft();
-        minter.applySetting(nonce);
-        assertLt(g - gasleft(), 1 << 24, "more than one transaction may use (EIP-7825)");
-        assertEq(next.assetIds().length, 50);
+        BridgeMinter.Snapshot memory all_ = minter.snapshot(1, 0, 50, new uint256[](0));
+        assertLt(g - gasleft(), 3_000_000);
+        assertEq(all_.assets.length, 50);
     }
 
     // -------------------------------------------------------------------- L-9
@@ -761,13 +633,13 @@ contract RegressionsTest is BaseTest {
         T.Token[] memory empty = new T.Token[](0);
         vm.chainId(REMOTE);
         vm.expectRevert(BridgeMinter.BadTarget.selector);
-        new BridgeMinter(set, A0, bob, LOCAL, A0, empty, delays());
+        this.newMinter(address(this), set, A0, bob, LOCAL, empty, delays());
         vm.expectRevert(BridgeMinter.BadTarget.selector);
-        new BridgeMinter(set, bob, A0, LOCAL, A0, empty, delays());
+        this.newMinter(address(this), set, bob, A0, LOCAL, empty, delays());
         vm.expectRevert(BridgeMinter.BadTarget.selector);
-        new BridgeMinter(set, bob, bob, 0, A0, empty, delays());
+        this.newMinter(address(this), set, bob, bob, 0, empty, delays());
         vm.expectRevert(BridgeMinter.BadTarget.selector);
-        new BridgeMinter(set, bob, bob, REMOTE, A0, empty, delays());
+        this.newMinter(address(this), set, bob, bob, REMOTE, empty, delays());
         vm.chainId(LOCAL);
     }
 }
@@ -799,9 +671,4 @@ contract Hungry {
         uint256 g = gasleft();
         while (g - gasleft() < 70_000) ++x;
     }
-}
-
-/// Says yes to everything and does nothing.
-contract Permissive {
-    fallback() external {}
 }

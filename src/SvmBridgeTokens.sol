@@ -2,8 +2,10 @@
 pragma solidity ^0.8.28;
 
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {BridgeTypes} from "./lib/BridgeTypes.sol";
 import {SvmBridgeCustody} from "./SvmBridgeCustody.sol";
+import {Upgradable} from "./Upgradable.sol";
 import {WrappedToken} from "./WrappedToken.sol";
 
 interface IHubSets {
@@ -20,7 +22,10 @@ interface IActiveWeight {
 /// token has one ID, the same on both chains, and transfers carry only that ID. Validators add a token by
 /// vote: one of them describes it here, 75% sign its hash, a messenger carries it to BNB, and it's listed here
 /// once that is confirmed. Holds no funds.
-contract SvmBridgeTokens {
+///
+/// It also knows the least a transfer to BNB must be worth, in dollars. The price comes from the validators' own
+/// price votes on SteemVM (precompile 0x902). Without a recent one, the token's fixed minimum counts alone.
+contract SvmBridgeTokens is Upgradable {
     struct Row {
         BridgeTypes.Token info; // as voted on; cap, daily limit and minimum are the first values
         address svmToken; // zero = STEEM itself
@@ -33,28 +38,45 @@ contract SvmBridgeTokens {
     struct Listed {
         uint32 asset;
         Row row;
+        uint256 minimum; // least that can leave for BNB now
     }
 
-    address public immutable hub;
-    SvmBridgeCustody public immutable custody;
-    uint64 public immutable remoteChainId;
-    address public immutable remoteVault; // creates the wrapped tokens on BNB
+    /// @dev One token is worth `rate` times the price called `feed`: SHERPA counts as 0.004 of "STEEM/USD_External".
+    struct PriceRule {
+        bytes32 feed; // the name, padded with zeros; zero = no price
+        uint256 rate; // 18 decimals
+    }
+
+    address internal constant PRICES = 0x0000000000000000000000000000000000000902;
+    uint256 internal constant PRICE_LIFETIME = 1 days;
+    uint256 internal constant PRICE_GAS = 200_000;
+
+    // Storage: add new variables at the end only.
+    address public hub;
+    SvmBridgeCustody public custody;
+    uint64 public remoteChainId;
+    address public remoteVault; // creates the wrapped tokens on BNB
 
     Row[] internal _rows; // the asset ID is the position
     uint32[] internal _listed;
     mapping(bytes32 pair => bool) internal _pairs; // home chain and address of every listed token
     mapping(address => bool) internal _isRemoteToken;
     mapping(address => bool) internal _isWrapped; // wrapped tokens on SteemVM
+    uint256 public minUsd; // least worth of a transfer to BNB, 18 decimals; 0 = off
+    mapping(uint32 asset => PriceRule) public priceRule;
 
     event TokenDescribed(uint32 indexed asset, uint64 indexed chainId, address indexed token, bytes32 hash);
     event TokenListed(uint32 indexed asset, address svmToken, address remoteToken);
     event TokenOpen(uint32 indexed asset, bool open);
     event MinAmountSet(uint32 indexed asset, uint256 value);
+    event MinUsdSet(uint256 value);
+    event PriceRuleSet(uint32 indexed asset, bytes32 feed, uint256 rate);
 
     error OnlyHub();
     error NotValidator();
     error BadToken();
     error BadAmount();
+    error TooSmall(uint256 least);
     error BadRecipient();
     error Closed();
 
@@ -63,19 +85,19 @@ contract SvmBridgeTokens {
         _;
     }
 
-    /// @param minter The BNB contract, which starts with the same `first` tokens under the same IDs.
-    constructor(
+    /// @param first BNB starts with the same tokens under the same IDs.
+    /// @param rules How to price each of them.
+    function init(
         address hub_,
         SvmBridgeCustody custody_,
         uint64 remoteChainId_,
-        address minter,
-        BridgeTypes.Token[] memory first
-    ) {
-        hub = hub_;
-        custody = custody_;
-        remoteChainId = remoteChainId_;
-        // The vault is the first contract the first BridgeMinter creates, and stays when that is replaced.
-        remoteVault = address(uint160(uint256(keccak256(abi.encodePacked(hex"d694", minter, hex"01")))));
+        address remoteVault_,
+        BridgeTypes.Token[] calldata first,
+        PriceRule[] calldata rules,
+        uint256 minUsd_
+    ) external initializer {
+        if (rules.length != first.length) revert BadToken();
+        (hub, custody, remoteChainId, remoteVault, minUsd) = (hub_, custody_, remoteChainId_, remoteVault_, minUsd_);
         for (uint32 i; i < first.length; ++i) {
             BridgeTypes.Token memory t = first[i];
             // Custody was deployed with these already; only tokens from this chain can be there from the start.
@@ -85,7 +107,12 @@ contract SvmBridgeTokens {
             ) revert BadToken();
             _describe(t);
             _list(i);
+            priceRule[i] = rules[i];
         }
+    }
+
+    function bridgePart() external pure override returns (bytes32) {
+        return "tokens";
     }
 
     // ------------------------------------------------------------- validators
@@ -124,6 +151,21 @@ contract SvmBridgeTokens {
         emit MinAmountSet(asset, value);
     }
 
+    function setMinUsd(uint256 value) external onlyHub {
+        minUsd = value;
+        emit MinUsdSet(value);
+    }
+
+    function setPriceFeed(uint32 asset, bytes32 feed) external onlyHub {
+        priceRule[asset].feed = feed;
+        emit PriceRuleSet(asset, feed, priceRule[asset].rate);
+    }
+
+    function setPriceRate(uint32 asset, uint256 rate) external onlyHub {
+        priceRule[asset].rate = rate;
+        emit PriceRuleSet(asset, priceRule[asset].feed, rate);
+    }
+
     // ------------------------------------------------------------------ reads
 
     /// @notice Reverts unless `amount` of the asset may leave SteemVM for `to`.
@@ -131,8 +173,39 @@ contract SvmBridgeTokens {
         if (!isListed(asset)) revert BadToken();
         Row storage r = _rows[asset];
         if (!r.open && r.info.chainId == block.chainid) revert Closed();
-        if (amount == 0 || amount < r.minAmount || amount > custody.dailyLimitOf(asset)) revert BadAmount();
+        if (amount == 0 || amount > custody.dailyLimitOf(asset)) revert BadAmount();
+        uint256 least = minimumOf(asset);
+        if (amount < least) revert TooSmall(least);
         if (to == address(0) || to == minter || to == remoteVault || _isRemoteToken[to]) revert BadRecipient();
+    }
+
+    /// @notice Least of a token that can leave for BNB now: `minUsd` worth of it, but never less than its fixed
+    /// minimum. The price moves every hour, so apps should ask for a little more. Coming back has only the fixed one.
+    function minimumOf(uint32 asset) public view returns (uint256 least) {
+        least = _rows[asset].minAmount;
+        PriceRule storage p = priceRule[asset];
+        if (minUsd == 0 || p.feed == 0 || p.rate == 0) return least;
+        uint256 price = priceNow(p.feed);
+        if (price == 0) return least;
+        // price * rate has 36 decimals.
+        uint256 worth = Math.ceilDiv(minUsd * 1e18 * 10 ** _rows[asset].info.decimals, price * p.rate);
+        if (worth > least) least = worth;
+    }
+
+    /// @notice A dollar price validators published on SteemVM, with 18 decimals. Zero if there is none from the last
+    /// day.
+    function priceNow(bytes32 feed) public view returns (uint256) {
+        uint256 n;
+        while (n < 32 && feed[n] != 0) ++n;
+        bytes memory name = new bytes(n);
+        for (uint256 i; i < n; ++i) {
+            name[i] = feed[i];
+        }
+        (bool ok, bytes memory out) = PRICES.staticcall{gas: PRICE_GAS}(abi.encodeWithSignature("getPrice(string)", name));
+        if (!ok || out.length < 96) return 0;
+        (uint256 rate,, uint256 at) = abi.decode(out, (uint256, uint256, uint256));
+        if (rate > BridgeTypes.MAX_AMOUNT || at > block.timestamp || block.timestamp - at > PRICE_LIFETIME) return 0;
+        return rate;
     }
 
     function isListed(uint256 asset) public view returns (bool) {
@@ -163,7 +236,7 @@ contract SvmBridgeTokens {
     function listed() external view returns (Listed[] memory out) {
         out = new Listed[](_listed.length);
         for (uint256 i; i < out.length; ++i) {
-            out[i] = Listed(_listed[i], _rows[_listed[i]]);
+            out[i] = Listed(_listed[i], _rows[_listed[i]], minimumOf(_listed[i]));
         }
     }
 
@@ -217,6 +290,7 @@ contract SvmBridgeTokens {
         r.svmToken = svmToken;
         r.minAmount = t.minAmount;
         r.listed = r.open = true;
+        priceRule[asset].rate = 1e18;
         _isRemoteToken[r.remoteToken] = true;
         _listed.push(asset);
         emit TokenListed(asset, svmToken, r.remoteToken);

@@ -297,7 +297,7 @@ contract MissingListsTest is BaseTest {
             if (i == 2) t[1].cap += 1;
             if (i == 3) t[1].dailyLimit -= 1;
             vm.expectRevert(SvmBridgeTokens.BadToken.selector);
-            new SvmBridgeTokens(address(hub), custody, REMOTE, address(minter), t);
+            this.newTokens(address(hub), custody, address(vault), t);
         }
     }
 
@@ -346,9 +346,9 @@ contract MissingListsTest is BaseTest {
         SvmBridgeRpcs.Rpc[] memory r = rpcList(); // one, one, two, three
         r[3].provider = "two";
         vm.expectRevert(SvmBridgeRpcs.BadRpc.selector);
-        new SvmBridgeRpcs(r);
+        this.newRpcs(address(this), r);
         r[3].provider = "three";
-        SvmBridgeRpcs x = new SvmBridgeRpcs(r); // this contract is its hub
+        SvmBridgeRpcs x = newRpcs(address(this), r); // this contract is its hub
         bytes32 one = keccak256(abi.encode("one", "https://one.example"));
         bytes32 oneB = keccak256(abi.encode("one", "https://one-b.example"));
         assertEq(x.providersWithout(one), 3);

@@ -6,20 +6,23 @@ import {SvmBridgeCustody} from "./SvmBridgeCustody.sol";
 import {SvmBridgeSets} from "./SvmBridgeSets.sol";
 import {SvmBridgeRpcs} from "./SvmBridgeRpcs.sol";
 import {SvmBridgeTokens} from "./SvmBridgeTokens.sol";
+import {BridgeProxy} from "./BridgeProxy.sol";
+import {Upgradable} from "./Upgradable.sol";
 
 interface IHubState {
     function paused() external view returns (bool);
     function pausedAt() external view returns (uint64);
     function retired() external view returns (bool);
+    function feeBook() external view returns (address);
+    function minter() external view returns (address);
 }
 
-/// @title The votes of the bridge: what was proposed, and which votes still count. Created by the hub, which
-/// counts the signatures and puts passed votes into effect. Holds no funds.
+/// @title The votes of the bridge: what was proposed, and which votes still count. The hub counts the signatures and puts passed votes into effect. Holds no funds.
 ///
 /// A vote is proposed first and signed afterwards, so nobody has to guess its number. What validators sign
 /// contains the vote's NONCE: its creation time and its number. BNB compares the time with its own clock, so
 /// the number of votes made here doesn't matter there, and old signatures stop working.
-contract SvmBridgeVotes {
+contract SvmBridgeVotes is Upgradable {
     struct Action {
         uint8 kind;
         address target;
@@ -33,14 +36,17 @@ contract SvmBridgeVotes {
     uint256 internal constant VOTE_LIFETIME = 7 days; // to reach the threshold
     uint256 internal constant PAUSE_VOTE_LIFETIME = 1 days;
     uint256 internal constant USE_LIFETIME = 21 days; // to take effect, counted from the proposal
+    uint256 internal constant MAX_MIN_USD = 1_000e18;
     uint256 internal constant PER_DAY = 10; // proposals per validator; pausing and unpausing always work
 
-    address public immutable hub;
-    SvmBridgeCustody public immutable custody;
-    SvmBridgeSets public immutable sets;
-    SvmBridgeRpcs public immutable rpcs;
-    SvmBridgeTokens public immutable tokens;
-    uint256 public immutable raiseDelay;
+    // Storage: add new variables at the end only.
+    address public hub;
+    SvmBridgeCustody public custody;
+    SvmBridgeSets public sets;
+    SvmBridgeRpcs public rpcs;
+    SvmBridgeTokens public tokens;
+    uint256 public raiseDelay;
+    uint256 public upgradeDelay;
 
     uint256 public pauseNonce; // the latest pause that passed
     uint256 public lifted; // every pause up to this nonce is over
@@ -71,19 +77,21 @@ contract SvmBridgeVotes {
         _;
     }
 
-    constructor(
+    function init(
+        address hub_,
         SvmBridgeCustody custody_,
         SvmBridgeSets sets_,
         SvmBridgeRpcs rpcs_,
         SvmBridgeTokens tokens_,
-        uint256 raiseDelay_
-    ) {
-        hub = msg.sender;
-        custody = custody_;
-        sets = sets_;
-        rpcs = rpcs_;
-        tokens = tokens_;
-        raiseDelay = raiseDelay_;
+        uint256 raiseDelay_,
+        uint256 upgradeDelay_
+    ) external initializer {
+        (hub, custody, sets, rpcs, tokens) = (hub_, custody_, sets_, rpcs_, tokens_);
+        (raiseDelay, upgradeDelay) = (raiseDelay_, upgradeDelay_);
+    }
+
+    function bridgePart() external pure override returns (bytes32) {
+        return "votes";
     }
 
     // ------------------------------------------------------------- validators
@@ -137,9 +145,15 @@ contract SvmBridgeVotes {
         if (!_counts(number, a)) revert Expired();
         if (
             kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE
-                || kind == BridgeTypes.SET_MESSENGER_REWARD || kind == BridgeTypes.SET_BRIDGE_FEE
+                || kind == BridgeTypes.SET_BRIDGE_FEE
         ) {
             if (block.timestamp < a.passedAt + raiseDelay) revert TooEarly();
+        } else if (
+            // A vote for the code already in use changes nothing, but stops an older upgrade that still waits.
+            kind == BridgeTypes.UPGRADE_LOCAL
+                && BridgeTypes.codeIn(value) != BridgeProxy(payable(target)).currentCode()
+        ) {
+            if (block.timestamp < a.passedAt + upgradeDelay) revert TooEarly();
         }
         a.applied = true;
         _latest[_group(kind, target, value)] = number;
@@ -210,8 +224,10 @@ contract SvmBridgeVotes {
         if (block.timestamp > a.createdAt + USE_LIFETIME) return false;
         if (a.kind == BridgeTypes.PAUSE) return _nonce(number, a) > lifted;
         if (a.kind == BridgeTypes.UNPAUSE) return a.value >= pauseNonce;
-        // A pause ends every raise proposed before it.
-        if (_isRaise(a.kind, a.target, a.value) && a.createdAt <= IHubState(hub).pausedAt()) return false;
+        // A pause ends every raise and upgrade proposed before it. An upgrade proposed later works while paused.
+        bool ends = a.kind == BridgeTypes.UPGRADE_LOCAL || a.kind == BridgeTypes.UPGRADE_REMOTE
+            || _isRaise(a.kind, a.target, a.value);
+        if (ends && a.createdAt <= IHubState(hub).pausedAt()) return false;
         return number >= _latest[_group(a.kind, a.target, a.value)];
     }
 
@@ -219,7 +235,7 @@ contract SvmBridgeVotes {
     function _group(uint8 kind, address target, uint256 value) private pure returns (bytes32) {
         if (kind == BridgeTypes.REMOVE_MESSENGER) kind = BridgeTypes.ADD_MESSENGER;
         else if (kind == BridgeTypes.REMOVE_RPC) kind = BridgeTypes.ADD_RPC;
-        else if (kind == BridgeTypes.MIGRATE) target = address(0);
+        else if (kind == BridgeTypes.UPGRADE_REMOTE) target = address(0); // BNB lets one wait at a time
         return keccak256(abi.encode(kind, target, kind == BridgeTypes.ADD_RPC ? value : 0));
     }
 
@@ -264,10 +280,26 @@ contract SvmBridgeVotes {
         } else if (kind == BridgeTypes.SET_TOKEN_OPEN) {
             if (!tokens.isListed(uint160(target)) || value > 1) revert BadAction();
             if (tokens.isOpen(uint32(uint160(target))) == (value == 1)) revert NoChange();
-        } else if (kind == BridgeTypes.MIGRATE) {
-            // The current contract as target cancels a migration that is waiting on BNB.
-            if (target == address(0) || value != 0) revert BadAction();
-        } else if (kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE || kind == BridgeTypes.SET_MESSENGER_REWARD) {
+        } else if (kind == BridgeTypes.UPGRADE_REMOTE) {
+            // The code is on BNB, so only the oracles and BNB itself can check it.
+            if (target != IHubState(hub).minter() && target != tokens.remoteVault()) revert BadAction();
+            if (BridgeTypes.codeIn(value) == address(0)) revert BadAction();
+        } else if (kind == BridgeTypes.UPGRADE_LOCAL) {
+            if (
+                target != hub && target != address(this) && target != address(custody) && target != address(sets)
+                    && target != address(rpcs) && target != address(tokens) && target != IHubState(hub).feeBook()
+            ) revert BadAction();
+            if (!BridgeProxy(payable(target)).acceptsCode(BridgeTypes.codeIn(value))) revert BadAction();
+        } else if (kind == BridgeTypes.SET_MIN_USD) {
+            if (target != address(0) || value > MAX_MIN_USD) revert BadAction();
+        } else if (kind == BridgeTypes.SET_PRICE_FEED) {
+            // Only a price that exists, or none.
+            if (!tokens.isListed(uint160(target)) || (value != 0 && tokens.priceNow(bytes32(value)) == 0)) {
+                revert BadAction();
+            }
+        } else if (kind == BridgeTypes.SET_PRICE_RATE) {
+            if (!tokens.isListed(uint160(target)) || value == 0 || value > BridgeTypes.MAX_AMOUNT) revert BadAction();
+        } else if (kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE) {
             if (target != address(0) || value > BridgeTypes.MAX_AMOUNT) revert BadAction();
         } else if (kind == BridgeTypes.SET_BRIDGE_FEE) {
             if (target != address(0) || value > BridgeTypes.MAX_BRIDGE_FEE) revert BadAction();

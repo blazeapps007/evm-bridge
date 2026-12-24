@@ -1,0 +1,8 @@
+0/0 hub address
+1/0 treasury address
+2/0 bridgeFeeBps uint256
+3/0 messengerFee uint256
+4/0 owed mapping(address => mapping(uint32 => uint256))
+5/0 validatorPool mapping(uint32 => uint256)
+6/0 _payee mapping(address => address)
+7/0 reports mapping(address => struct SvmBridgeFees.Report 32{0/0 fee uint128; 0/16 at uint64})

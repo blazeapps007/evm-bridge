@@ -131,12 +131,21 @@ contract MissingHubTest is BaseTest {
         createFails(T.SET_TOKEN_OPEN, address(9), 0, bad);
         createFails(T.SET_TOKEN_OPEN, A0, 2, bad);
         createFails(T.ADD_TOKEN, A0, 1, bad);
-        createFails(T.MIGRATE, A0, 0, bad);
+        createFails(T.UPGRADE_REMOTE, A0, uint160(bob), bad);
+        createFails(T.UPGRADE_REMOTE, address(minter), 0, bad);
+        createFails(T.UPGRADE_REMOTE, address(minter), (1 << 160) | uint160(bob), bad);
+        createFails(T.SET_MIN_USD, A0, 1_000 * ONE + 1, bad);
+        createFails(T.SET_MIN_USD, bob, 1, bad);
+        createFails(T.SET_PRICE_FEED, address(9), 0, bad);
+        createFails(T.SET_PRICE_FEED, A0, uint256(bytes32("NO/SUCH_Price")), bad);
+        createFails(T.SET_PRICE_RATE, address(9), 1, bad);
+        createFails(T.SET_PRICE_RATE, A0, 0, bad);
+        createFails(T.SET_PRICE_RATE, A0, uint256(type(uint128).max) + 1, bad);
         createFails(T.SET_CAP, A0, uint256(type(uint128).max) + 1, bad);
         createFails(T.SET_MIN_AMOUNT, A0, custody.dailyLimitOf(0) + 1, bad);
-        createFails(T.MIGRATE, bob, 1, bad);
+        createFails(T.UPGRADE_REMOTE, bob, uint160(bob), bad);
         createFails(T.SET_MESSENGER_MIN_BALANCE, bob, 1, bad);
-        createFails(T.SET_MESSENGER_REWARD, bob, 1, bad);
+        createFails(21, A0, 1, bad); // was the messenger reward
         createFails(T.ADD_RPC, A0, 1, bad);
         createFails(T.REMOVE_RPC, bob, uint256(keccak256(abi.encode("one", "https://one.example"))), bad);
         createFails(T.ADD_MESSENGER, bob, 0, bad);
@@ -146,7 +155,7 @@ contract MissingHubTest is BaseTest {
         createFails(19, A0, 0, bad);
         createFails(T.SET_BRIDGE_FEE, A0, T.MAX_BRIDGE_FEE + 1, bad);
         createFails(T.SET_BRIDGE_FEE, bob, 1, bad);
-        createFails(25, A0, 0, bad);
+        createFails(29, A0, 0, bad);
         assertEq(votes.count(), 1);
     }
 
@@ -209,7 +218,7 @@ contract MissingHubTest is BaseTest {
     }
 
     function test_hubSettingsWait48h() public {
-        uint256 a = vote(T.SET_MESSENGER_REWARD, A0, 9 * ONE, who(0, 1, 2));
+        uint256 a = vote(T.SET_BRIDGE_FEE, A0, 20, who(0, 1, 2));
         uint256 b = vote(T.SET_MESSENGER_MIN_BALANCE, A0, 77, who(0, 1, 2));
         vm.warp(block.timestamp + 48 hours - 1);
         applyFails(a, SvmBridgeVotes.TooEarly.selector);
@@ -217,7 +226,7 @@ contract MissingHubTest is BaseTest {
         vm.warp(block.timestamp + 1);
         apply_(a);
         apply_(b);
-        assertEq(book.messengerReward(), 9 * ONE);
+        assertEq(book.bridgeFeeBps(), 20);
         assertEq(hub.messengerMinBalance(), 77);
         applyFails(a, SvmBridgeVotes.AlreadyDone.selector);
     }
@@ -228,7 +237,7 @@ contract MissingHubTest is BaseTest {
         T.Token memory t = T.Token(LOCAL, address(x), 18, "X", "X", ONE, ONE, 1);
         as_(0);
         uint32 id = tokens.describe(t);
-        uint256 m = vote(T.MIGRATE, address(x), 0, who(0, 1, 2));
+        uint256 m = vote(T.UPGRADE_REMOTE, address(minter), uint160(address(x)), who(0, 1, 2));
         uint256 k = vote(T.ADD_TOKEN, T.assetTarget(id), uint256(T.tokenHash(t)), who(0, 1, 2));
         vm.warp(block.timestamp + 20 days);
         applyFails(m, SvmBridgeHub.BadAction.selector);
@@ -334,7 +343,7 @@ contract MissingHubTest is BaseTest {
     function test_impossibleReportsRefused() public {
         SvmBridgeHub.ReturnFact[] memory f = new SvmBridgeHub.ReturnFact[](1);
         SvmBridgeHub.ReturnFact[4] memory bad = [
-            SvmBridgeHub.ReturnFact(bob, 1, 0, bob, alice, 1), // unknown minter
+            SvmBridgeHub.ReturnFact(bob, 1, 0, bob, alice, 1), // another contract
             SvmBridgeHub.ReturnFact(address(minter), 1, 9, bob, alice, 1), // unknown token
             SvmBridgeHub.ReturnFact(address(minter), 0, 0, bob, alice, 1),
             SvmBridgeHub.ReturnFact(address(minter), 1, 0, bob, alice, 0)
@@ -360,8 +369,6 @@ contract MissingHubTest is BaseTest {
 
     /// Late reports change nothing, and don't stop the rest of their batch.
     function test_lateReportsAreSkipped() public {
-        vm.deal(address(this), 10 * ONE);
-        hub.fundRewards{value: 10 * ONE}();
         uint256 a = outSteem(alice, bob, 10 * ONE, ONE);
         uint256 b = outSteem(alice, bob, 10 * ONE, ONE);
         signWithdrawal(a, who(0, 1, 2));
@@ -381,11 +388,9 @@ contract MissingHubTest is BaseTest {
         uint256 n = vote(T.SET_CAP, A0, 5 * ONE, who(0, 1, 2));
         carry(n);
         confirmAction(n, messenger, who(0, 1, 2));
-        assertEq(book.owed(messenger, 0), 4 * ONE);
         assertTrue(votes.action(n).carried);
-        confirmAction(n, messenger, who(3, 4)); // no second reward
-        assertEq(book.owed(messenger, 0), 4 * ONE);
-        assertEq(book.rewardPool(), 8 * ONE);
+        confirmAction(n, messenger, who(3, 4));
+        assertEq(book.owed(messenger, 0), 2 * ONE); // carrying a setting is at the messenger's own cost
         vm.prank(bob);
         minter.returnTokens(T.STEEM, 5 * ONE, alice);
         confirmReturn(1, who(0, 1, 2));
@@ -412,13 +417,12 @@ contract MissingHubTest is BaseTest {
         assertTrue(sets.activeHash() != h); // 5000 of the old, 4168 of the new
     }
 
-    function test_setRewardGoesToTheCarrier() public {
-        vm.deal(address(this), 10 * ONE);
-        hub.fundRewards{value: 10 * ONE}();
+    /// The messenger pays for carrying a validator set itself.
+    function test_carryingASetPaysNothing() public {
         vm.warp(block.timestamp + 24 hours);
         STAKING.set(vals[4].op, 2_000 * ONE, 3);
         newSet();
-        assertEq(book.owed(messenger, 0), 2 * ONE);
+        assertEq(book.owed(messenger, 0), 0);
     }
 
     function test_signSetOnlyThePendingOne() public {
@@ -546,26 +550,6 @@ contract MissingHubTest is BaseTest {
         assertEq(custody.capOf(T.STEEM), 5 * ONE);
     }
 
-    /// After a migration, tokens sent back through the new contract count too, and so do late ones from the old.
-    function test_returnsFromTheNewMinter() public {
-        sendOut(T.STEEM, bob, 100 * ONE);
-        BridgeMinter next = replacement(minter);
-        uint256 n = vote(T.MIGRATE, address(next), 0, who(0, 1, 2));
-        carry(n);
-        vm.warp(block.timestamp + 7 days);
-        vm.prank(messenger);
-        minter.applySetting(N(n));
-        confirmAction(n, messenger, who(0, 1, 2));
-        assertTrue(hub.knownMinter(address(next)) && hub.knownMinter(address(minter)));
-        minter = next;
-        vm.prank(bob);
-        next.returnTokens(T.STEEM, 40 * ONE, alice);
-        confirmReturn(1, who(0, 1, 2));
-        uint256 before = alice.balance;
-        pay(1);
-        assertEq(alice.balance - before, 40 * ONE);
-    }
-
     // ---- setup, retirement
 
     function test_configuration() public view {
@@ -578,11 +562,10 @@ contract MissingHubTest is BaseTest {
         assertEq(hub.unpauseDelay(), 48 hours);
         assertEq(hub.setInterval(), 24 hours);
         assertEq(hub.messengerMinBalance(), 5e15);
-        assertEq(book.messengerReward(), 2 * ONE);
+        assertEq(votes.upgradeDelay(), 48 hours);
         assertEq(sets.jailGraceBlocks(), 14_400);
         assertEq(custody.gov(), GOV);
         assertEq(custody.raiseDelay(), 48 hours);
-        assertTrue(hub.knownMinter(address(minter)));
     }
 
     function test_retiredHubRefusesEveryWrite() public {
@@ -591,7 +574,7 @@ contract MissingHubTest is BaseTest {
         hub.retire();
         bytes4 no = SvmBridgeHub.IsRetired.selector;
         T.Sig memory s;
-        bytes[17] memory calls = [
+        bytes[16] memory calls = [
             abi.encodeCall(hub.raiseMessengerFee, (id)),
             abi.encodeCall(hub.payOut, (address(minter), 1)),
             abi.encodeCall(hub.signWithdrawals, (new uint256[](0), new T.Sig[](0))),
@@ -607,8 +590,7 @@ contract MissingHubTest is BaseTest {
             abi.encodeCall(hub.registerMessenger, ()),
             abi.encodeCall(hub.leaveMessenger, ()),
             abi.encodeCall(hub.dropMessenger, (messenger)),
-            abi.encodeCall(hub.claimFees, (messenger, 0)),
-            abi.encodeCall(hub.fundRewards, ())
+            abi.encodeCall(hub.claimFees, (messenger, 0))
         ];
         for (uint256 i; i < calls.length; ++i) {
             as_(0);

@@ -1,0 +1,13 @@
+0/0 hub address
+1/0 custody address
+2/0 sets address
+3/0 rpcs address
+4/0 tokens address
+5/0 raiseDelay uint256
+6/0 upgradeDelay uint256
+7/0 pauseNonce uint256
+8/0 lifted uint256
+9/0 _actions struct SvmBridgeVotes.Action 96{0/0 kind uint8; 0/1 target address; 0/21 createdAt uint64; 1/0 passedAt uint64; 1/8 applied bool; 1/9 carried bool; 2/0 value uint256}[] dynamic_array
+10/0 _openAction mapping(bytes32 => uint256)
+11/0 _latest mapping(bytes32 => uint256)
+12/0 _busyUntil mapping(address => uint256)

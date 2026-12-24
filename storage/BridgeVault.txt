@@ -1,0 +1,2 @@
+0/0 controller address
+1/0 locked mapping(address => uint256)

@@ -3,19 +3,21 @@ pragma solidity ^0.8.28;
 
 import {BridgeTypes} from "./lib/BridgeTypes.sol";
 import {SvmBridgeSets} from "./SvmBridgeSets.sol";
+import {Upgradable} from "./Upgradable.sol";
 
 interface IHubSetsOnly {
     function sets() external view returns (SvmBridgeSets);
 }
 
-/// @title What sending to BNB Chain costs, and who is owed what. Coming back is free. Deployed just before the
-/// hub. Holds no funds: custody does, and the hub pays out what this book says.
+/// @title What sending to BNB Chain costs, and who is owed what. Coming back is free.
+/// Holds no funds: custody does, and the hub pays out what this book says.
 ///
 /// There are two fees. The BRIDGE FEE is a share of the amount, in the same token: 25% goes to the treasury,
 /// 25% to the validators by weight, and the rest to the messenger that delivers. The MESSENGER FEE is STEEM for
 /// the gas on BNB, and all of it goes to the messenger. Validators' oracles report what a delivery costs, and
-/// the middle one of their reports is the least a transfer has to pay.
-contract SvmBridgeFees {
+/// the middle one of their reports is the least a transfer has to pay. Messengers pay for carrying validator sets and
+/// settings themselves.
+contract SvmBridgeFees is Upgradable {
     struct Report {
         uint128 fee;
         uint64 at;
@@ -26,13 +28,11 @@ contract SvmBridgeFees {
     uint256 internal constant REPORT_LIFETIME = 1 days;
     uint256 internal constant REPORT_QUORUM = 6_700; // the fee moves only while this much weight has reported
 
-    address public immutable hub;
-
+    // Storage: add new variables at the end only.
+    address public hub;
     address public treasury;
     uint256 public bridgeFeeBps; // of 10000; 10 = 0.10%
     uint256 public messengerFee; // least STEEM for a delivery
-    uint256 public messengerReward; // STEEM for carrying a set update or a setting
-    uint256 public rewardPool; // STEEM that pays those rewards
 
     mapping(address account => mapping(uint32 asset => uint256)) public owed;
     mapping(uint32 asset => uint256) public validatorPool; // not split between the validators yet
@@ -58,11 +58,14 @@ contract SvmBridgeFees {
         _;
     }
 
-    constructor(address hub_, address treasury_, uint256 bridgeFeeBps_, uint256 messengerFee_, uint256 reward_) {
+    function init(address hub_, address treasury_, uint256 bridgeFeeBps_, uint256 messengerFee_) external initializer {
         if (hub_ == address(0) || treasury_ == address(0)) revert BadAddress();
         if (bridgeFeeBps_ > BridgeTypes.MAX_BRIDGE_FEE || messengerFee_ > BridgeTypes.MAX_AMOUNT) revert BadAmount();
-        (hub, treasury, bridgeFeeBps, messengerFee, messengerReward) =
-            (hub_, treasury_, bridgeFeeBps_, messengerFee_, reward_);
+        (hub, treasury, bridgeFeeBps, messengerFee) = (hub_, treasury_, bridgeFeeBps_, messengerFee_);
+    }
+
+    function bridgePart() external pure override returns (bytes32) {
+        return "fees";
     }
 
     // --------------------------------------------------------------- accounts
@@ -118,17 +121,6 @@ contract SvmBridgeFees {
         _credit(messenger, BridgeTypes.STEEM, forMessenger);
     }
 
-    function fund(uint256 amount) external onlyHub {
-        rewardPool += amount;
-    }
-
-    /// @notice Books the reward for carrying a set update or a setting, as far as the pool allows.
-    function reward(address messenger) external onlyHub {
-        uint256 amount = messengerReward < rewardPool ? messengerReward : rewardPool;
-        rewardPool -= amount;
-        _credit(messenger, BridgeTypes.STEEM, amount);
-    }
-
     /// @notice Clears what an account is owed in one token. The hub then pays it.
     function take(address account, uint32 asset) external onlyHub returns (address to, uint256 amount) {
         _split(asset);
@@ -141,10 +133,6 @@ contract SvmBridgeFees {
     function setBridgeFee(uint256 bps) external onlyHub {
         bridgeFeeBps = bps;
         emit BridgeFeeSet(bps);
-    }
-
-    function setMessengerReward(uint256 value) external onlyHub {
-        messengerReward = value;
     }
 
     // ------------------------------------------------------------------ reads

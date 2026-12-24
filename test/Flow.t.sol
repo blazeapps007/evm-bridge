@@ -185,8 +185,8 @@ contract FlowTest is BaseTest {
         T.Sig[] memory s = bundle(set, hub.withdrawalDigest(id), who(0, 1, 2));
         uint256[4] memory quick = [uint256(1), 1, 1, 1];
         vm.chainId(REMOTE);
-        BridgeMinter otherContract =
-            new BridgeMinter(set, address(hub), address(custody), LOCAL, address(0), firstTokens(), quick);
+        (BridgeMinter otherContract,) =
+            newMinter(address(this), set, address(hub), address(custody), LOCAL, firstTokens(), quick);
         uint256 n = T.nonceAt(block.timestamp, 99);
         bytes32 join = T.digest(otherContract.domainSeparator(), T.hashAction(n, T.ADD_MESSENGER, messenger, 0));
         otherContractMessenger(otherContract, n, set, bundle(set, join, who(0, 1, 2)));
@@ -399,20 +399,18 @@ contract FlowTest is BaseTest {
         minter.queueSetting(9, T.SET_CAP, address(0), 1, set, s);
         vm.expectRevert(no);
         minter.addToken(9, 3, firstTokens()[0], set, s);
-        vm.expectRevert(BridgeMinter.OnlyPrevious.selector);
-        minter.adopt();
         vm.expectRevert(BridgeVault.OnlyController.selector);
         vault.lock(address(sbd), alice, 1);
         vm.expectRevert(BridgeVault.OnlyController.selector);
         vault.release(address(sbd), bob, 1);
         vm.expectRevert(BridgeVault.OnlyController.selector);
-        vault.setController(bob);
-        vm.expectRevert(BridgeVault.OnlyController.selector);
         vault.createWrapped(9, "x", "x", 18);
         vm.expectRevert(no);
         minter.applySetting(9);
         vm.expectRevert(no);
-        minter.migrate(9, address(this), set, s);
+        minter.queueUpgrade(9, address(minter), address(this), set, s);
+        vm.expectRevert(no);
+        minter.applyUpgrade();
         vm.expectRevert(no);
         minter.pause(9, set, s);
         vm.expectRevert(no);
@@ -455,7 +453,7 @@ contract FlowTest is BaseTest {
 
     function test_amountRules() public {
         vm.startPrank(alice);
-        vm.expectRevert(SvmBridgeTokens.BadAmount.selector);
+        vm.expectRevert(abi.encodeWithSelector(SvmBridgeTokens.TooSmall.selector, ONE));
         hub.bridgeOut{value: ONE - 1}(T.STEEM, bob, ONE - 1, 0); // dust
         vm.expectRevert(SvmBridgeTokens.BadAmount.selector);
         hub.bridgeOut{value: 5_001 * ONE}(T.STEEM, bob, 5_001 * ONE, 0); // could never be delivered

@@ -7,6 +7,7 @@ import {BridgeTypes as T} from "../../src/lib/BridgeTypes.sol";
 import {RollingNet} from "../../src/lib/RollingNet.sol";
 import {SvmBridgeCustody} from "../../src/SvmBridgeCustody.sol";
 import {BridgeMinter} from "../../src/BridgeMinter.sol";
+import {BridgeProxy} from "../../src/BridgeProxy.sol";
 import {BridgeVault} from "../../src/BridgeVault.sol";
 import {WrappedToken} from "../../src/WrappedToken.sol";
 
@@ -159,6 +160,9 @@ contract WrappedHalmos is Test {
     }
 }
 
+// OpenZeppelin's Initializable keeps its state here (ERC-7201).
+bytes32 constant INITIALIZED = 0xf0c57e16840df040f15088dc2f81fe391c3923bec73e23a9662efc9c229c6a00;
+
 // --------------------------------------------------------------------- custody
 
 contract CustodyHalmos is Test {
@@ -170,11 +174,11 @@ contract CustodyHalmos is Test {
 
     function setUp() public {
         vm.warp(NOW);
-        address[] memory a = new address[](1);
-        uint256[] memory l = new uint256[](1);
-        l[0] = 1;
-        c = new SvmBridgeCustody(CTRL, GOV, DELAY, a, l, l);
+        c = new SvmBridgeCustody();
         svm.enableSymbolicStorage(address(c)); // every proof below starts from an arbitrary state
+        vm.store(address(c), INITIALIZED, bytes32(uint256(type(uint64).max))); // but set up already
+        vm.store(address(c), bytes32(0), bytes32(uint256(uint160(GOV)))); // slots 0 and 1: gov and raiseDelay
+        vm.store(address(c), bytes32(uint256(1)), bytes32(DELAY));
     }
 
     /// Nobody but the controller (or gov, for one function) can change anything or take STEEM out.
@@ -369,7 +373,10 @@ contract CustodyFlowHalmos is Test {
         (uint256[] memory caps, uint256[] memory lims) = (new uint256[](2), new uint256[](2));
         a[1] = address(tok);
         (caps[1], lims[1]) = (cap, lim);
-        c = new SvmBridgeCustody(address(this), address(0x60), 48 hours, a, caps, lims);
+        address code = address(new SvmBridgeCustody());
+        bytes memory init =
+            abi.encodeCall(SvmBridgeCustody.init, (address(this), address(0x60), 48 hours, a, caps, lims));
+        c = SvmBridgeCustody(address(new BridgeProxy(code, address(this), address(0x60), init)));
     }
 
     /// The bridge fee of an ERC-20 is taken on top of what's locked, and paying it out can't touch the locked part.
@@ -431,6 +438,7 @@ contract VaultHalmos is Test {
     function setUp() public {
         v = new BridgeVault();
         svm.enableSymbolicStorage(address(v));
+        vm.store(address(v), INITIALIZED, bytes32(uint256(type(uint64).max)));
     }
 
     function check_onlyControllerActs(address caller, address token) public {
@@ -447,52 +455,18 @@ contract VaultHalmos is Test {
 
 // --------------------------------------------------------------- signature check
 
-/// Stands in for the minter being replaced, so the real `adopt` gives the contract under test its set, a messenger and a token without
-/// needing any signature.
-contract PreviousMock {
-    BridgeVault public vault;
-    WrappedToken public token;
-    bytes32 public setHash;
-    uint64 public setNonce = 1;
-    address public setCarrier;
-    bool public paused;
-    uint64 public pausedAt;
-    uint256 public lifted;
-    uint256 public lastPause;
-    uint256 cap;
-    uint256 lim;
-
-    constructor(bytes32 h, uint256 cap_, uint256 lim_) {
+/// The real contract, with a set, one messenger and one token from the start, so that no signature is needed for that.
+contract ReadyMinter is BridgeMinter {
+    constructor(bytes32 h, WrappedToken t, uint256 cap, uint256 lim) {
         vault = new BridgeVault();
-        token = new WrappedToken("X", "X", 18);
-        (setHash, cap, lim) = (h, cap_, lim_);
-    }
-
-    function messengers() external pure returns (address[] memory r) {
-        r = new address[](1);
-        r[0] = address(0x4E1);
-    }
-
-    function assetIds() external pure returns (uint32[] memory ids) {
-        ids = new uint32[](1);
-    }
-
-    function assetInfo(uint32) external view returns (BridgeMinter.Asset memory) {
-        return BridgeMinter.Asset(address(token), false, true, address(0), cap, lim, 1);
-    }
-
-    function netMinted(uint32) external pure returns (int256) {
-        return 0;
-    }
-
-    function delivered(uint256) external pure returns (bool) {
-        return false;
-    }
-
-    function hand(BridgeMinter m) external {
-        token.setMinter(address(m));
-        vault.setController(address(m));
-        m.adopt();
+        (svmHub, svmCustody, svmChainId) = (address(1), address(2), 81630);
+        (raiseDelay, unpauseDelay, upgradeDelay, setDelay) = (1, 1, 1, 1);
+        domainSeparator = T.minterDomain(block.chainid, address(this));
+        (setHash, setNonce) = (h, 1);
+        _messengers.push(address(0x4E1));
+        _messengerIndex[address(0x4E1)] = 1;
+        _assetIds.push(0);
+        assets[0] = Asset(address(t), false, true, address(0), cap, lim, 1);
     }
 }
 
@@ -504,13 +478,9 @@ contract MinterHalmos is Test {
 
     function deploy(T.ValidatorSet memory set, uint256 cap, uint256 lim) internal {
         vm.warp(1_800_000_000);
-        PreviousMock p = new PreviousMock(T.setHash(set), cap, lim);
-        T.ValidatorSet memory none;
-        m = new BridgeMinter(
-            none, address(1), address(2), 81630, address(p), new T.Token[](0), [uint256(1), 1, 1, 1]
-        );
-        p.hand(m);
-        t = p.token();
+        t = new WrappedToken("X", "X", 18);
+        m = new ReadyMinter(T.setHash(set), t, cap, lim);
+        t.setMinter(address(m));
     }
 
     function mk(address[3] memory s, uint16[3] memory w, uint64 nonce) internal pure returns (T.ValidatorSet memory set) {

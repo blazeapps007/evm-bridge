@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {Upgradable} from "./Upgradable.sol";
+
 /// @title The shared list of BNB RPC addresses every oracle reads, grouped by provider.
 /// Created by the hub, which alone can switch an entry on or off (a 75% vote). Holds no funds.
-contract SvmBridgeRpcs {
+contract SvmBridgeRpcs is Upgradable {
     uint256 public constant MIN_PROVIDERS = 3;
 
     struct Rpc {
@@ -12,7 +14,8 @@ contract SvmBridgeRpcs {
         bool active;
     }
 
-    address public immutable hub;
+    // Storage: add new variables at the end only.
+    address public hub;
     bytes32[] internal _active;
     mapping(bytes32 id => Rpc) internal _rpcs;
 
@@ -24,8 +27,8 @@ contract SvmBridgeRpcs {
         _;
     }
 
-    constructor(Rpc[] memory initial) {
-        hub = msg.sender;
+    function init(address hub_, Rpc[] calldata initial) external initializer {
+        hub = hub_;
         for (uint256 i; i < initial.length; ++i) {
             bytes32 id = _store(initial[i].provider, initial[i].url);
             if (_rpcs[id].active) revert BadRpc();
@@ -33,6 +36,10 @@ contract SvmBridgeRpcs {
             _active.push(id);
         }
         if (providersWithout(0) < MIN_PROVIDERS) revert BadRpc();
+    }
+
+    function bridgePart() external pure override returns (bytes32) {
+        return "rpcs";
     }
 
     /// @notice Records an address so validators can vote on its id. Oracles ignore it until they do.

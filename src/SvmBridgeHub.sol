@@ -9,15 +9,16 @@ import {SvmBridgeRpcs} from "./SvmBridgeRpcs.sol";
 import {SvmBridgeTokens} from "./SvmBridgeTokens.sol";
 import {SvmBridgeVotes} from "./SvmBridgeVotes.sol";
 import {SvmBridgeFees} from "./SvmBridgeFees.sol";
+import {BridgeProxy} from "./BridgeProxy.sol";
+import {Upgradable} from "./Upgradable.sol";
 
 /// @title The SteemVM side of the bridge: transfers, confirmations, signatures and messengers.
-/// It holds no funds (SvmBridgeCustody does), has no owner and can't be upgraded.
+/// It holds no funds (SvmBridgeCustody does) and has no owner. Validators can upgrade it and its helpers by vote.
 ///
-/// It creates three helpers: SvmBridgeSets (who the validators are and what they weigh), SvmBridgeRpcs (the
-/// shared BNB RPC list) and SvmBridgeVotes (what was proposed and which votes count). Two more are deployed
-/// just before it: SvmBridgeTokens (the accepted tokens) and SvmBridgeFees (what a transfer costs and who earns
-/// it). Everything is counted against the ACTIVE set: the one the BNB contract holds now.
-contract SvmBridgeHub is ReentrancyGuard {
+/// The helpers are deployed just before it: SvmBridgeSets (who the validators are and what they weigh),
+/// SvmBridgeRpcs (the shared BNB RPC list), SvmBridgeVotes (what was proposed and which votes count),
+/// SvmBridgeTokens (the accepted tokens) and SvmBridgeFees (what a transfer costs and who earns it). Everything is counted against the ACTIVE set: the one the BNB contract holds now.
+contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     // ------------------------------------------------------------------ types
 
     enum MessengerStatus {
@@ -29,15 +30,16 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     struct Config {
         SvmBridgeCustody custody;
+        SvmBridgeSets sets;
+        SvmBridgeRpcs rpcs;
+        SvmBridgeTokens tokens;
+        SvmBridgeFees feeBook;
+        SvmBridgeVotes votes;
         address gov;
         uint64 remoteChainId;
         address minter;
-        SvmBridgeTokens tokens;
-        SvmBridgeFees feeBook;
-        uint256 raiseDelay; // for RPC additions, fee, reward and balance changes
         uint256 unpauseDelay;
         uint256 setInterval; // least time between validator-set updates
-        uint256 jailGraceBlocks; // a jailed validator keeps its weight this long
         uint256 messengerMinBalance;
     }
 
@@ -90,23 +92,20 @@ contract SvmBridgeHub is ReentrancyGuard {
         mapping(address => bool) voted;
     }
 
-    // ----------------------------------------------------------------- config
+    // --------------------------------------------- storage: add new variables at the end only
 
-    SvmBridgeCustody public immutable custody;
-    SvmBridgeSets public immutable sets;
-    SvmBridgeRpcs public immutable rpcs;
-    SvmBridgeTokens public immutable tokens;
-    SvmBridgeFees public immutable feeBook;
-    SvmBridgeVotes public immutable votes;
-    address public immutable gov;
-    uint64 public immutable remoteChainId;
-    uint256 public immutable unpauseDelay;
-    uint256 public immutable setInterval;
+    SvmBridgeCustody public custody;
+    SvmBridgeSets public sets;
+    SvmBridgeRpcs public rpcs;
+    SvmBridgeTokens public tokens;
+    SvmBridgeFees public feeBook;
+    SvmBridgeVotes public votes;
+    address public gov;
+    uint64 public remoteChainId;
+    uint256 public unpauseDelay;
+    uint256 public setInterval;
 
-    // ------------------------------------------------------------------ state
-
-    address public minter;
-    mapping(address => bool) public knownMinter; // current and past, so late returns still count
+    address public minter; // BridgeMinter on BNB
     bool public paused;
     bool public retired;
     uint64 public pausedAt;
@@ -144,7 +143,6 @@ contract SvmBridgeHub is ReentrancyGuard {
     event ActionCarried(uint256 indexed number, address indexed messenger);
     event MessengerChanged(address indexed messenger, MessengerStatus status);
     event FeesClaimed(address indexed account, uint32 indexed asset, address indexed payee, uint256 amount);
-    event RewardsFunded(address indexed from, uint256 amount);
     event Paused();
     event Unpaused();
     event Retired();
@@ -160,6 +158,7 @@ contract SvmBridgeHub is ReentrancyGuard {
     error OnlyGov();
     error BadAmount();
     error BadAction();
+    error BadConfig();
     error Unknown();
     error AlreadyDone();
     error TooEarly();
@@ -176,20 +175,23 @@ contract SvmBridgeHub is ReentrancyGuard {
         _;
     }
 
-    constructor(Config memory c, SvmBridgeRpcs.Rpc[] memory rpcList) {
-        custody = c.custody;
-        sets = new SvmBridgeSets(c.jailGraceBlocks);
-        rpcs = new SvmBridgeRpcs(rpcList);
-        gov = c.gov;
-        remoteChainId = c.remoteChainId;
-        minter = c.minter;
-        knownMinter[c.minter] = true;
-        tokens = c.tokens;
-        feeBook = c.feeBook;
-        votes = new SvmBridgeVotes(c.custody, sets, rpcs, c.tokens, c.raiseDelay);
-        unpauseDelay = c.unpauseDelay;
-        setInterval = c.setInterval;
-        messengerMinBalance = c.messengerMinBalance;
+    /// @notice The last one deployed, so it checks that the others were made for it.
+    function init(Config calldata c) external initializer {
+        address me = address(this);
+        if (
+            c.custody.controller() != me || c.sets.hub() != me || c.rpcs.hub() != me || c.tokens.hub() != me
+                || c.feeBook.hub() != me || c.votes.hub() != me || c.minter == address(0)
+                || c.tokens.custody() != c.custody || c.tokens.remoteChainId() != c.remoteChainId
+                || c.votes.custody() != c.custody || c.votes.sets() != c.sets || c.votes.rpcs() != c.rpcs
+                || c.votes.tokens() != c.tokens
+        ) revert BadConfig();
+        (custody, sets, rpcs, tokens, feeBook, votes) = (c.custody, c.sets, c.rpcs, c.tokens, c.feeBook, c.votes);
+        (gov, remoteChainId, minter) = (c.gov, c.remoteChainId, c.minter);
+        (unpauseDelay, setInterval, messengerMinBalance) = (c.unpauseDelay, c.setInterval, c.messengerMinBalance);
+    }
+
+    function bridgePart() external pure override returns (bytes32) {
+        return "hub";
     }
 
     // ------------------------------------------------------------------ users
@@ -236,14 +238,6 @@ contract SvmBridgeHub is ReentrancyGuard {
         r.paid = true;
         custody.release(r.asset, r.to, r.amount);
         emit PaidOut(minter_, number, r.asset, r.to, r.amount);
-    }
-
-    /// @notice Adds STEEM to the pool that pays messengers for carrying set updates and settings.
-    function fundRewards() external payable {
-        if (retired) revert IsRetired();
-        feeBook.fund(msg.value);
-        custody.addFees{value: msg.value}();
-        emit RewardsFunded(msg.sender, msg.value);
     }
 
     /// @notice Starts the bridge with the first validator set, once validators holding 90% of the stake
@@ -314,10 +308,19 @@ contract SvmBridgeHub is ReentrancyGuard {
             rpcs.setActive(bytes32(value), kind == BridgeTypes.ADD_RPC);
         } else if (kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE) {
             messengerMinBalance = value;
-        } else if (kind == BridgeTypes.SET_MESSENGER_REWARD) {
-            feeBook.setMessengerReward(value);
         } else if (kind == BridgeTypes.SET_BRIDGE_FEE) {
             feeBook.setBridgeFee(value);
+        } else if (kind == BridgeTypes.SET_MIN_USD) {
+            tokens.setMinUsd(value);
+        } else if (kind == BridgeTypes.SET_PRICE_FEED) {
+            tokens.setPriceFeed(asset, bytes32(value));
+        } else if (kind == BridgeTypes.SET_PRICE_RATE) {
+            tokens.setPriceRate(asset, value);
+        } else if (kind == BridgeTypes.UPGRADE_LOCAL) {
+            // Skipped for the code already in use: that vote only stopped an older one.
+            address code = BridgeTypes.codeIn(value);
+            BridgeProxy proxy = BridgeProxy(payable(target));
+            if (code != proxy.currentCode()) proxy.upgradeCode(code);
         } else {
             revert BadAction(); // the rest take effect here once confirmed on BNB
         }
@@ -338,7 +341,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         if (!_isMember(msg.sender)) revert NotValidator();
         for (uint256 i; i < facts.length; ++i) {
             ReturnFact calldata f = facts[i];
-            if (!knownMinter[f.minter] || !tokens.isListed(f.asset) || f.number == 0 || f.amount == 0) {
+            if (f.minter != minter || !tokens.isListed(f.asset) || f.number == 0 || f.amount == 0) {
                 revert Unknown();
             }
             ReturnState storage r = _returns[f.minter][f.number];
@@ -366,8 +369,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         }
     }
 
-    /// @notice Confirms actions carried to BNB: pays the carrier's reward and updates the messenger list, lists
-    /// a new token or, for a finished migration, changes the minter address.
+    /// @notice Confirms actions carried to BNB, and updates the messenger list or lists a new token.
     function confirmActions(CarriedFact[] calldata facts) external live {
         if (!_isMember(msg.sender)) revert NotValidator();
         for (uint256 i; i < facts.length; ++i) {
@@ -378,12 +380,6 @@ contract SvmBridgeHub is ReentrancyGuard {
             emit ActionCarried(f.number, f.messenger);
             if (kind == BridgeTypes.ADD_MESSENGER || kind == BridgeTypes.REMOVE_MESSENGER) {
                 _messengerCarried(f.number, kind, target);
-                continue; // no reward: joining and leaving over and over would drain the pool
-            }
-            feeBook.reward(f.messenger);
-            if (kind == BridgeTypes.MIGRATE) {
-                minter = target; // unchanged if the vote only cancelled a migration
-                knownMinter[target] = true;
             } else if (kind == BridgeTypes.ADD_TOKEN) {
                 uint32 asset = uint32(uint160(target));
                 (address token, bool home, uint256 cap, uint256 dailyLimit) = tokens.list(asset);
@@ -404,7 +400,6 @@ contract SvmBridgeHub is ReentrancyGuard {
         // The new set may confirm itself, but only what the set before it signed.
         if (!_setSigned[setHash]) revert NotPassed();
         sets.activate(setHash); // refuses anything but the next set
-        feeBook.reward(messenger);
     }
 
     // --------------------------------------------------------- validator sets

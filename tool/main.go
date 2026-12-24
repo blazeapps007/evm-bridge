@@ -2,12 +2,12 @@
 // testnet, makes the keys and sends test transfers.
 //
 //	bridgetool keys   <dir>                      make testnet keys and the node plan
-//	bridgetool deploy <dir>                      custody, token list, fees and hub on SteemVM
-//	bridgetool minter <dir>                      start the hub, then the contract on the other chain
+//	bridgetool deploy <dir>                      the contracts on SteemVM
+//	bridgetool minter <dir>                      start the hub, then the contracts on the other chain
 //	bridgetool out    <dir> <symbol> <amount> <fee>  from SteemVM to the other chain; fee "min" pays the least
 //	bridgetool back   <dir> <symbol> <amount>        from the other chain to SteemVM
 //	bridgetool mock   <dir> <name> <symbol> <decimals> <amount>  a test token on the other chain, for the user
-//	bridgetool replace <dir>                     deploy a contract that can replace the one on the other chain
+//	bridgetool code   <dir> <contract> [test]    deploy new code to vote for; "test" makes it differ from the release's
 //	bridgetool gas    <dir> <validator> <amount> [back]
 //	bridgetool stake  <dir> <validator> <amount> give a validator more stake
 //	bridgetool attack <dir>                      strangers call everything they shouldn't
@@ -60,28 +60,29 @@ type Config struct {
 		Name       string         `json:"name"`
 		Symbol     string         `json:"symbol"`
 		Decimals   uint8          `json:"decimals"`
-		Cap        string         `json:"cap"`
+		Cap        string         `json:"cap"` // or "none"
 		DailyLimit string         `json:"daily_limit"`
 		MinAmount  string         `json:"min_amount"`
+		PriceFeed  string         `json:"price_feed"` // for the dollar minimum; empty = no price
+		PriceRate  string         `json:"price_rate"` // the token's price is the feed's times this
 	} `json:"tokens"`
 	Gifts []struct { // testnet only: tokens the user gets from a holder on the copy
 		Token  common.Address `json:"token"`
 		From   common.Address `json:"from"`
 		Amount string         `json:"amount"`
 	} `json:"gifts"`
-	RaiseDelay      int64          `json:"raise_delay"` // seconds
-	UnpauseDelay    int64          `json:"unpause_delay"`
-	MigrateDelay    int64          `json:"migrate_delay"`
-	SetDelay        int64          `json:"set_delay"` // from a signed validator set to its use on the other chain
-	SetInterval     int64          `json:"set_interval"`
-	JailGrace       int64          `json:"jail_grace_blocks"`
-	MessengerMin    string         `json:"messenger_min_balance"`
-	MessengerReward string         `json:"messenger_reward"`
-	MessengerFee    string         `json:"messenger_fee"` // until the oracles report the real one
-	BridgeFeeBps    int64          `json:"bridge_fee_bps"`
-	Treasury        common.Address `json:"treasury"`
-	Rewards         string         `json:"rewards"`
-	RPCs            []struct {
+	MinUSD       string         `json:"min_usd"`     // least value of a transfer to the other chain, in dollars
+	RaiseDelay   int64          `json:"raise_delay"` // seconds
+	UnpauseDelay int64          `json:"unpause_delay"`
+	UpgradeDelay int64          `json:"upgrade_delay"`
+	SetDelay     int64          `json:"set_delay"` // from a signed validator set to its use on the other chain
+	SetInterval  int64          `json:"set_interval"`
+	JailGrace    int64          `json:"jail_grace_blocks"`
+	MessengerMin string         `json:"messenger_min_balance"`
+	MessengerFee string         `json:"messenger_fee"` // until the oracles report the real one
+	BridgeFeeBps int64          `json:"bridge_fee_bps"`
+	Treasury     common.Address `json:"treasury"`
+	RPCs         []struct {
 		Provider string `json:"provider"`
 		URL      string `json:"url"`
 	} `json:"rpcs"`
@@ -103,15 +104,19 @@ type validatorKeys struct {
 }
 
 type deployment struct {
-	Hub          common.Address   `json:"hub"`
-	Custody      common.Address   `json:"custody"`
-	TokenList    common.Address   `json:"token_list"`
-	Fees         common.Address   `json:"fees"`
-	Minter       common.Address   `json:"minter"`
-	Vault        common.Address   `json:"vault"`
-	Tokens       []common.Address `json:"tokens"`
-	RemoteNonce  uint64           `json:"remote_nonce"`
-	Transactions []string         `json:"transactions"`
+	Hub          common.Address            `json:"hub"`
+	Custody      common.Address            `json:"custody"`
+	TokenList    common.Address            `json:"token_list"`
+	Fees         common.Address            `json:"fees"`
+	Sets         common.Address            `json:"sets"`
+	Rpcs         common.Address            `json:"rpcs"`
+	Votes        common.Address            `json:"votes"`
+	Minter       common.Address            `json:"minter"`
+	Vault        common.Address            `json:"vault"`
+	Tokens       []common.Address          `json:"tokens"`
+	Code         map[string]common.Address `json:"code"` // what runs behind the addresses above, when deployed
+	RemoteNonce  uint64                    `json:"remote_nonce"`
+	Transactions []string                  `json:"transactions"`
 }
 
 var (
@@ -129,7 +134,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) < 2 {
-		return errors.New("usage: bridgetool <keys|deploy|minter|out|back|mock|replace|gas|stake|again|race|attack|drill|takeover|show> <dir> …")
+		return errors.New("usage: bridgetool <keys|deploy|minter|out|back|mock|code|gas|stake|again|race|attack|drill|takeover|show> <dir> …")
 	}
 	sdk.GetConfig().SetBech32PrefixForAccount("steem", "steempub")
 	cmd, dir, args := args[0], args[1], args[2:]
@@ -141,7 +146,7 @@ func run(args []string) error {
 		return err
 	}
 	t := &tool{dir: dir, cfg: c}
-	need := map[string]int{"out": 3, "back": 2, "mock": 4, "gas": 2, "stake": 2, "again": 1, "race": 2}[cmd]
+	need := map[string]int{"out": 3, "back": 2, "mock": 4, "code": 1, "gas": 2, "stake": 2, "again": 1, "race": 2}[cmd]
 	if len(args) < need {
 		return fmt.Errorf("%s needs %d more argument(s)", cmd, need)
 	}
@@ -150,11 +155,6 @@ func run(args []string) error {
 	}
 	if err := t.open(); err != nil {
 		return err
-	}
-	if cmd != "deploy" && cmd != "minter" {
-		if err := t.useCurrentMinter(); err != nil {
-			return err
-		}
 	}
 	switch cmd {
 	case "deploy":
@@ -167,8 +167,8 @@ func run(args []string) error {
 		return t.back(args[0], args[1])
 	case "mock":
 		return t.mock(args[0], args[1], args[2], args[3])
-	case "replace":
-		return t.replace()
+	case "code":
+		return t.code(args[0], len(args) > 1 && args[1] == "test")
 	case "gas":
 		return t.gas(args[0], args[1], len(args) > 2)
 	case "stake":
@@ -440,7 +440,8 @@ func (t *tool) open() error {
 
 type artifact struct {
 	ABI      abi.ABI
-	Bytecode []byte
+	Bytecode []byte // creates the contract
+	Runtime  []byte // what's stored on the chain
 }
 
 func (t *tool) artifact(file, name string) (artifact, error) {
@@ -453,11 +454,91 @@ func (t *tool) artifact(file, name string) (artifact, error) {
 		Bytecode struct {
 			Object string `json:"object"`
 		} `json:"bytecode"`
+		Deployed struct {
+			Object string `json:"object"`
+		} `json:"deployedBytecode"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return artifact{}, err
 	}
-	return artifact{raw.ABI, common.FromHex(raw.Bytecode.Object)}, nil
+	return artifact{raw.ABI, common.FromHex(raw.Bytecode.Object), common.FromHex(raw.Deployed.Object)}, nil
+}
+
+// names are the contracts by the name operators use.
+var names = map[string]string{
+	"hub": "SvmBridgeHub", "custody": "SvmBridgeCustody", "votes": "SvmBridgeVotes", "sets": "SvmBridgeSets", "rpcs": "SvmBridgeRpcs",
+	"tokens": "SvmBridgeTokens", "fees": "SvmBridgeFees", "minter": "BridgeMinter", "vault": "BridgeVault",
+}
+
+// proxy deploys the fixed address in front of a contract's code and sets it up in the
+// same transaction, so nobody can come first. On SteemVM, gov can change the code too.
+func (t *tool) proxy(c chain, dk *ecdsa.PrivateKey, name string, want, upgrader common.Address, args ...any) error {
+	a, err := t.artifact(names[name], names[name])
+	if err != nil {
+		return err
+	}
+	in, err := a.ABI.Pack("init", args...)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	by := common.Address{}
+	if c.name == t.local.name {
+		by = gov
+	}
+	fmt.Print(name, ": ")
+	return t.create(c, dk, "BridgeProxy", want, t.dep.Code[name], upgrader, by, in)
+}
+
+// codes deploys the code of several contracts.
+func (t *tool) codes(c chain, dk *ecdsa.PrivateKey, list ...string) error {
+	if t.dep.Code == nil {
+		t.dep.Code = map[string]common.Address{}
+	}
+	me := crypto.PubkeyToAddress(dk.PublicKey)
+	for _, name := range list {
+		n, err := c.c.PendingNonceAt(ctx, me)
+		if err != nil {
+			return err
+		}
+		t.dep.Code[name] = crypto.CreateAddress(me, n)
+		if err := t.create(c, dk, names[name], t.dep.Code[name]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// code deploys a contract's code again, for an upgrade. It does nothing until validators
+// vote `bridge upgrade <contract> <address>` and the wait is over. "test" adds a byte that
+// never runs, so that the code differs from the release's but behaves the same. That skips
+// the constructor, so it's only for tests.
+func (t *tool) code(name string, test bool) error {
+	dk, err := deployerKey()
+	if err != nil {
+		return err
+	}
+	if names[name] == "" {
+		return fmt.Errorf("no contract is called %q", name)
+	}
+	c := t.local
+	if name == "minter" || name == "vault" {
+		c = t.remote
+	}
+	a, err := t.artifact(names[name], names[name])
+	if err != nil {
+		return err
+	}
+	deploy := a.Bytecode
+	if test { // push2 length, dup1, push1 11, push0, codecopy, push0, return
+		run := append(a.Runtime, 0)
+		deploy = append([]byte{0x61, byte(len(run) >> 8), byte(len(run)), 0x80, 0x60, 11, 0x5f, 0x39, 0x5f, 0xf3, 0}, run...) //nolint:gosec // under 24 KB
+	}
+	r, err := c.send(dk, nil, nil, deploy)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s code %s\n", name, r.ContractAddress)
+	return nil
 }
 
 func (t *tool) create(c chain, key *ecdsa.PrivateKey, name string, want common.Address, args ...any) error {
@@ -486,7 +567,7 @@ func (t *tool) firstTokens() []evmbridge.Token {
 	var out []evmbridge.Token
 	for _, x := range t.cfg.Tokens {
 		amount := func(s string) *big.Int {
-			v, err := evmbridge.ParseUnitsOf(s, x.Decimals)
+			v, err := evmbridge.ParseLimitOf(s, x.Decimals)
 			if err != nil {
 				panic(err)
 			}
@@ -500,79 +581,101 @@ func (t *tool) firstTokens() []evmbridge.Token {
 	return out
 }
 
-// deploy puts custody, the token list, the fee book and the hub on SteemVM. Each needs the
-// others' addresses, and the other chain's, so all are worked out first.
+type priceRule struct {
+	Feed [32]byte
+	Rate *big.Int
+}
+
+func (t *tool) priceRules() []priceRule {
+	var out []priceRule
+	for _, x := range t.cfg.Tokens {
+		r := priceRule{Rate: new(big.Int)}
+		copy(r.Feed[:], x.PriceFeed)
+		if x.PriceRate != "" {
+			r.Rate = units(x.PriceRate)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// deploy puts the seven contracts on SteemVM: first their code, then the addresses
+// everyone uses. Each needs the others' addresses, and the other chain's, so all are
+// worked out first.
 func (t *tool) deploy() error {
 	if t.dep.Hub != (common.Address{}) {
 		return errors.New("deploy.json exists: already deployed")
 	}
-	key, err := deployerKey()
+	dk, err := deployerKey()
 	if err != nil {
 		return err
 	}
-	me := crypto.PubkeyToAddress(key.PublicKey)
+	me := crypto.PubkeyToAddress(dk.PublicKey)
+	if t.dep.RemoteNonce, err = t.remote.c.PendingNonceAt(ctx, me); err != nil {
+		return err
+	}
+	// On the other chain: two codes, then the vault and the minter.
+	t.dep.Vault, t.dep.Minter = crypto.CreateAddress(me, t.dep.RemoteNonce+2), crypto.CreateAddress(me, t.dep.RemoteNonce+3)
+	if err := t.codes(t.local, dk, "custody", "tokens", "fees", "sets", "rpcs", "votes", "hub"); err != nil {
+		return err
+	}
 	n, err := t.local.c.PendingNonceAt(ctx, me)
 	if err != nil {
 		return err
 	}
-	if t.dep.RemoteNonce, err = t.remote.c.PendingNonceAt(ctx, me); err != nil {
-		return err
+	d := &t.dep
+	for i, a := range []*common.Address{&d.Custody, &d.TokenList, &d.Fees, &d.Sets, &d.Rpcs, &d.Votes, &d.Hub} {
+		*a = crypto.CreateAddress(me, n+uint64(i)) //nolint:gosec // small
 	}
-	t.dep.Custody, t.dep.TokenList = crypto.CreateAddress(me, n), crypto.CreateAddress(me, n+1)
-	t.dep.Fees, t.dep.Hub = crypto.CreateAddress(me, n+2), crypto.CreateAddress(me, n+3)
-	t.dep.Minter = crypto.CreateAddress(me, t.dep.RemoteNonce)
-	t.dep.Vault = crypto.CreateAddress(t.dep.Minter, 1)
 	first := t.firstTokens()
 	var addrs []common.Address
 	var caps, limits []*big.Int
 	for _, x := range first {
 		addrs, caps, limits = append(addrs, x.Token), append(caps, x.Cap), append(limits, x.DailyLimit)
 	}
-	if err := t.create(t.local, key, "SvmBridgeCustody", t.dep.Custody, t.dep.Hub, gov,
-		big.NewInt(t.cfg.RaiseDelay), addrs, caps, limits); err != nil {
+	if err := t.proxy(t.local, dk, "custody", d.Custody, d.Hub, d.Hub, gov, big.NewInt(t.cfg.RaiseDelay), addrs, caps, limits); err != nil {
 		return err
 	}
-	if err := t.create(t.local, key, "SvmBridgeTokens", t.dep.TokenList, t.dep.Hub, t.dep.Custody,
-		t.cfg.RemoteChainID, t.dep.Minter, first); err != nil {
+	if err := t.proxy(t.local, dk, "tokens", d.TokenList, d.Hub, d.Hub, d.Custody, t.cfg.RemoteChainID, d.Vault, first,
+		t.priceRules(), units(t.cfg.MinUSD)); err != nil {
 		return err
 	}
 	tokens := evmbridge.TokensABI()
 	for i, x := range first {
 		in, _ := tokens.Pack("wrappedAt", uint32(i)) //nolint:gosec // small
-		out, err := t.local.c.CallContract(ctx, ethereum.CallMsg{To: &t.dep.TokenList, Data: in}, nil)
+		out, err := t.local.c.CallContract(ctx, ethereum.CallMsg{To: &d.TokenList, Data: in}, nil)
 		if err != nil {
 			return err
 		}
-		t.dep.Tokens = append(t.dep.Tokens, common.BytesToAddress(out))
-		fmt.Printf("w%s will be %s\n", x.Symbol, t.dep.Tokens[i])
+		d.Tokens = append(d.Tokens, common.BytesToAddress(out))
+		fmt.Printf("w%s will be %s\n", x.Symbol, d.Tokens[i])
 	}
-	type hubConfig struct {
-		Custody, Gov    common.Address
-		RemoteChainId   uint64 //nolint:revive,staticcheck // ABI name
-		Minter          common.Address
-		Tokens          common.Address
-		FeeBook         common.Address
-		RaiseDelay      *big.Int
-		UnpauseDelay    *big.Int
-		SetInterval     *big.Int
-		JailGraceBlocks *big.Int
-
-		MessengerMinBalance *big.Int
+	if err := t.proxy(t.local, dk, "fees", d.Fees, d.Hub, d.Hub, t.cfg.Treasury, big.NewInt(t.cfg.BridgeFeeBps), units(t.cfg.MessengerFee)); err != nil {
+		return err
 	}
-	if err := t.create(t.local, key, "SvmBridgeFees", t.dep.Fees, t.dep.Hub, t.cfg.Treasury,
-		big.NewInt(t.cfg.BridgeFeeBps), units(t.cfg.MessengerFee), units(t.cfg.MessengerReward)); err != nil {
+	if err := t.proxy(t.local, dk, "sets", d.Sets, d.Hub, d.Hub, big.NewInt(t.cfg.JailGrace)); err != nil {
 		return err
 	}
 	var rpcs []evmbridge.RPC
 	for _, r := range t.cfg.RPCs {
 		rpcs = append(rpcs, evmbridge.RPC{Provider: r.Provider, Url: r.URL, Active: true})
 	}
-	if err := t.create(t.local, key, "SvmBridgeHub", t.dep.Hub, hubConfig{
-		Custody: t.dep.Custody, Gov: gov, RemoteChainId: t.cfg.RemoteChainID, Minter: t.dep.Minter,
-		Tokens: t.dep.TokenList, FeeBook: t.dep.Fees, RaiseDelay: big.NewInt(t.cfg.RaiseDelay),
-		UnpauseDelay: big.NewInt(t.cfg.UnpauseDelay), SetInterval: big.NewInt(t.cfg.SetInterval),
-		JailGraceBlocks: big.NewInt(t.cfg.JailGrace), MessengerMinBalance: units(t.cfg.MessengerMin),
-	}, rpcs); err != nil {
+	if err := t.proxy(t.local, dk, "rpcs", d.Rpcs, d.Hub, d.Hub, rpcs); err != nil {
+		return err
+	}
+	if err := t.proxy(t.local, dk, "votes", d.Votes, d.Hub, d.Hub, d.Custody, d.Sets, d.Rpcs, d.TokenList,
+		big.NewInt(t.cfg.RaiseDelay), big.NewInt(t.cfg.UpgradeDelay)); err != nil {
+		return err
+	}
+	if err := t.proxy(t.local, dk, "hub", d.Hub, common.Address{}, struct {
+		Custody, Sets, Rpcs, Tokens, FeeBook, Votes, Gov common.Address
+		RemoteChainId                                    uint64 //nolint:revive,staticcheck // ABI name
+		Minter                                           common.Address
+		UnpauseDelay, SetInterval, MessengerMinBalance   *big.Int
+	}{
+		d.Custody, d.Sets, d.Rpcs, d.TokenList, d.Fees, d.Votes, gov, t.cfg.RemoteChainID, d.Minter,
+		big.NewInt(t.cfg.UnpauseDelay), big.NewInt(t.cfg.SetInterval), units(t.cfg.MessengerMin),
+	}); err != nil {
 		return err
 	}
 	return save(t.dir, "deploy.json", t.dep)
@@ -591,11 +694,11 @@ func (t *tool) hub(k *ecdsa.PrivateKey) (*evmbridge.Hub, error) {
 }
 
 func (t *tool) delays() [4]*big.Int {
-	return [4]*big.Int{big.NewInt(t.cfg.RaiseDelay), big.NewInt(t.cfg.UnpauseDelay), big.NewInt(t.cfg.MigrateDelay), big.NewInt(t.cfg.SetDelay)}
+	return [4]*big.Int{big.NewInt(t.cfg.RaiseDelay), big.NewInt(t.cfg.UnpauseDelay), big.NewInt(t.cfg.UpgradeDelay), big.NewInt(t.cfg.SetDelay)}
 }
 
 // minter starts the hub once enough stake has registered, then deploys the
-// other chain's contract with exactly that validator set.
+// other chain's contracts with exactly that validator set.
 func (t *tool) minter() error {
 	dk, err := deployerKey()
 	if err != nil {
@@ -623,66 +726,26 @@ func (t *tool) minter() error {
 			return err
 		}
 	}
-	if err := t.create(t.remote, dk, "BridgeMinter", t.dep.Minter,
-		evmbridge.ValidatorSet{Nonce: v.Active.Nonce, Signers: v.Active.Signers, Weights: v.Active.Weights},
-		t.dep.Hub, t.dep.Custody, t.local.id.Uint64(), common.Address{}, t.firstTokens(),
-		t.delays()); err != nil {
+	if err := t.codes(t.remote, dk, "minter", "vault"); err != nil {
 		return err
 	}
-	for _, a := range append([]common.Address{t.dep.Vault}, t.dep.Tokens...) {
+	if err := t.proxy(t.remote, dk, "vault", t.dep.Vault, t.dep.Minter, t.dep.Minter); err != nil {
+		return err
+	}
+	if err := t.proxy(t.remote, dk, "minter", t.dep.Minter, common.Address{},
+		evmbridge.ValidatorSet{Nonce: v.Active.Nonce, Signers: v.Active.Signers, Weights: v.Active.Weights},
+		t.dep.Vault, t.dep.Hub, t.dep.Custody, t.local.id.Uint64(), t.firstTokens(), t.delays()); err != nil {
+		return err
+	}
+	for _, a := range t.dep.Tokens {
 		if code, err := t.remote.c.CodeAt(ctx, a, nil); err != nil || len(code) == 0 {
 			return fmt.Errorf("nothing at %s, where SteemVM expects a contract (%v)", a, err)
 		}
-	}
-	data, _ := hubABI.Pack("fundRewards")
-	if _, err := t.local.send(dk, &t.dep.Hub, units(t.cfg.Rewards), data); err != nil {
-		return err
 	}
 	return save(t.dir, "deploy.json", t.dep)
 }
 
 // ------------------------------------------------------------------ transfers
-
-// replace deploys a successor for the current contract on the other chain. It does
-// nothing until validators vote `bridge migrate <address>` and the wait is over.
-func (t *tool) replace() error {
-	dk, err := deployerKey()
-	if err != nil {
-		return err
-	}
-	h, err := t.hub(key(t.keys.Validators[0].Bridge))
-	if err != nil {
-		return err
-	}
-	v, err := h.View(ctx)
-	if err != nil {
-		return err
-	}
-	me := crypto.PubkeyToAddress(dk.PublicKey)
-	n, err := t.remote.c.PendingNonceAt(ctx, me)
-	if err != nil {
-		return err
-	}
-	return t.create(t.remote, dk, "BridgeMinter", crypto.CreateAddress(me, n),
-		evmbridge.ValidatorSet{Signers: []common.Address{}, Weights: []uint16{}},
-		t.dep.Hub, t.dep.Custody, t.local.id.Uint64(), v.Minter, []evmbridge.Token{},
-		t.delays())
-}
-
-// useCurrentMinter follows a migration: deploy.json keeps the first contract, the
-// hub knows the one in use.
-func (t *tool) useCurrentMinter() error {
-	h, err := t.hub(key(t.keys.Validators[0].Bridge))
-	if err != nil {
-		return err
-	}
-	v, err := h.View(ctx)
-	if err != nil {
-		return err
-	}
-	t.dep.Minter = v.Minter
-	return nil
-}
 
 // token finds a listed token by its symbol.
 func (t *tool) token(symbol string) (uint32, evmbridge.TokenRow, error) {
@@ -904,21 +967,34 @@ func (t *tool) attack() error {
 	vault, tokens := evmbridge.VaultABI(), evmbridge.TokensABI()
 	calls := []call{
 		{t.remote, m, t.dep.Minter, "addToken", []any{nonce, uint32(9), fake, set, sigs}},
-		{t.remote, m, t.dep.Minter, "adopt", nil},
 		{t.remote, m, t.dep.Minter, "depositTokens", []any{uint32(2), units("100"), from}},
 		{t.remote, vault, t.dep.Vault, "lock", []any{t.dep.Tokens[0], from, one}},
 		{t.remote, vault, t.dep.Vault, "release", []any{t.dep.Tokens[0], from, one}},
 		{t.remote, vault, t.dep.Vault, "createWrapped", []any{uint32(9), "x", "x", uint8(18)}},
-		{t.remote, vault, t.dep.Vault, "setController", []any{from}},
 		{t.local, tokens, t.dep.TokenList, "describe", []any{fake}},
 		{t.local, tokens, t.dep.TokenList, "list", []any{uint32(9)}},
 		{t.local, tokens, t.dep.TokenList, "setOpen", []any{uint32(2), false}},
 		{t.local, tokens, t.dep.TokenList, "setMinAmount", []any{uint32(2), one}},
+		{t.local, tokens, t.dep.TokenList, "setMinUsd", []any{one}},
+		{t.local, tokens, t.dep.TokenList, "setPriceFeed", []any{uint32(2), [32]byte{}}},
+		{t.local, tokens, t.dep.TokenList, "setPriceRate", []any{uint32(2), one}},
+		{t.local, tokens, t.dep.TokenList, "init", []any{from, from, uint64(1), from, []evmbridge.Token{}, []priceRule{}, one}},
+		{t.local, custody.ABI, t.dep.Custody, "init", []any{from, from, one, []common.Address{}, []*big.Int{}, []*big.Int{}}},
+		{t.local, book, h.Fees, "init", []any{from, from, one, one}},
+		{t.local, votes, h.Votes, "init", []any{from, from, from, from, from, one, one}},
+		{t.local, evmbridge.SetsABI(), t.dep.Sets, "init", []any{from, one}},
+		{t.local, evmbridge.RpcsABI(), t.dep.Rpcs, "init", []any{from, []evmbridge.RPC{}}},
+		{t.local, evmbridge.RpcsABI(), t.dep.Rpcs, "setActive", []any{[32]byte{}, true}},
+		{t.local, evmbridge.SetsABI(), t.dep.Sets, "activate", []any{[32]byte(v.ActiveHash)}},
 		{t.local, custody.ABI, t.dep.Custody, "addAsset", []any{uint32(9), from, true, one, one}},
 		{t.remote, m, t.dep.Minter, "deliver", []any{big.NewInt(1 << 40), uint32(0), from, units("1"), set, sigs}},
 		{t.remote, m, t.dep.Minter, "updateValidatorSet", []any{set, set, sigs}},
 		{t.remote, m, t.dep.Minter, "queueSetting", []any{nonce, uint8(3), common.Address{}, units("1"), set, sigs}},
-		{t.remote, m, t.dep.Minter, "migrate", []any{nonce, t.dep.Tokens[0], set, sigs}},
+		{t.remote, m, t.dep.Minter, "queueUpgrade", []any{nonce, t.dep.Minter, t.dep.Code["minter"], set, sigs}},
+		{t.remote, m, t.dep.Minter, "applyUpgrade", nil},
+		{t.remote, m, t.dep.Minter, "init", []any{set, t.dep.Vault, from, from, uint64(1), []evmbridge.Token{}, t.delays()}},
+		{t.remote, vault, t.dep.Vault, "init", []any{from}},
+		{t.remote, vault, t.dep.Code["vault"], "init", []any{from}},
 		{t.remote, m, t.dep.Minter, "applySet", nil},
 		{t.remote, m, t.dep.Minter, "applySetting", []any{nonce}},
 		{t.remote, m, t.dep.Minter, "addMessenger", []any{nonce, from, set, sigs}},
@@ -952,11 +1028,8 @@ func (t *tool) attack() error {
 		{t.local, book, h.Fees, "reportFee", []any{one}},
 		{t.local, book, h.Fees, "setTreasury", []any{from}},
 		{t.local, book, h.Fees, "deliveredBy", []any{from, uint32(0), one, one}},
-		{t.local, book, h.Fees, "fund", []any{one}},
-		{t.local, book, h.Fees, "reward", []any{from}},
 		{t.local, book, h.Fees, "take", []any{treasury, uint32(0)}},
 		{t.local, book, h.Fees, "setBridgeFee", []any{one}},
-		{t.local, book, h.Fees, "setMessengerReward", []any{one}},
 		{t.local, hu, t.dep.Hub, "start", nil},
 		{t.local, hu, t.dep.Hub, "retire", nil},
 		{t.local, custody.ABI, t.dep.Custody, "release", []any{uint32(0), from, units("1")}},
@@ -968,6 +1041,13 @@ func (t *tool) attack() error {
 		{t.local, custody.ABI, t.dep.Custody, "setController", []any{from}},
 		{t.local, custody.ABI, t.dep.Custody, "cancelRaises", nil},
 		{t.local, custody.ABI, t.dep.Custody, "claim", []any{from}},
+	}
+	for name, at := range t.addresses() {
+		c := t.local
+		if name == "minter" || name == "vault" {
+			c = t.remote
+		}
+		calls = append(calls, call{c, evmbridge.ProxyABI(), at, "upgradeCode", []any{t.dep.Code[name]}})
 	}
 	bad := 0
 	for _, c := range calls {
@@ -991,6 +1071,15 @@ func (t *tool) attack() error {
 	}
 	fmt.Println("every call refused:", len(calls))
 	return nil
+}
+
+// addresses are the fixed ones, by the name operators use.
+func (t *tool) addresses() map[string]common.Address {
+	d := t.dep
+	return map[string]common.Address{
+		"hub": d.Hub, "custody": d.Custody, "votes": d.Votes, "sets": d.Sets, "rpcs": d.Rpcs, "tokens": d.TokenList, "fees": d.Fees,
+		"minter": d.Minter, "vault": d.Vault,
+	}
 }
 
 func (t *tool) show() error {
@@ -1236,7 +1325,7 @@ func (t *tool) stolen(set evmbridge.ValidatorSet, digest common.Hash) ([]evmbrid
 
 // takeover plays the same thief going for the whole bridge: it empties the messenger
 // list, so nobody else could carry a pause, and then plants a validator set with
-// only itself. The oracles have to stop that before the set takes effect. Stop the
+// only itself, and new code. The oracles have to stop both before they take effect. Stop the
 // first oracle before, since the thief uses its messenger key.
 func (t *tool) takeover() error {
 	h, err := t.hub(key(t.keys.Validators[0].Bridge))
@@ -1286,12 +1375,24 @@ func (t *tool) takeover() error {
 	if _, err := t.remote.send(thief, &t.dep.Minter, nil, data); err != nil {
 		return fmt.Errorf("planting a set: %w", err)
 	}
+	nonce := new(big.Int).SetUint64(uint64(time.Now().Unix())<<32 | 1<<30) //nolint:gosec // a fresh one
+	code := t.dep.Code["minter"]
+	if sigs, err = t.stolen(set, evmbridge.Digest(v.Domain, evmbridge.HashAction(nonce, evmbridge.KindUpgradeRemote, t.dep.Minter, new(big.Int).SetBytes(code[:])))); err != nil {
+		return err
+	}
+	data, _ = m.Pack("queueUpgrade", nonce, t.dep.Minter, code, set, sigs)
+	if _, err := t.remote.send(thief, &t.dep.Minter, nil, data); err != nil {
+		return fmt.Errorf("planting code: %w", err)
+	}
 	start := time.Now()
-	fmt.Println("the thief is the only messenger left, and its validator set is waiting")
-	apply, _ := m.Pack("applySet")
-	for time.Since(start) < time.Duration(t.cfg.SetDelay+120)*time.Second {
-		if _, err := t.remote.send(thief, &t.dep.Minter, nil, apply); err == nil {
-			return fmt.Errorf("after %.0f s the thief owns the bridge", time.Since(start).Seconds())
+	fmt.Println("the thief is the only messenger left, and its validator set and its code are waiting")
+	applySet, _ := m.Pack("applySet")
+	applyUpgrade, _ := m.Pack("applyUpgrade")
+	for time.Since(start) < time.Duration(max(t.cfg.SetDelay, t.cfg.UpgradeDelay)+120)*time.Second {
+		for _, apply := range [][]byte{applySet, applyUpgrade} {
+			if _, err := t.remote.send(thief, &t.dep.Minter, nil, apply); err == nil {
+				return fmt.Errorf("after %.0f s the thief owns the bridge", time.Since(start).Seconds())
+			}
 		}
 		paused, err := call("paused")
 		if err != nil {
@@ -1301,8 +1402,12 @@ func (t *tool) takeover() error {
 		if err != nil {
 			return err
 		}
-		if paused[0].(bool) && waiting[2].(uint64) == 0 {
-			fmt.Printf("after %.0f s the bridge is paused and the thief's set is gone\n", time.Since(start).Seconds())
+		upgrade, err := call("nextUpgrade")
+		if err != nil {
+			return err
+		}
+		if paused[0].(bool) && waiting[2].(uint64) == 0 && upgrade[2].(uint64) == 0 {
+			fmt.Printf("after %.0f s the bridge is paused, and the thief's set and code are gone\n", time.Since(start).Seconds())
 			return nil
 		}
 		time.Sleep(2 * time.Second)

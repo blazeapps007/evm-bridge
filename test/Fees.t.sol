@@ -203,10 +203,8 @@ contract FeesTest is BaseTest {
     }
 
     function test_onlyTheHubWrites() public {
-        bytes[5] memory calls = [
+        bytes[3] memory calls = [
             abi.encodeCall(book.deliveredBy, (address(this), T.STEEM, ONE, ONE)),
-            abi.encodeCall(book.fund, (ONE)),
-            abi.encodeCall(book.reward, (address(this))),
             abi.encodeCall(book.take, (treasury, T.STEEM)),
             abi.encodeCall(book.setBridgeFee, (1))
         ];
@@ -215,8 +213,6 @@ contract FeesTest is BaseTest {
             assertFalse(ok);
             assertEq(bytes4(why), SvmBridgeFees.OnlyHub.selector);
         }
-        vm.expectRevert(SvmBridgeFees.OnlyHub.selector);
-        book.setMessengerReward(1);
     }
 
     /// 75% can change the bridge fee after 48 hours, up to 1%. A transfer under way keeps the fee it paid.
@@ -276,10 +272,10 @@ contract FeesTest is BaseTest {
 
     function test_constructorChecks() public {
         vm.expectRevert(SvmBridgeFees.BadAddress.selector);
-        new SvmBridgeFees(address(0), treasury, 10, ONE, ONE);
+        this.newFees(address(0), treasury, 10, ONE);
         vm.expectRevert(SvmBridgeFees.BadAddress.selector);
-        new SvmBridgeFees(address(hub), address(0), 10, ONE, ONE);
+        this.newFees(address(hub), address(0), 10, ONE);
         vm.expectRevert(SvmBridgeFees.BadAmount.selector);
-        new SvmBridgeFees(address(hub), treasury, 101, ONE, ONE);
+        this.newFees(address(hub), treasury, 101, ONE);
     }
 }

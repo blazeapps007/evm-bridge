@@ -11,7 +11,7 @@ library BridgeTypes {
 
     uint256 internal constant MAX_AMOUNT = type(uint128).max; // keeps sums and signed conversions safe
     uint256 internal constant MAX_BRIDGE_FEE = 100; // 1%, in hundredths of a percent
-    uint256 internal constant MAX_TOKENS = 50; // a migration moves them all in one transaction
+    uint256 internal constant MAX_TOKENS = 50; // oracles read them all in one call
 
     // The tokens listed from the start. SvmBridgeTokens has the full list.
     uint32 internal constant STEEM = 0;
@@ -27,14 +27,17 @@ library BridgeTypes {
     uint8 internal constant SET_MIN_AMOUNT = 5; // both; target = asset
     uint8 internal constant ADD_MESSENGER = 6; // minter; target = messenger
     uint8 internal constant REMOVE_MESSENGER = 7; // minter; target = messenger
-    uint8 internal constant MIGRATE = 8; // minter; target = new minter, or the current one to cancel
+    uint8 internal constant UPGRADE_REMOTE = 8; // minter; target = the contract on BNB, value = its new code
     uint8 internal constant ADD_TOKEN = 9; // both; target = asset, value = tokenHash
     uint8 internal constant SET_TOKEN_OPEN = 10; // both; target = asset, value = 1 open, 0 closed
     uint8 internal constant SET_MESSENGER_MIN_BALANCE = 20; // hub only
-    uint8 internal constant SET_MESSENGER_REWARD = 21; // hub only
     uint8 internal constant ADD_RPC = 22; // hub only; value = keccak256(abi.encode(provider, url))
     uint8 internal constant REMOVE_RPC = 23; // hub only; value as above
     uint8 internal constant SET_BRIDGE_FEE = 24; // hub only; value in hundredths of a percent
+    uint8 internal constant SET_MIN_USD = 25; // hub only; value = dollars with 18 decimals, 0 = only the fixed minimums
+    uint8 internal constant SET_PRICE_FEED = 26; // hub only; target = asset, value = name of its price as bytes32
+    uint8 internal constant SET_PRICE_RATE = 27; // hub only; target = asset, value = what one token counts of that price
+    uint8 internal constant UPGRADE_LOCAL = 28; // hub only; target = the contract on SteemVM, value = its new code
 
     bytes32 internal constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -136,6 +139,11 @@ library BridgeTypes {
 
     function timeOf(uint256 nonce) internal pure returns (uint256) {
         return nonce >> 32;
+    }
+
+    /// @dev A contract's new code in a vote's value. Zero if the value is no address.
+    function codeIn(uint256 value) internal pure returns (address) {
+        return value >> 160 == 0 ? address(uint160(value)) : address(0);
     }
 
     function assetTarget(uint32 asset) internal pure returns (address) {

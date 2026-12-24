@@ -1,0 +1,22 @@
+0/0 custody address
+1/0 sets address
+2/0 rpcs address
+3/0 tokens address
+4/0 feeBook address
+5/0 votes address
+6/0 gov address
+6/20 remoteChainId uint64
+7/0 unpauseDelay uint256
+8/0 setInterval uint256
+9/0 minter address
+9/20 paused bool
+9/21 retired bool
+9/22 pausedAt uint64
+10/0 messengerMinBalance uint256
+11/0 _withdrawals mapping(uint256 => struct SvmBridgeHub.Withdrawal 192{0/0 asset uint32; 0/4 sender address; 1/0 to address; 1/20 createdAt uint64; 1/28 delivered bool; 2/0 messenger address; 3/0 amount uint256; 4/0 bridgeFee uint256; 5/0 fee uint256})
+12/0 _returns mapping(address => mapping(uint256 => struct SvmBridgeHub.ReturnState 96{0/0 asset uint32; 0/4 to address; 0/24 paid bool; 1/0 finalizedAt uint64; 1/8 finalizedBy address; 2/0 amount uint256}))
+13/0 _tally mapping(bytes32 => struct SvmBridgeHub.Tally 128{0/0 setHash bytes32; 1/0 weight uint16; 1/2 reachedAt uint64; 2/0 voters address[] dynamic_array; 3/0 voted mapping(address => bool)})
+14/0 _sigs mapping(bytes32 => mapping(address => struct BridgeTypes.Sig 96{0/0 index uint16; 0/2 v uint8; 1/0 r bytes32; 2/0 s bytes32}))
+15/0 _setSigned mapping(bytes32 => bool)
+16/0 _messengerList address[] dynamic_array
+17/0 _messengers mapping(address => struct SvmBridgeHub.MessengerInfo 96{0/0 status enum SvmBridgeHub.MessengerStatus; 1/0 lastVote uint256; 2/0 openVote uint256})

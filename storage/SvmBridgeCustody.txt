@@ -1,0 +1,12 @@
+0/0 gov address
+1/0 raiseDelay uint256
+2/0 controller address
+3/0 lastId uint256
+4/0 _assets uint32[] dynamic_array
+5/0 unclaimed mapping(address => uint256)
+6/0 kindOf mapping(uint32 => enum SvmBridgeCustody.AssetKind)
+7/0 tokenOf mapping(uint32 => address)
+8/0 locked mapping(uint32 => uint256)
+9/0 fees mapping(uint32 => uint256)
+10/0 _limits mapping(uint32 => struct SvmBridgeCustody.Limits 160{0/0 cap uint256; 1/0 dailyLimit uint256; 2/0 nextCap uint256; 3/0 nextDailyLimit uint256; 4/0 capAt uint64; 4/8 dailyLimitAt uint64})
+11/0 _net mapping(uint32 => struct RollingNet.Window 32{0/0 net mapping(uint256 => int256)})

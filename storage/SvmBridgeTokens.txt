@@ -1,0 +1,11 @@
+0/0 hub address
+1/0 custody address
+1/20 remoteChainId uint64
+2/0 remoteVault address
+3/0 _rows struct SvmBridgeTokens.Row 320{0/0 info struct BridgeTypes.Token 192{0/0 chainId uint64; 0/8 token address; 0/28 decimals uint8; 1/0 name string; 2/0 symbol string; 3/0 cap uint256; 4/0 dailyLimit uint256; 5/0 minAmount uint256}; 6/0 svmToken address; 7/0 remoteToken address; 8/0 minAmount uint256; 9/0 listed bool; 9/1 open bool}[] dynamic_array
+4/0 _listed uint32[] dynamic_array
+5/0 _pairs mapping(bytes32 => bool)
+6/0 _isRemoteToken mapping(address => bool)
+7/0 _isWrapped mapping(address => bool)
+8/0 minUsd uint256
+9/0 priceRule mapping(uint32 => struct SvmBridgeTokens.PriceRule 64{0/0 feed bytes32; 1/0 rate uint256})

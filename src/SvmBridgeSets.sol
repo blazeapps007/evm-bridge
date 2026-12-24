@@ -4,11 +4,12 @@ pragma solidity ^0.8.28;
 import {BridgeTypes} from "./lib/BridgeTypes.sol";
 import {Apportion} from "./lib/Apportion.sol";
 import {IStaking} from "./interfaces/IStaking.sol";
+import {Upgradable} from "./Upgradable.sol";
 
-/// @title Who the validators are and what each one weighs. Created by the hub.
+/// @title Who the validators are and what each one weighs.
 /// Weights always come from live stake (staking precompile), so nobody can pass their own numbers. The
 /// ACTIVE set is the one the BNB contract holds now; the hub switches it once validators confirm that.
-contract SvmBridgeSets {
+contract SvmBridgeSets is Upgradable {
     IStaking internal constant STAKING = IStaking(0x0000000000000000000000000000000000000800);
     uint256 internal constant TOLERANCE = 50;
 
@@ -21,9 +22,10 @@ contract SvmBridgeSets {
         address[] operators; // same order as signers
     }
 
-    address public immutable hub;
-    uint256 public immutable jailGraceBlocks;
-    bytes32 public immutable domainSeparator;
+    // Storage: add new variables at the end only.
+    address public hub;
+    uint256 public jailGraceBlocks;
+    bytes32 public domainSeparator;
 
     bytes32 public activeHash;
     bytes32 public pendingHash;
@@ -51,10 +53,14 @@ contract SvmBridgeSets {
         _;
     }
 
-    constructor(uint256 jailGraceBlocks_) {
-        hub = msg.sender;
+    function init(address hub_, uint256 jailGraceBlocks_) external initializer {
+        hub = hub_;
         jailGraceBlocks = jailGraceBlocks_;
-        domainSeparator = BridgeTypes.hubDomain(block.chainid, msg.sender);
+        domainSeparator = BridgeTypes.hubDomain(block.chainid, hub_);
+    }
+
+    function bridgePart() external pure override returns (bytes32) {
+        return "sets";
     }
 
     // ------------------------------------------------------------- validators

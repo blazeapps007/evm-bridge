@@ -18,6 +18,7 @@ Medium problems. All 4 High and 12 Medium ones are [fixed](audits/2026-12-23-int
 | `BridgeMinter` | BNB Chain | Checks signatures, mints and burns |
 | `BridgeVault` | BNB Chain | Holds locked tokens that come from BNB Chain |
 | `WrappedToken` | Both | A bridged token, such as wSTEEM |
+| `BridgeProxy` | Both | The fixed address in front of each contract above, except `WrappedToken` |
 
 A **messenger** is a validator that carries signed messages from SteemVM to BNB Chain. The audit report still calls it a relayer.
 
@@ -28,7 +29,24 @@ Coming from BNB Chain is free. Going there costs:
 - **Bridge fee:** 0.10% of the amount, in the same token. 25% goes to the treasury, 25% to the validators by weight, 50% to the messenger that delivers.
 - **Messenger fee:** the gas on BNB Chain plus 10%, paid in STEEM in the same transaction. Validators report the cost, and the middle report counts.
 
-The fee contract and these changes were written after the audit.
+A transfer to BNB Chain must be worth at least **$5**, at the prices SteemVM's validators vote on. Messengers pay for validator set updates and settings themselves.
+
+## Upgrades
+
+Validators can replace a contract's code by vote. Its address, funds and open transfers stay.
+
+- It takes 75% of the weight and a wait of 48 hours. There is no admin key.
+- A pause (67%) cancels every upgrade that waits.
+- Oracles vote only for code whose hash is in their own release.
+- Storage may only grow at the end. `./check-storage.sh` compares it with the last release.
+- wSTEEM and the other tokens can't be upgraded.
+
+**The upgrades, the fees and the minimum were written after the audit,** so nobody has audited them.
+
+## No maximum
+
+There is no cap and no daily limit at the start, though validators can vote for one. Until they do, whoever steals the keys of validators with 75% of the
+weight can mint or release any amount until the other oracles pause the bridge. In tests that took 28 to 42 seconds.
 
 The full design is in `docs/evm-bridge/SPEC.md` in the SteemVM repository.
 
@@ -53,7 +71,8 @@ You need Docker. Foundry runs in a pinned image.
 ```sh
 ./install-deps.sh    # OpenZeppelin and forge-std, at pinned commits
 ./forge.sh test
-./export-abi.sh      # after an ABI change: updates oracle/evmbridge/abi in the SteemVM repository
+./check-storage.sh   # after a build: an upgrade would keep the storage intact
+./export-abi.sh      # after any change: updates the ABIs and code hashes in oracle/evmbridge of the SteemVM repository
 ```
 
 `testnet/testnet.sh` runs a five-validator test network and bridges it to a local chain, Sepolia or BNB testnet.

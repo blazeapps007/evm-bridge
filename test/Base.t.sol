@@ -14,6 +14,8 @@ import {SvmBridgeVotes} from "../src/SvmBridgeVotes.sol";
 import {SvmBridgeFees} from "../src/SvmBridgeFees.sol";
 import {BridgeMinter} from "../src/BridgeMinter.sol";
 import {BridgeVault} from "../src/BridgeVault.sol";
+import {BridgeProxy} from "../src/BridgeProxy.sol";
+import {Upgradable} from "../src/Upgradable.sol";
 import {WrappedToken} from "../src/WrappedToken.sol";
 
 contract MockToken is ERC20 {
@@ -108,6 +110,20 @@ contract MockStaking {
     }
 }
 
+/// @dev Stands in for SteemVM's price precompile (0x902). Unknown names give zeros.
+contract MockPrices {
+    mapping(string => uint256) public rate;
+    mapping(string => uint256) public time;
+
+    function set(string calldata pair, uint256 r, uint256 t) external {
+        (rate[pair], time[pair]) = (r, t);
+    }
+
+    function getPrice(string calldata pair) external view returns (uint256, uint256, uint256) {
+        return (rate[pair], 1, time[pair]);
+    }
+}
+
 contract Rejecter {
     receive() external payable {
         revert("no");
@@ -121,6 +137,7 @@ abstract contract BaseTest is Test {
     uint64 constant LOCAL = 81630;
     uint256 constant ONE = 1e18;
     address constant GOV = 0x7b5Fe22B5446f7C62Ea27B8BD71CeF94e03f3dF2;
+    MockPrices constant PRICES = MockPrices(0x0000000000000000000000000000000000000902);
     MockStaking constant STAKING = MockStaking(0x0000000000000000000000000000000000000800);
 
     struct Val {
@@ -153,6 +170,7 @@ abstract contract BaseTest is Test {
     // Most tests are about something else and run without fees; Fees.t.sol and Invariant.t.sol set the real ones.
     uint256 bridgeFeeBps;
     uint256 messengerFee;
+    uint256 minUsd;
 
     function stakeTable() internal virtual returns (uint256[] memory s) {
         s = new uint256[](5); // weights equal stakes: 7499 and 7500 are both reachable
@@ -206,8 +224,8 @@ abstract contract BaseTest is Test {
         sherpa = new MockToken("Sherpa", "SHERPA", 18);
         // The addresses depend on each other, so predict them. "bsc-deployer" is a separate account,
         // as on the real remote chain.
-        address hubAddr = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 3);
-        address minterAddr = vm.computeCreateAddress(bscDeployer(), vm.getNonce(bscDeployer()));
+        address hubAddr = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 13);
+        uint256 far = vm.getNonce(bscDeployer());
         T.Token[] memory list = firstTokens();
         address[] memory a = new address[](list.length);
         uint256[] memory caps = new uint256[](list.length);
@@ -215,26 +233,90 @@ abstract contract BaseTest is Test {
         for (uint256 i; i < list.length; ++i) {
             (a[i], caps[i], limits[i]) = (list[i].token, list[i].cap, list[i].dailyLimit);
         }
-        custody = new SvmBridgeCustody(hubAddr, GOV, 48 hours, a, caps, limits);
-        tokens = new SvmBridgeTokens(hubAddr, custody, REMOTE, minterAddr, list);
-        book = new SvmBridgeFees(hubAddr, treasury, bridgeFeeBps, messengerFee, 2 * ONE);
-        SvmBridgeHub.Config memory c;
-        c.custody = custody;
-        c.gov = GOV;
-        c.remoteChainId = REMOTE;
-        c.minter = minterAddr;
-        c.tokens = tokens;
-        c.feeBook = book;
-        c.raiseDelay = 48 hours;
-        c.unpauseDelay = 48 hours;
-        c.setInterval = 24 hours;
-        c.jailGraceBlocks = 14_400;
-        c.messengerMinBalance = 5e15;
-        hub = new SvmBridgeHub(c, rpcList());
+        custody = newCustody(hubAddr, 48 hours, a, caps, limits);
+        tokens = newTokens(hubAddr, custody, vm.computeCreateAddress(bscDeployer(), far + 2), list);
+        book = newFees(hubAddr, treasury, bridgeFeeBps, messengerFee);
+        sets = SvmBridgeSets(
+            proxy(address(new SvmBridgeSets()), hubAddr, GOV, abi.encodeCall(SvmBridgeSets.init, (hubAddr, 14_400)))
+        );
+        rpcs = newRpcs(hubAddr, rpcList());
+        votes = SvmBridgeVotes(
+            proxy(
+                address(new SvmBridgeVotes()),
+                hubAddr,
+                GOV,
+                abi.encodeCall(SvmBridgeVotes.init, (hubAddr, custody, sets, rpcs, tokens, 48 hours, 48 hours))
+            )
+        );
+        hub = SvmBridgeHub(
+            proxy(
+                address(new SvmBridgeHub()),
+                address(0),
+                GOV,
+                abi.encodeCall(SvmBridgeHub.init, (hubConfig(vm.computeCreateAddress(bscDeployer(), far + 3))))
+            )
+        );
         assertEq(address(hub), hubAddr);
-        sets = hub.sets();
-        rpcs = hub.rpcs();
-        votes = hub.votes();
+    }
+
+    function hubConfig(address minterAddr) internal view returns (SvmBridgeHub.Config memory c) {
+        (c.custody, c.sets, c.rpcs, c.tokens, c.feeBook, c.votes) = (custody, sets, rpcs, tokens, book, votes);
+        (c.gov, c.remoteChainId, c.minter) = (GOV, REMOTE, minterAddr);
+        (c.unpauseDelay, c.setInterval, c.messengerMinBalance) = (48 hours, 24 hours, 5e15);
+    }
+
+    function proxy(address code, address upgrader, address gov, bytes memory init) internal returns (address) {
+        return address(new BridgeProxy(code, upgrader, gov, init));
+    }
+
+    function newCustody(
+        address controller,
+        uint256 delay,
+        address[] memory a,
+        uint256[] memory caps,
+        uint256[] memory limits
+    ) public returns (SvmBridgeCustody) {
+        address code = address(new SvmBridgeCustody());
+        return SvmBridgeCustody(
+            proxy(
+                code, controller, GOV, abi.encodeCall(SvmBridgeCustody.init, (controller, GOV, delay, a, caps, limits))
+            )
+        );
+    }
+
+    function newTokens(address hub_, SvmBridgeCustody c, address vault_, T.Token[] memory list)
+        public
+        returns (SvmBridgeTokens)
+    {
+        address code = address(new SvmBridgeTokens());
+        return SvmBridgeTokens(
+            proxy(
+                code,
+                hub_,
+                GOV,
+                abi.encodeCall(SvmBridgeTokens.init, (hub_, c, REMOTE, vault_, list, priceRules(list.length), minUsd))
+            )
+        );
+    }
+
+    /// @dev As on mainnet: SHERPA counts as 0.004 STEEM.
+    function priceRules(uint256 n) internal pure returns (SvmBridgeTokens.PriceRule[] memory r) {
+        r = new SvmBridgeTokens.PriceRule[](n);
+        if (n > 0) r[0] = SvmBridgeTokens.PriceRule("STEEM/USD_External", ONE);
+        if (n > 1) r[1] = SvmBridgeTokens.PriceRule("SBD/USD_External", ONE);
+        if (n > 2) r[2] = SvmBridgeTokens.PriceRule("STEEM/USD_External", 4e15);
+    }
+
+    function newFees(address hub_, address treasury_, uint256 bps, uint256 fee) public returns (SvmBridgeFees) {
+        address code = address(new SvmBridgeFees());
+        return SvmBridgeFees(
+            proxy(code, hub_, GOV, abi.encodeCall(SvmBridgeFees.init, (hub_, treasury_, bps, fee)))
+        );
+    }
+
+    function newRpcs(address hub_, SvmBridgeRpcs.Rpc[] memory list) public returns (SvmBridgeRpcs) {
+        address code = address(new SvmBridgeRpcs());
+        return SvmBridgeRpcs(proxy(code, hub_, GOV, abi.encodeCall(SvmBridgeRpcs.init, (hub_, list))));
     }
 
     function bscDeployer() internal returns (address) {
@@ -250,28 +332,45 @@ abstract contract BaseTest is Test {
 
     function deployMinter() internal {
         vm.chainId(REMOTE);
-        T.ValidatorSet memory set = activeSet();
-        vm.prank(bscDeployer());
-        minter = new BridgeMinter(
-            set,
-            address(hub),
-            address(custody),
-            LOCAL,
-            address(0),
-            firstTokens(),
-            delays()
-        );
+        vm.startPrank(bscDeployer());
+        (minter, vault) = newMinter(bscDeployer(), activeSet(), address(hub), address(custody), LOCAL, firstTokens(), delays());
+        vm.stopPrank();
         vm.chainId(LOCAL);
         assertEq(address(minter), hub.minter());
-        vault = minter.vault();
+        assertEq(address(vault), tokens.remoteVault());
         wSTEEM = WrappedToken(minter.tokenOf(T.STEEM));
         wSBD = WrappedToken(minter.tokenOf(T.SBD));
         wSHERPA = WrappedToken(minter.tokenOf(T.SHERPA));
     }
 
-    /// @dev Raise, unpause, migrate, set update.
+    /// @dev `from` must be the account that creates contracts at that moment.
+    function newMinter(
+        address from,
+        T.ValidatorSet memory set,
+        address hub_,
+        address custody_,
+        uint64 chain,
+        T.Token[] memory first,
+        uint256[4] memory wait
+    ) public returns (BridgeMinter m, BridgeVault v) {
+        address code = address(new BridgeMinter());
+        address vaultCode = address(new BridgeVault());
+        address at_ = vm.computeCreateAddress(from, vm.getNonce(from) + 1);
+        v = BridgeVault(proxy(vaultCode, at_, address(0), abi.encodeCall(BridgeVault.init, (at_))));
+        m = BridgeMinter(
+            proxy(
+                code,
+                address(0),
+                address(0),
+                abi.encodeCall(BridgeMinter.init, (set, v, hub_, custody_, chain, first, wait))
+            )
+        );
+        assertEq(address(m), at_);
+    }
+
+    /// @dev Raise, unpause, upgrade, set update.
     function delays() internal pure returns (uint256[4] memory) {
-        return [uint256(48 hours), 48 hours, 7 days, 6 hours];
+        return [uint256(48 hours), 48 hours, 48 hours, 6 hours];
     }
 
     // -- helpers
@@ -500,7 +599,7 @@ abstract contract BaseTest is Test {
         vm.prank(by);
         if (a.kind == T.PAUSE) minter.pause(nonce, set, s);
         else if (a.kind == T.UNPAUSE) minter.unpause(nonce, a.value, set, s);
-        else if (a.kind == T.MIGRATE) minter.migrate(nonce, a.target, set, s);
+        else if (a.kind == T.UPGRADE_REMOTE) minter.queueUpgrade(nonce, a.target, T.codeIn(a.value), set, s);
         else if (a.kind == T.ADD_MESSENGER) minter.addMessenger(nonce, a.target, set, s);
         else if (a.kind == T.REMOVE_MESSENGER) minter.removeMessenger(nonce, a.target, set, s);
         else if (a.kind == T.ADD_TOKEN) minter.addToken(nonce, asset, t, set, s);
@@ -508,25 +607,22 @@ abstract contract BaseTest is Test {
         vm.chainId(LOCAL);
     }
 
-    /// @dev A minter deployed on BNB to take over from `old`.
-    function replacement(BridgeMinter old) internal returns (BridgeMinter next) {
-        T.ValidatorSet memory none;
-        vm.chainId(REMOTE);
-        next = new BridgeMinter(
-            none, address(hub), address(custody), LOCAL, address(old), new T.Token[](0), delays()
-        );
-        vm.chainId(LOCAL);
+    /// @dev Votes for new code on BNB, carries it, waits, puts it into effect and confirms it on SteemVM.
+    function upgradeRemote(address target, address code, uint256[] memory w) internal returns (uint256 n) {
+        n = vote(T.UPGRADE_REMOTE, target, uint160(code), w);
+        carry(n);
+        vm.warp(block.timestamp + 48 hours);
+        vm.prank(messenger);
+        minter.applyUpgrade();
+        confirmAction(n, messenger, w);
     }
 
-    /// @dev Votes, carries, waits and finishes a migration to `next`, and confirms it on SteemVM.
-    function migrateTo(BridgeMinter next, uint256[] memory w) internal returns (uint256 n) {
-        n = vote(T.MIGRATE, address(next), 0, w);
-        carry(n);
-        vm.warp(block.timestamp + 7 days);
-        vm.prank(messenger);
-        minter.applySetting(N(n));
-        confirmAction(n, messenger, w);
-        minter = next;
+    /// @dev Votes for new code on SteemVM, waits and puts it into effect.
+    function upgradeLocal(address target, address code, uint256[] memory w) internal returns (uint256 n) {
+        n = vote(T.UPGRADE_LOCAL, target, uint160(code), w);
+        vm.warp(block.timestamp + 48 hours);
+        vm.prank(vals[0].signer);
+        hub.applyVote(n);
     }
 
     /// @dev Queues a signed set on BNB, waits, and puts it into effect.

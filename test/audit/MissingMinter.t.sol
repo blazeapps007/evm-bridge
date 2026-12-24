@@ -63,7 +63,7 @@ contract MissingMinterTest is BaseTest {
         minter.updateValidatorSet(next, cur, s);
         T.Token[] memory none = new T.Token[](0);
         vm.expectRevert(BridgeMinter.BadSet.selector);
-        new BridgeMinter(next, bob, bob, REMOTE, A0, none, [uint256(1), 1, 1, 1]);
+        this.newMinter(address(this), next, bob, bob, REMOTE, none, [uint256(1), 1, 1, 1]);
     }
 
     // ---- the set
@@ -125,31 +125,18 @@ contract MissingMinterTest is BaseTest {
         assertEq(minter.setBlock(), 700_000);
         BridgeMinter.Snapshot memory v = minter.snapshot(1, 0, 10, new uint256[](0));
         assertFalse(v.paused);
-        assertEq(v.migratedTo, A0);
+        assertEq(v.nextUpgrade.readyAt, 0);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         assertTrue(minter.snapshot(1, 0, 10, new uint256[](0)).paused);
-        BridgeMinter next = replacement(minter);
-        carry(vote(T.MIGRATE, address(next), 0, who(0, 1, 2)));
-        uint256 n = votes.count();
-        vm.warp(block.timestamp + 7 days);
-        vm.prank(messenger);
-        minter.applySetting(N(n));
-        assertEq(minter.snapshot(1, 0, 10, new uint256[](0)).migratedTo, address(next));
-        assertEq(next.snapshot(1, 0, 10, new uint256[](0)).previous, address(minter));
-        assertEq(next.setNonce(), 1);
-    }
-
-    /// A replacement gets its list and set from the old contract only.
-    function test_replacementTakesNoListOrSet() public {
-        T.ValidatorSet memory none;
-        T.ValidatorSet memory set = activeSet();
-        T.Token[] memory empty = new T.Token[](0);
-        T.Token[] memory first = firstTokens();
-        uint256[4] memory d = [uint256(1), 1, 1, 1];
-        vm.expectRevert(BridgeMinter.BadTarget.selector);
-        new BridgeMinter(set, bob, bob, LOCAL, address(minter), empty, d);
-        vm.expectRevert(BridgeMinter.BadTarget.selector);
-        new BridgeMinter(none, bob, bob, LOCAL, address(minter), first, d);
+        address code = address(new BridgeMinter());
+        vm.warp(block.timestamp + 1); // proposed in the second of the pause, it would count as older
+        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
+        carry(n);
+        BridgeMinter.NextUpgrade memory u = minter.snapshot(1, 0, 10, new uint256[](0)).nextUpgrade;
+        assertEq(u.nonce, N(n));
+        assertEq(u.target, address(minter));
+        assertEq(u.code, code);
+        assertEq(u.readyAt, block.timestamp + 48 hours);
     }
 
     // ---- limits
@@ -218,7 +205,7 @@ contract MissingMinterTest is BaseTest {
 
     /// Settings of another kind can't come in through queueSetting, even fully signed.
     function test_onlySettingsInQueueSetting() public {
-        uint8[8] memory kinds = [T.PAUSE, T.UNPAUSE, T.ADD_MESSENGER, T.REMOVE_MESSENGER, T.MIGRATE, T.ADD_TOKEN, uint8(0), T.ADD_RPC];
+        uint8[8] memory kinds = [T.PAUSE, T.UNPAUSE, T.ADD_MESSENGER, T.REMOVE_MESSENGER, T.UPGRADE_REMOTE, T.ADD_TOKEN, uint8(0), T.ADD_RPC];
         for (uint256 i; i < kinds.length; ++i) {
             (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), kinds[i], A0, 1);
             vm.expectRevert(BridgeMinter.BadKind.selector);
@@ -246,16 +233,6 @@ contract MissingMinterTest is BaseTest {
         vm.expectRevert(BridgeMinter.NotPaused.selector);
         vm.prank(messenger);
         minter.unpause(at(50), 0, set, s);
-    }
-
-    function test_migrateNeedsAnotherContract() public {
-        address[3] memory bad = [bob, address(wSTEEM), A0];
-        for (uint256 i; i < 3; ++i) {
-            (T.ValidatorSet memory set, T.Sig[] memory s) = act(at(50), T.MIGRATE, bad[i], 0);
-            vm.expectRevert(); // not made to replace this one
-            vm.prank(messenger);
-            minter.migrate(at(50), bad[i], set, s);
-        }
     }
 
     // ---- messenger list
@@ -377,12 +354,6 @@ contract MissingMinterTest is BaseTest {
         deliver(w);
         assertEq(bytes4(x.answer()), REENTRANT);
         assertEq(x.balanceOf(address(vault)), vault.locked(address(x)));
-    }
-
-    function test_vaultControllerMustBeAContract() public {
-        vm.expectRevert(BridgeVault.BadController.selector);
-        vm.prank(address(minter));
-        vault.setController(bob);
     }
 
     // ---- signatures

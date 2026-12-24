@@ -62,18 +62,20 @@ contract MissingCustodyTest is Test {
         c.addAsset(2, address(w), false, 1_000, 400);
     }
 
-    function make(address t0, address t1) internal returns (SvmBridgeCustody) {
+    function make(address t0, address t1) public returns (SvmBridgeCustody) {
         address[] memory a = new address[](2);
         (uint256[] memory caps, uint256[] memory lims) = (new uint256[](2), new uint256[](2));
         (a[0], a[1], caps[0], caps[1], lims[0], lims[1]) = (t0, t1, 1_000, 1_000, 400, 400);
-        return new SvmBridgeCustody(address(this), GOV, 48 hours, a, caps, lims);
+        address code = address(new SvmBridgeCustody());
+        bytes memory init = abi.encodeCall(SvmBridgeCustody.init, (address(this), GOV, 48 hours, a, caps, lims));
+        return SvmBridgeCustody(address(new BridgeProxy(code, address(this), GOV, init)));
     }
 
     function test_onlyTheFirstAssetIsSteem() public {
         vm.expectRevert(SvmBridgeCustody.BadAsset.selector);
-        make(address(tok), address(tok));
+        this.make(address(tok), address(tok));
         vm.expectRevert(SvmBridgeCustody.BadAsset.selector);
-        make(address(0), address(0));
+        this.make(address(0), address(0));
         vm.expectRevert(SvmBridgeCustody.BadAsset.selector);
         c.addAsset(3, address(0), true, 1, 1);
     }

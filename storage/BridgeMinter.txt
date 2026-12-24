@@ -1,0 +1,31 @@
+0/0 vault address
+1/0 svmHub address
+2/0 svmCustody address
+2/20 svmChainId uint64
+3/0 raiseDelay uint256
+4/0 unpauseDelay uint256
+5/0 upgradeDelay uint256
+6/0 setDelay uint256
+7/0 domainSeparator bytes32
+8/0 setNonce uint64
+8/8 setBlock uint64
+9/0 setCarrier address
+10/0 setHash bytes32
+11/0 nextSet struct BridgeMinter.NextSet 96{0/0 hash bytes32; 1/0 nonce uint64; 1/8 readyAt uint64; 2/0 carrier address}
+14/0 paused bool
+14/1 pausedAt uint64
+15/0 lifted uint256
+16/0 nextUpgrade struct BridgeMinter.NextUpgrade 96{0/0 nonce uint256; 1/0 target address; 1/20 readyAt uint64; 2/0 code address}
+19/0 _messengers address[] dynamic_array
+20/0 _messengerIndex mapping(address => uint256)
+21/0 _assetIds uint32[] dynamic_array
+22/0 assets mapping(uint32 => struct BridgeMinter.Asset 160{0/0 token address; 0/20 home bool; 0/21 open bool; 1/0 svmToken address; 2/0 cap uint256; 3/0 dailyLimit uint256; 4/0 minAmount uint256})
+23/0 _known mapping(address => bool)
+24/0 _knownSvm mapping(address => bool)
+25/0 _net mapping(uint32 => struct RollingNet.Window 32{0/0 net mapping(uint256 => int256)})
+26/0 _deliveryIndex mapping(uint256 => uint256)
+27/0 _deliveries struct BridgeMinter.Delivery 128{0/0 id uint256; 1/0 asset uint32; 1/4 to address; 2/0 messenger address; 2/20 blockNumber uint64; 3/0 amount uint256}[] dynamic_array
+28/0 _returns struct BridgeMinter.Return 96{0/0 asset uint32; 0/4 sender address; 1/0 to address; 1/20 blockNumber uint64; 2/0 amount uint256}[] dynamic_array
+29/0 carried mapping(uint256 => struct BridgeMinter.Carried 64{0/0 messenger address; 0/20 blockNumber uint64; 1/0 actionHash bytes32})
+30/0 queued mapping(uint256 => struct BridgeMinter.Queued 96{0/0 kind uint8; 0/1 target address; 0/21 queuedAt uint64; 1/0 readyAt uint64; 2/0 value uint256})
+31/0 lastNonce mapping(bytes32 => uint256)

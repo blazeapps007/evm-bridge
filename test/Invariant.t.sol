@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import "./Base.t.sol";
 
-/// Random mixes of transfers both ways, returns, payouts, repeats, stake changes, limits, pauses, migrations and
+/// Random mixes of transfers both ways, returns, payouts, repeats, stake changes, limits, pauses, upgrades and
 /// time. However they interleave, minted must never exceed locked, custody must hold what it owes, both sides
 /// must agree on the validator set, and the bridge must be able to pause, resume and pay afterwards.
 contract InvariantTest is BaseTest {
@@ -34,11 +34,12 @@ contract InvariantTest is BaseTest {
         f[8] = this.doPause.selector;
         f[9] = this.doResume.selector;
         f[10] = this.doStake.selector;
-        f[11] = this.doMigrate.selector;
+        f[11] = this.doUpgrade.selector;
         f[12] = this.doClaim.selector;
         f[13] = this.doReport.selector;
         targetSelector(FuzzSelector(address(this), f));
         targetContract(address(this));
+        targetSender(makeAddr("fuzzer")); // forge empties its senders' accounts, so it mustn't pick alice
     }
 
     function doOut(uint256 amount, uint8 which, uint256 fee) public {
@@ -160,10 +161,15 @@ contract InvariantTest is BaseTest {
         }
     }
 
-    function doMigrate(uint8 odds) public {
-        if (odds % 8 != 0 || confirmed != minter.returnCount()) return;
-        migrateTo(replacement(minter), who(0, 1, 2, 3));
-        confirmed = 0;
+    /// New code for one contract on either side, in the middle of whatever is going on.
+    function doUpgrade(uint8 which) public {
+        uint256[] memory w = who(0, 1, 2, 3);
+        which %= 32;
+        if (which == 0) upgradeRemote(address(minter), address(new BridgeMinter()), w);
+        else if (which == 1) upgradeRemote(address(vault), address(new BridgeVault()), w);
+        else if (which == 2) upgradeLocal(address(hub), address(new SvmBridgeHub()), w);
+        else if (which == 3) upgradeLocal(address(custody), address(new SvmBridgeCustody()), w);
+        else if (which == 4) upgradeLocal(address(votes), address(new SvmBridgeVotes()), w);
     }
 
     /// Whatever happened, the validators can stop the bridge, start it again and move funds both ways.
@@ -207,7 +213,7 @@ contract InvariantTest is BaseTest {
         uint32[] memory all = custody.assets();
         for (uint256 k; k < all.length; ++k) {
             uint32 a = all[k];
-            uint256 fees = book.validatorPool(a) + book.owed(treasury, a) + (a == T.STEEM ? book.rewardPool() : 0);
+            uint256 fees = book.validatorPool(a) + book.owed(treasury, a);
             for (uint256 i; i < vals.length; ++i) {
                 fees += book.owed(vals[i].op, a);
             }

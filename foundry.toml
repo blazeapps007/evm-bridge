@@ -12,6 +12,7 @@ optimizer_runs = 1 # smallest code: the hub is close to the 24 KB limit
 via_ir = true
 bytecode_hash = "none"
 cbor_metadata = false
+extra_output = ["storageLayout"] # for check-storage.sh
 remappings = ["@openzeppelin/=lib/openzeppelin-contracts/", "forge-std/=lib/forge-std/src/"]
 fs_permissions = [{ access = "read", path = "../../oracle/evmbridge" }, { access = "read-write", path = "./out" }]
 

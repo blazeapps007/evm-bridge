@@ -132,11 +132,11 @@ contract TokensTest is BaseTest {
         T.Token[] memory l = firstTokens();
         l[2].cap += 1;
         vm.expectRevert(SvmBridgeTokens.BadToken.selector);
-        new SvmBridgeTokens(address(hub), custody, REMOTE, address(minter), l);
+        this.newTokens(address(hub), custody, address(vault), l);
         l = firstTokens();
         l[2].token = address(extra);
         vm.expectRevert(SvmBridgeTokens.BadToken.selector);
-        new SvmBridgeTokens(address(hub), custody, REMOTE, address(minter), l);
+        this.newTokens(address(hub), custody, address(vault), l);
     }
 
     // -- a token from SteemVM

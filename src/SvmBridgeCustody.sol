@@ -6,14 +6,15 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {BridgeTypes} from "./lib/BridgeTypes.sol";
 import {RollingNet} from "./lib/RollingNet.sol";
+import {Upgradable} from "./Upgradable.sol";
 import {WrappedToken} from "./WrappedToken.sol";
 
 /// @title Holds everything locked on SteemVM: STEEM, SBD, SHERPA, later tokens and the fees.
 /// Tokens whose home is BNB Chain are wrapped here: it mints them on arrival and burns them on the way out.
 /// It obeys one controller, the hub. Only the gov module address, which has no private key, can change
-/// the controller, so that takes a chain upgrade. The caps and daily limits are enforced here, so a bug
-/// in the hub can't release more than a day's limit.
-contract SvmBridgeCustody is ReentrancyGuard {
+/// the controller, so that takes a chain upgrade. The caps and daily limits, if validators set any, are enforced
+/// here.
+contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
     using SafeERC20 for IERC20;
     using RollingNet for RollingNet.Window;
 
@@ -35,17 +36,17 @@ contract SvmBridgeCustody is ReentrancyGuard {
 
     uint256 internal constant PAYOUT_GAS = 100_000;
 
-    address public immutable gov;
-    uint256 public immutable raiseDelay;
-
+    // Storage: add new variables at the end only.
+    address public gov;
+    uint256 public raiseDelay;
     address public controller;
-    uint256 public lastId; // withdrawal counter; never resets, even if the hub is replaced
+    uint256 public lastId; // withdrawal counter; never resets, whatever happens to the hub
     uint32[] internal _assets;
     mapping(address recipient => uint256) public unclaimed; // STEEM a recipient didn't accept
     mapping(uint32 asset => AssetKind) public kindOf;
     mapping(uint32 asset => address) public tokenOf; // zero = STEEM
     mapping(uint32 asset => uint256) public locked; // zero for wrapped tokens
-    mapping(uint32 asset => uint256) public fees; // held for whoever earned them; for STEEM also the rewards
+    mapping(uint32 asset => uint256) public fees; // held for whoever earned them; for STEEM also the messenger fees
     mapping(uint32 asset => Limits) internal _limits;
     mapping(uint32 asset => RollingNet.Window) internal _net; // released minus locked
 
@@ -74,14 +75,14 @@ contract SvmBridgeCustody is ReentrancyGuard {
         _;
     }
 
-    constructor(
+    function init(
         address controller_,
         address gov_,
         uint256 raiseDelay_,
-        address[] memory tokens, // assets 0, 1, …; the first is STEEM
-        uint256[] memory caps,
-        uint256[] memory dailyLimits
-    ) {
+        address[] calldata tokens, // assets 0, 1, …; the first is STEEM
+        uint256[] calldata caps,
+        uint256[] calldata dailyLimits
+    ) external initializer {
         controller = controller_;
         gov = gov_;
         raiseDelay = raiseDelay_;
@@ -90,6 +91,10 @@ contract SvmBridgeCustody is ReentrancyGuard {
             _add(a, tokens[a], a == BridgeTypes.STEEM ? AssetKind.Steem : AssetKind.Home, caps[a], dailyLimits[a]);
         }
         emit ControllerChanged(address(0), controller_);
+    }
+
+    function bridgePart() external pure override returns (bytes32) {
+        return "custody";
     }
 
     /// @notice Accepts a token that validators listed. An asset is added once and never changes its token.
@@ -171,7 +176,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
         emit Claimed(msg.sender, to, amount);
     }
 
-    /// @notice Adds STEEM to the fee balance (a raised messenger fee or a reward top-up).
+    /// @notice Adds STEEM to the fee balance (a raised messenger fee).
     function addFees() external payable onlyController {
         fees[BridgeTypes.STEEM] += msg.value;
     }
