@@ -16,6 +16,9 @@
   "jail_grace_blocks": 14400,
   "messenger_min_balance": "0.005",
   "messenger_reward": "1",
+  "messenger_fee": "0.4",
+  "bridge_fee_bps": 10,
+  "treasury": "0x3d99EEeC9AdffE404d99369507F760291Ff4Aa7B",
   "rewards": "100",
   "rpcs": [
     {"provider": "publicnode", "url": "https://ethereum-sepolia-rpc.publicnode.com"},

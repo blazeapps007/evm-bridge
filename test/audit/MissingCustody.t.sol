@@ -88,7 +88,7 @@ contract MissingCustodyTest is Test {
     function test_unknownAssetRefused() public {
         bytes4 e = SvmBridgeCustody.BadAsset.selector;
         vm.expectRevert(e);
-        c.lock(9, alice, 1, 0);
+        c.lock(9, alice, 1, 0, 0);
         vm.expectRevert(e);
         c.release(9, alice, 1);
         vm.expectRevert(e);
@@ -98,7 +98,7 @@ contract MissingCustodyTest is Test {
     }
 
     function test_dailyLimitRaiseWaits48h() public {
-        c.lock(1, alice, 1_000, 0);
+        c.lock(1, alice, 1_000, 0, 0);
         vm.warp(T0 + 30 hours); // so the lock doesn't count any more
         c.setDailyLimit(1, 700);
         assertEq(c.dailyLimitOf(1), 400);
@@ -166,17 +166,17 @@ contract MissingCustodyTest is Test {
         c.release(2, alice, 200); // exactly the cap
         assertEq(w.totalSupply(), 1_000);
         assertEq(c.locked(2), 0);
-        c.lock(2, alice, 1_000, 0);
+        c.lock(2, alice, 1_000, 0, 0);
         assertEq(w.totalSupply(), 0);
     }
 
     /// What comes in frees the same room on the way out.
     function test_limitIsNet() public {
-        c.lock(1, alice, 1_000, 0);
+        c.lock(1, alice, 1_000, 0, 0);
         assertEq(c.netReleased(1), -1_000);
         c.release(1, alice, 1_000); // more than 400, but net zero
         assertEq(c.netReleased(1), 0);
-        c.lock(1, alice, 500, 0);
+        c.lock(1, alice, 500, 0, 0);
         vm.warp(T0 + 25 hours);
         assertEq(c.netReleased(1), 0);
         vm.expectRevert(SvmBridgeCustody.DailyLimitExceeded.selector);
@@ -186,12 +186,12 @@ contract MissingCustodyTest is Test {
     function test_feesAreCountedAndPaidOnce() public {
         vm.deal(address(this), 100);
         c.addFees{value: 30}();
-        c.lock{value: 57}(0, alice, 50, 7);
-        assertEq(c.fees(), 37);
-        c.payFee(alice, 37);
+        c.lock{value: 57}(0, alice, 50, 0, 7);
+        assertEq(c.fees(0), 37);
+        c.payFee(0, alice, 37);
         assertEq(alice.balance, 37);
         vm.expectRevert();
-        c.payFee(alice, 1); // the 50 locked aren't fees
+        c.payFee(0, alice, 1); // the 50 locked aren't fees
         assertEq(address(c).balance, 50);
         assertEq(c.locked(0), 50);
     }
@@ -200,7 +200,7 @@ contract MissingCustodyTest is Test {
     function test_receiverCantReenter() public {
         Reenterer r = new Reenterer();
         vm.deal(address(this), 1_000);
-        c.lock{value: 210}(0, alice, 200, 10);
+        c.lock{value: 210}(0, alice, 200, 0, 10);
         c.addAsset(3, address(r), true, 1_000, 400);
         r.mint(address(r), 500);
         vm.prank(address(r));
@@ -208,7 +208,7 @@ contract MissingCustodyTest is Test {
         vm.prank(GOV);
         c.setController(address(r)); // worst case: the receiver is the controller
         bytes[3] memory again = [
-            abi.encodeCall(c.release, (0, alice, 1)), abi.encodeCall(c.payFee, (alice, 1)), abi.encodeCall(c.lock, (3, alice, 1, 0))
+            abi.encodeCall(c.release, (0, alice, 1)), abi.encodeCall(c.payFee, (0, alice, 1)), abi.encodeCall(c.lock, (3, alice, 1, 0, 0))
         ];
         for (uint256 i; i < 3; ++i) {
             r.arm(address(c), again[i]);
@@ -217,11 +217,11 @@ contract MissingCustodyTest is Test {
             assertEq(bytes4(r.answer()), REENTRANT);
             r.arm(address(c), again[i]);
             vm.prank(address(r));
-            c.payFee(address(r), 1);
+            c.payFee(0, address(r), 1);
             assertEq(bytes4(r.answer()), REENTRANT);
             r.arm(address(c), again[i]);
             vm.prank(address(r));
-            c.lock(3, address(r), 1, 0);
+            c.lock(3, address(r), 1, 0, 0);
             assertEq(bytes4(r.answer()), REENTRANT);
         }
     }

@@ -137,7 +137,7 @@ contract SvmBridgeVotes {
         if (!_counts(number, a)) revert Expired();
         if (
             kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE
-                || kind == BridgeTypes.SET_MESSENGER_REWARD
+                || kind == BridgeTypes.SET_MESSENGER_REWARD || kind == BridgeTypes.SET_BRIDGE_FEE
         ) {
             if (block.timestamp < a.passedAt + raiseDelay) revert TooEarly();
         }
@@ -269,6 +269,8 @@ contract SvmBridgeVotes {
             if (target == address(0) || value != 0) revert BadAction();
         } else if (kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE || kind == BridgeTypes.SET_MESSENGER_REWARD) {
             if (target != address(0) || value > BridgeTypes.MAX_AMOUNT) revert BadAction();
+        } else if (kind == BridgeTypes.SET_BRIDGE_FEE) {
+            if (target != address(0) || value > BridgeTypes.MAX_BRIDGE_FEE) revert BadAction();
         } else if (kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.REMOVE_RPC) {
             if (target != address(0) || !rpcs.canSet(bytes32(value), kind == BridgeTypes.ADD_RPC)) revert BadAction();
         } else {

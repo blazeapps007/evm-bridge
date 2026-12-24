@@ -58,18 +58,18 @@ contract FlowTest is BaseTest {
         assertEq(id, 1);
         assertEq(before - alice.balance, 103 * ONE);
         assertEq(custody.locked(T.STEEM), 100 * ONE);
-        assertEq(custody.fees(), 3 * ONE);
+        assertEq(custody.fees(0), 3 * ONE);
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         assertEq(wSTEEM.balanceOf(bob), 100 * ONE);
         backed();
         confirmDelivery(id, who(0, 1, 2));
         assertTrue(hub.withdrawal(id).delivered);
-        assertEq(infoOf(messenger).owed, 3 * ONE);
+        assertEq(book.owed(messenger, 0), 3 * ONE);
         vm.prank(vals[0].signer);
-        hub.claimFees(messenger);
+        hub.claimFees(messenger, 0);
         assertEq(messenger.balance, 3 * ONE);
-        assertEq(custody.fees(), 0);
+        assertEq(custody.fees(0), 0);
 
         vm.prank(bob);
         uint256 number = minter.returnTokens(T.STEEM, 40 * ONE, alice);
@@ -97,7 +97,7 @@ contract FlowTest is BaseTest {
         uint256 before = sbd.balanceOf(alice);
         uint256 id = outSbd(alice, bob, 20 * ONE, ONE);
         assertEq(custody.locked(T.SBD), 20 * ONE);
-        assertEq(custody.fees(), ONE);
+        assertEq(custody.fees(0), ONE);
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         assertEq(wSBD.balanceOf(bob), 20 * ONE);
@@ -308,7 +308,7 @@ contract FlowTest is BaseTest {
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.startSetUpdate();
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.leaveMessenger();
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
@@ -325,8 +325,6 @@ contract FlowTest is BaseTest {
         votes.take(1);
         vm.expectRevert(SvmBridgeVotes.OnlyHub.selector);
         votes.carry(1);
-        vm.expectRevert(SvmBridgeHub.NotMessenger.selector);
-        hub.setPayee(bob);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.describeRpc("evil", "https://evil.example");
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
@@ -355,11 +353,11 @@ contract FlowTest is BaseTest {
         vm.deal(bob, 10 * ONE);
         vm.startPrank(bob);
         vm.expectRevert(SvmBridgeCustody.OnlyController.selector);
-        custody.lock{value: 1}(0, bob, 1, 0);
+        custody.lock{value: 1}(0, bob, 1, 0, 0);
         vm.expectRevert(SvmBridgeCustody.OnlyController.selector);
         custody.release(0, bob, 1);
         vm.expectRevert(SvmBridgeCustody.OnlyController.selector);
-        custody.payFee(bob, 1);
+        custody.payFee(0, bob, 1);
         vm.expectRevert(SvmBridgeCustody.OnlyController.selector);
         custody.addFees{value: 1}();
         vm.expectRevert(SvmBridgeCustody.OnlyController.selector);
@@ -476,7 +474,7 @@ contract FlowTest is BaseTest {
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         confirmDelivery(id, who(0, 1, 2));
-        assertEq(infoOf(messenger).owed, 3 * ONE);
+        assertEq(book.owed(messenger, 0), 3 * ONE);
         vm.expectRevert(SvmBridgeHub.AlreadyDone.selector);
         vm.prank(alice);
         hub.raiseMessengerFee{value: ONE}(id);

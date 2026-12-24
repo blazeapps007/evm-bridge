@@ -186,7 +186,7 @@ contract CustodyHalmos is Test {
         vm.deal(address(c), balance);
         vm.deal(caller, 0);
         uint256 locked = c.locked(asset);
-        uint256 fees = c.fees();
+        uint256 fees = c.fees(0);
         uint256 id = c.lastId();
         uint256 cap = c.capOf(asset);
         uint256 lim = c.dailyLimitOf(asset);
@@ -195,7 +195,7 @@ contract CustodyHalmos is Test {
         (bool ok,) = address(c).call(data);
         ok;
         assert(address(c).balance == balance);
-        assert(c.controller() == ctrl && c.locked(asset) == locked && c.fees() == fees && c.lastId() == id);
+        assert(c.controller() == ctrl && c.locked(asset) == locked && c.fees(0) == fees && c.lastId() == id);
         assert(c.capOf(asset) == cap && c.dailyLimitOf(asset) == lim);
     }
 
@@ -207,12 +207,12 @@ contract CustodyHalmos is Test {
         uint256 mine = c.unclaimed(caller);
         uint256 theirs = c.unclaimed(other);
         uint256 locked = c.locked(asset);
-        uint256 fees = c.fees();
+        uint256 fees = c.fees(0);
         vm.prank(caller);
         c.claim(to);
         assert(mine > 0 && to.balance == mine && address(c).balance == balance - mine);
         assert(c.unclaimed(caller) == 0 && c.unclaimed(other) == theirs);
-        assert(c.locked(asset) == locked && c.fees() == fees);
+        assert(c.locked(asset) == locked && c.fees(0) == fees);
     }
 
     /// Gov can change the controller and nothing else.
@@ -220,13 +220,13 @@ contract CustodyHalmos is Test {
         vm.assume(c.controller() != GOV && c.unclaimed(GOV) == 0);
         vm.deal(address(c), balance);
         uint256 locked = c.locked(asset);
-        uint256 fees = c.fees();
+        uint256 fees = c.fees(0);
         uint256 cap = c.capOf(asset);
         bytes memory data = svm.createCalldata("SvmBridgeCustody");
         vm.prank(GOV);
         (bool ok,) = address(c).call(data);
         ok;
-        assert(address(c).balance == balance && c.locked(asset) == locked && c.fees() == fees);
+        assert(address(c).balance == balance && c.locked(asset) == locked && c.fees(0) == fees);
         assert(c.capOf(asset) == cap);
     }
 
@@ -237,11 +237,11 @@ contract CustodyHalmos is Test {
         vm.deal(address(c), balance);
         (uint256 l, uint256 lo) = (c.locked(asset), c.locked(other));
         int256 net = c.netReleased(asset);
-        uint256 fees = c.fees();
+        uint256 fees = c.fees(0);
         vm.prank(c.controller());
         c.release(asset, to, amount);
         assert(amount <= l);
-        assert(c.locked(asset) == l - amount && c.locked(other) == lo && c.fees() == fees);
+        assert(c.locked(asset) == l - amount && c.locked(other) == lo && c.fees(0) == fees);
         assert(address(c).balance == balance - amount && to.balance == amount);
         int256 limit = int256(c.dailyLimitOf(asset));
         assert(c.netReleased(asset) <= limit);
@@ -255,21 +255,21 @@ contract CustodyHalmos is Test {
         vm.assume(ctrl != address(c));
         vm.deal(ctrl, value);
         vm.deal(address(c), 0);
-        (uint256 l, uint256 f, uint256 id) = (c.locked(asset), c.fees(), c.lastId());
+        (uint256 l, uint256 f, uint256 id) = (c.locked(asset), c.fees(0), c.lastId());
         vm.prank(ctrl);
-        uint256 got = c.lock{value: value}(asset, from, amount, fee);
+        uint256 got = c.lock{value: value}(asset, from, amount, 0, fee);
         assert(value == amount + fee && amount != 0);
-        assert(c.locked(asset) == l + amount && c.fees() == f + fee && c.locked(asset) <= c.capOf(asset));
+        assert(c.locked(asset) == l + amount && c.fees(0) == f + fee && c.locked(asset) <= c.capOf(asset));
         assert(got == id + 1 && c.lastId() == got && address(c).balance == value);
     }
 
     /// Fees come only out of the fee balance.
     function check_payFee(uint256 amount, uint256 balance, uint32 asset) public {
         vm.deal(address(c), balance);
-        (uint256 f, uint256 l) = (c.fees(), c.locked(asset));
+        (uint256 f, uint256 l) = (c.fees(0), c.locked(asset));
         vm.prank(c.controller());
-        c.payFee(address(0xBEEF), amount);
-        assert(amount <= f && c.fees() == f - amount && c.locked(asset) == l);
+        c.payFee(0, address(0xBEEF), amount);
+        assert(amount <= f && c.fees(0) == f - amount && c.locked(asset) == l);
         assert(address(c).balance == balance - amount);
     }
 
@@ -375,7 +375,7 @@ contract CustodyFlowHalmos is Test {
     /// nor the net limit.
     function check_tokenLockReleaseRelease(uint128 cap, uint128 lim, uint128 x, uint128 y, uint128 z) public {
         deploy(cap, lim);
-        c.lock(1, USER, x, 0);
+        c.lock(1, USER, x, 0, 0);
         assert(tok.balanceOf(address(c)) == x && c.locked(1) == x && x <= cap);
         c.release(1, address(0xBEEF), y);
         c.release(1, address(0xBEEF), z);
@@ -387,7 +387,7 @@ contract CustodyFlowHalmos is Test {
     /// The same, with the lock more than a day earlier: now the limit alone bounds the releases.
     function check_tokenLimitNextDay(uint128 cap, uint128 lim, uint128 x, uint128 y, uint128 z) public {
         deploy(cap, lim);
-        c.lock(1, USER, x, 0);
+        c.lock(1, USER, x, 0, 0);
         vm.warp(1_800_000_000 + 26 hours);
         c.release(1, address(0xBEEF), y);
         vm.warp(1_800_000_000 + 49 hours);

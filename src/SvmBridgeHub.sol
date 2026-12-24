@@ -8,13 +8,15 @@ import {SvmBridgeSets} from "./SvmBridgeSets.sol";
 import {SvmBridgeRpcs} from "./SvmBridgeRpcs.sol";
 import {SvmBridgeTokens} from "./SvmBridgeTokens.sol";
 import {SvmBridgeVotes} from "./SvmBridgeVotes.sol";
+import {SvmBridgeFees} from "./SvmBridgeFees.sol";
 
 /// @title The SteemVM side of the bridge: transfers, confirmations, signatures and messengers.
 /// It holds no funds (SvmBridgeCustody does), has no owner and can't be upgraded.
 ///
 /// It creates three helpers: SvmBridgeSets (who the validators are and what they weigh), SvmBridgeRpcs (the
-/// shared BNB RPC list) and SvmBridgeVotes (what was proposed and which votes count). SvmBridgeTokens, deployed just before it, holds the accepted tokens. Everything is
-/// counted against the ACTIVE set: the one the BNB contract holds now.
+/// shared BNB RPC list) and SvmBridgeVotes (what was proposed and which votes count). Two more are deployed
+/// just before it: SvmBridgeTokens (the accepted tokens) and SvmBridgeFees (what a transfer costs and who earns
+/// it). Everything is counted against the ACTIVE set: the one the BNB contract holds now.
 contract SvmBridgeHub is ReentrancyGuard {
     // ------------------------------------------------------------------ types
 
@@ -31,12 +33,12 @@ contract SvmBridgeHub is ReentrancyGuard {
         uint64 remoteChainId;
         address minter;
         SvmBridgeTokens tokens;
-        uint256 raiseDelay; // for RPC additions, reward and balance changes
+        SvmBridgeFees feeBook;
+        uint256 raiseDelay; // for RPC additions, fee, reward and balance changes
         uint256 unpauseDelay;
         uint256 setInterval; // least time between validator-set updates
         uint256 jailGraceBlocks; // a jailed validator keeps its weight this long
         uint256 messengerMinBalance;
-        uint256 messengerReward;
     }
 
     struct Withdrawal {
@@ -46,8 +48,9 @@ contract SvmBridgeHub is ReentrancyGuard {
         uint64 createdAt;
         bool delivered;
         address messenger;
-        uint256 amount;
-        uint256 fee;
+        uint256 amount; // what arrives on BNB
+        uint256 bridgeFee; // in the same token
+        uint256 fee; // for the messenger, in STEEM
     }
 
     struct ReturnFact {
@@ -75,9 +78,6 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     struct MessengerInfo {
         MessengerStatus status;
-        address payee;
-        uint256 minFee;
-        uint256 owed;
         uint256 lastVote; // latest vote about it that was carried to BNB
         uint256 openVote; // the one in progress
     }
@@ -96,6 +96,7 @@ contract SvmBridgeHub is ReentrancyGuard {
     SvmBridgeSets public immutable sets;
     SvmBridgeRpcs public immutable rpcs;
     SvmBridgeTokens public immutable tokens;
+    SvmBridgeFees public immutable feeBook;
     SvmBridgeVotes public immutable votes;
     address public immutable gov;
     uint64 public immutable remoteChainId;
@@ -110,8 +111,6 @@ contract SvmBridgeHub is ReentrancyGuard {
     bool public retired;
     uint64 public pausedAt;
     uint256 public messengerMinBalance;
-    uint256 public messengerReward;
-    uint256 public rewardPool;
 
     mapping(uint256 id => Withdrawal) internal _withdrawals;
     mapping(address minter => mapping(uint256 number => ReturnState)) internal _returns;
@@ -126,7 +125,13 @@ contract SvmBridgeHub is ReentrancyGuard {
     // ----------------------------------------------------------------- events
 
     event WithdrawalRequested(
-        uint256 indexed id, uint32 indexed asset, address indexed sender, address to, uint256 amount, uint256 fee
+        uint256 indexed id,
+        uint32 indexed asset,
+        address indexed sender,
+        address to,
+        uint256 amount,
+        uint256 bridgeFee,
+        uint256 fee
     );
     event MessengerFeeRaised(uint256 indexed id, uint256 fee);
     event Signed(bytes32 indexed digest, address indexed signer, uint256 weight);
@@ -137,8 +142,8 @@ contract SvmBridgeHub is ReentrancyGuard {
     event ActionPassed(uint256 indexed number);
     event ActionApplied(uint256 indexed number);
     event ActionCarried(uint256 indexed number, address indexed messenger);
-    event MessengerChanged(address indexed messenger, MessengerStatus status, uint256 minFee, address payee);
-    event FeesClaimed(address indexed messenger, address indexed payee, uint256 amount);
+    event MessengerChanged(address indexed messenger, MessengerStatus status);
+    event FeesClaimed(address indexed account, uint32 indexed asset, address indexed payee, uint256 amount);
     event RewardsFunded(address indexed from, uint256 amount);
     event Paused();
     event Unpaused();
@@ -180,18 +185,19 @@ contract SvmBridgeHub is ReentrancyGuard {
         minter = c.minter;
         knownMinter[c.minter] = true;
         tokens = c.tokens;
+        feeBook = c.feeBook;
         votes = new SvmBridgeVotes(c.custody, sets, rpcs, c.tokens, c.raiseDelay);
         unpauseDelay = c.unpauseDelay;
         setInterval = c.setInterval;
         messengerMinBalance = c.messengerMinBalance;
-        messengerReward = c.messengerReward;
     }
 
     // ------------------------------------------------------------------ users
 
-    /// @notice Sends a listed token to `to` on BNB Chain (asset 0 = STEEM, 1 = SBD, 2 = SHERPA). For STEEM,
-    /// msg.value is the amount plus the messenger fee. For the others it is the fee, and the caller first
-    /// approves the custody contract, except for wrapped tokens, which are burned.
+    /// @notice Sends a listed token to `to` on BNB Chain (asset 0 = STEEM, 1 = SBD, 2 = SHERPA). The bridge fee
+    /// comes off `amount`, and the messenger fee is STEEM on top; `feeBook.quote` gives both. For STEEM,
+    /// msg.value is the amount plus the messenger fee. For the others it is the messenger fee, and the caller
+    /// first approves the custody contract, except for wrapped tokens, which are burned.
     /// There is no refund: a signed withdrawal stays valid until it's delivered.
     function bridgeOut(uint32 asset, address to, uint256 amount, uint256 messengerFee)
         external
@@ -202,10 +208,12 @@ contract SvmBridgeHub is ReentrancyGuard {
         returns (uint256 id)
     {
         tokens.checkOut(asset, to, amount, minter);
-        id = custody.lock{value: msg.value}(asset, msg.sender, amount, messengerFee);
+        uint256 bridgeFee = feeBook.charge(amount, messengerFee);
+        amount -= bridgeFee;
+        id = custody.lock{value: msg.value}(asset, msg.sender, amount, bridgeFee, messengerFee);
         _withdrawals[id] =
-            Withdrawal(asset, msg.sender, to, uint64(block.timestamp), false, address(0), amount, messengerFee);
-        emit WithdrawalRequested(id, asset, msg.sender, to, amount, messengerFee);
+            Withdrawal(asset, msg.sender, to, uint64(block.timestamp), false, address(0), amount, bridgeFee, messengerFee);
+        emit WithdrawalRequested(id, asset, msg.sender, to, amount, bridgeFee, messengerFee);
     }
 
     function raiseMessengerFee(uint256 id) external payable live notPaused nonReentrant {
@@ -233,7 +241,7 @@ contract SvmBridgeHub is ReentrancyGuard {
     /// @notice Adds STEEM to the pool that pays messengers for carrying set updates and settings.
     function fundRewards() external payable {
         if (retired) revert IsRetired();
-        rewardPool += msg.value;
+        feeBook.fund(msg.value);
         custody.addFees{value: msg.value}();
         emit RewardsFunded(msg.sender, msg.value);
     }
@@ -307,7 +315,9 @@ contract SvmBridgeHub is ReentrancyGuard {
         } else if (kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE) {
             messengerMinBalance = value;
         } else if (kind == BridgeTypes.SET_MESSENGER_REWARD) {
-            messengerReward = value;
+            feeBook.setMessengerReward(value);
+        } else if (kind == BridgeTypes.SET_BRIDGE_FEE) {
+            feeBook.setBridgeFee(value);
         } else {
             revert BadAction(); // the rest take effect here once confirmed on BNB
         }
@@ -340,7 +350,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         }
     }
 
-    /// @notice Confirms deliveries seen on BNB and credits each messenger fee.
+    /// @notice Confirms deliveries seen on BNB and credits its fees.
     function confirmDeliveries(CarriedFact[] calldata facts) external live {
         if (!_isMember(msg.sender)) revert NotValidator();
         for (uint256 i; i < facts.length; ++i) {
@@ -351,7 +361,7 @@ contract SvmBridgeHub is ReentrancyGuard {
             if (!_confirm(keccak256(abi.encode("delivery", f)))) continue;
             w.delivered = true;
             w.messenger = f.messenger;
-            _messengers[f.messenger].owed += w.fee;
+            feeBook.deliveredBy(f.messenger, w.asset, w.bridgeFee, w.fee);
             emit WithdrawalDelivered(f.number, f.messenger, w.fee);
         }
     }
@@ -370,7 +380,7 @@ contract SvmBridgeHub is ReentrancyGuard {
                 _messengerCarried(f.number, kind, target);
                 continue; // no reward: joining and leaving over and over would drain the pool
             }
-            _reward(f.messenger);
+            feeBook.reward(f.messenger);
             if (kind == BridgeTypes.MIGRATE) {
                 minter = target; // unchanged if the vote only cancelled a migration
                 knownMinter[target] = true;
@@ -394,7 +404,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         // The new set may confirm itself, but only what the set before it signed.
         if (!_setSigned[setHash]) revert NotPassed();
         sets.activate(setHash); // refuses anything but the next set
-        _reward(messenger);
+        feeBook.reward(messenger);
     }
 
     // --------------------------------------------------------- validator sets
@@ -411,9 +421,8 @@ contract SvmBridgeHub is ReentrancyGuard {
 
     // --------------------------------------------------------------- messengers
 
-    /// @notice Asks to become a messenger, or changes the fee of one. The messenger is always the validator's own
-    /// operator address. Oracles check its BNB balance before they approve it.
-    function registerMessenger(uint256 minFee) external live {
+    /// @notice Asks to become a messenger. That is always the validator's own operator address. Oracles check its BNB balance before they approve it.
+    function registerMessenger() external live {
         address op = sets.operatorOf(msg.sender);
         if (!_isMember(msg.sender) || !sets.bonded(op)) revert NotValidator();
         MessengerInfo storage r = _messengers[op];
@@ -424,17 +433,7 @@ contract SvmBridgeHub is ReentrancyGuard {
             r.status = MessengerStatus.Pending;
             r.openVote = votes.proposeMessenger(BridgeTypes.ADD_MESSENGER, op, msg.sender);
         }
-        r.minFee = minFee;
-        emit MessengerChanged(op, r.status, minFee, r.payee);
-    }
-
-    /// @notice Sends a messenger's future fees to another address. Only the operator key itself can do this, so
-    /// a stolen bridge key can't take them.
-    function setPayee(address payee) external live {
-        MessengerInfo storage r = _messengers[msg.sender];
-        if (r.lastVote == 0 && r.openVote == 0) revert NotMessenger();
-        r.payee = payee;
-        emit MessengerChanged(msg.sender, r.status, r.minFee, payee);
+        emit MessengerChanged(op, r.status);
     }
 
     function leaveMessenger() external live {
@@ -450,16 +449,16 @@ contract SvmBridgeHub is ReentrancyGuard {
         _startRemoval(messenger);
     }
 
-    /// @notice Pays what a messenger has earned to its payee.
-    function claimFees(address messenger) external live notPaused nonReentrant {
-        MessengerInfo storage r = _messengers[messenger];
-        address payee = r.payee == address(0) ? messenger : r.payee;
-        if (msg.sender != messenger && msg.sender != payee && sets.operatorOf(msg.sender) != messenger) revert NotMessenger();
-        uint256 amount = r.owed;
-        if (amount == 0) revert BadAmount();
-        r.owed = 0;
-        custody.payFee(payee, amount);
-        emit FeesClaimed(messenger, payee, amount);
+    /// @notice Pays what an account has earned in one token: a messenger, a validator (its operator address) or
+    /// the treasury. It always goes to that account's own payee, so any validator may start it.
+    function claimFees(address account, uint32 asset) external live notPaused nonReentrant {
+        (address payee, uint256 amount) = feeBook.take(account, asset);
+        if (
+            msg.sender != account && msg.sender != payee && sets.operatorOf(msg.sender) != account
+                && !_isMember(msg.sender)
+        ) revert NotValidator();
+        custody.payFee(asset, payee, amount);
+        emit FeesClaimed(account, asset, payee, amount);
     }
 
     // -------------------------------------------------------------------- gov
@@ -585,7 +584,7 @@ contract SvmBridgeHub is ReentrancyGuard {
         if (r.status != MessengerStatus.Listed && r.status != MessengerStatus.Pending && !retry) revert NotMessenger();
         r.status = MessengerStatus.Leaving;
         r.openVote = votes.proposeMessenger(BridgeTypes.REMOVE_MESSENGER, op, msg.sender);
-        emit MessengerChanged(op, r.status, r.minFee, r.payee);
+        emit MessengerChanged(op, r.status);
     }
 
     function _messengerCarried(uint256 number, uint8 kind, address messenger) private {
@@ -594,12 +593,6 @@ contract SvmBridgeHub is ReentrancyGuard {
         r.lastVote = number;
         if (number != r.openVote) return; // a newer request is in progress
         r.status = kind == BridgeTypes.ADD_MESSENGER ? MessengerStatus.Listed : MessengerStatus.None;
-        emit MessengerChanged(messenger, r.status, r.minFee, r.payee);
-    }
-
-    function _reward(address messenger) private {
-        uint256 amount = messengerReward < rewardPool ? messengerReward : rewardPool;
-        rewardPool -= amount;
-        _messengers[messenger].owed += amount;
+        emit MessengerChanged(messenger, r.status);
     }
 }

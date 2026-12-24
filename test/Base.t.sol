@@ -11,6 +11,7 @@ import {SvmBridgeSets} from "../src/SvmBridgeSets.sol";
 import {SvmBridgeRpcs} from "../src/SvmBridgeRpcs.sol";
 import {SvmBridgeTokens} from "../src/SvmBridgeTokens.sol";
 import {SvmBridgeVotes} from "../src/SvmBridgeVotes.sol";
+import {SvmBridgeFees} from "../src/SvmBridgeFees.sol";
 import {BridgeMinter} from "../src/BridgeMinter.sol";
 import {BridgeVault} from "../src/BridgeVault.sol";
 import {WrappedToken} from "../src/WrappedToken.sol";
@@ -139,6 +140,7 @@ abstract contract BaseTest is Test {
     SvmBridgeRpcs rpcs;
     SvmBridgeTokens tokens;
     SvmBridgeVotes votes;
+    SvmBridgeFees book;
     BridgeMinter minter;
     BridgeVault vault;
     WrappedToken wSTEEM;
@@ -147,6 +149,10 @@ abstract contract BaseTest is Test {
     address alice = makeAddr("alice");
     address bob = makeAddr("bob");
     address messenger;
+    address treasury = makeAddr("treasury");
+    // Most tests are about something else and run without fees; Fees.t.sol and Invariant.t.sol set the real ones.
+    uint256 bridgeFeeBps;
+    uint256 messengerFee;
 
     function stakeTable() internal virtual returns (uint256[] memory s) {
         s = new uint256[](5); // weights equal stakes: 7499 and 7500 are both reachable
@@ -198,9 +204,9 @@ abstract contract BaseTest is Test {
     function deployAll() internal {
         sbd = new MockToken("SBD", "SBD", 18);
         sherpa = new MockToken("Sherpa", "SHERPA", 18);
-        // The four addresses depend on each other, so predict them. "bsc-deployer" is a separate account,
+        // The addresses depend on each other, so predict them. "bsc-deployer" is a separate account,
         // as on the real remote chain.
-        address hubAddr = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 2);
+        address hubAddr = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 3);
         address minterAddr = vm.computeCreateAddress(bscDeployer(), vm.getNonce(bscDeployer()));
         T.Token[] memory list = firstTokens();
         address[] memory a = new address[](list.length);
@@ -211,18 +217,19 @@ abstract contract BaseTest is Test {
         }
         custody = new SvmBridgeCustody(hubAddr, GOV, 48 hours, a, caps, limits);
         tokens = new SvmBridgeTokens(hubAddr, custody, REMOTE, minterAddr, list);
+        book = new SvmBridgeFees(hubAddr, treasury, bridgeFeeBps, messengerFee, 2 * ONE);
         SvmBridgeHub.Config memory c;
         c.custody = custody;
         c.gov = GOV;
         c.remoteChainId = REMOTE;
         c.minter = minterAddr;
         c.tokens = tokens;
+        c.feeBook = book;
         c.raiseDelay = 48 hours;
         c.unpauseDelay = 48 hours;
         c.setInterval = 24 hours;
         c.jailGraceBlocks = 14_400;
         c.messengerMinBalance = 5e15;
-        c.messengerReward = 2 * ONE;
         hub = new SvmBridgeHub(c, rpcList());
         assertEq(address(hub), hubAddr);
         sets = hub.sets();
@@ -557,7 +564,7 @@ abstract contract BaseTest is Test {
     /// @dev Full join: ask on the hub, validators approve, the messenger carries its own approval.
     function joinMessenger(uint256 i) internal {
         vm.prank(vals[i].signer);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         uint256 number = votes.count();
         voteOpen(number, who(0, 1, 2));
         carryBy(number, vals[i].op);
@@ -576,15 +583,16 @@ abstract contract BaseTest is Test {
     }
 
     function backed() internal view {
-        assertGe(address(custody).balance, custody.locked(T.STEEM) + custody.fees(), "STEEM missing");
+        assertGe(address(custody).balance, custody.locked(T.STEEM) + custody.fees(0), "STEEM missing");
         SvmBridgeTokens.Listed[] memory l = tokens.listed();
         for (uint256 i; i < l.length; ++i) {
             SvmBridgeTokens.Row memory r = l[i].row;
             if (r.info.chainId == LOCAL) {
                 assertLe(ERC20(r.remoteToken).totalSupply(), custody.locked(l[i].asset), "minted on BNB, not locked");
                 if (l[i].asset == T.STEEM) continue;
-                assertGe(ERC20(r.svmToken).balanceOf(address(custody)), custody.locked(l[i].asset), "token missing");
+                assertGe(ERC20(r.svmToken).balanceOf(address(custody)), custody.locked(l[i].asset) + custody.fees(l[i].asset), "token missing");
             } else {
+                assertGe(ERC20(r.svmToken).balanceOf(address(custody)), custody.fees(l[i].asset), "fees missing");
                 assertLe(ERC20(r.svmToken).totalSupply(), vault.locked(r.remoteToken), "minted on SteemVM, not locked");
                 assertGe(ERC20(r.remoteToken).balanceOf(address(vault)), vault.locked(r.remoteToken), "vault short");
             }

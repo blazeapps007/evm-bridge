@@ -15,13 +15,14 @@ contract InvariantTest is BaseTest {
     MockToken usdt;
 
     function setUp() public override {
+        (bridgeFeeBps, messengerFee) = (10, 4 * ONE / 10);
         super.setUp();
         usdt = new MockToken("Tether USD", "USDT", 6);
         usdt.mint(alice, 1e15);
         vm.prank(alice);
         usdt.approve(address(vault), type(uint256).max);
         usdtId = addToken(T.Token(REMOTE, address(usdt), 6, "Tether USD", "USDT", 20_000e6, 5_000e6, 1e6));
-        bytes4[] memory f = new bytes4[](12);
+        bytes4[] memory f = new bytes4[](14);
         f[0] = this.doOut.selector;
         f[1] = this.doDeliver.selector;
         f[2] = this.doReturn.selector;
@@ -34,12 +35,14 @@ contract InvariantTest is BaseTest {
         f[9] = this.doResume.selector;
         f[10] = this.doStake.selector;
         f[11] = this.doMigrate.selector;
+        f[12] = this.doClaim.selector;
+        f[13] = this.doReport.selector;
         targetSelector(FuzzSelector(address(this), f));
         targetContract(address(this));
     }
 
     function doOut(uint256 amount, uint8 which, uint256 fee) public {
-        fee = bound(fee, 0, 5 * ONE);
+        fee = bound(fee, book.messengerFee(), 6 * ONE);
         if (which % 4 == 0) {
             openIds.push(outSbd(alice, bob, bound(amount, ONE / 10, 50 * ONE), fee));
         } else if (which % 4 == 1) {
@@ -51,6 +54,20 @@ contract InvariantTest is BaseTest {
         } else {
             openIds.push(outSteem(alice, bob, bound(amount, ONE, 5_000 * ONE), fee));
         }
+    }
+
+    /// Anyone who may have earned something: a validator, or the treasury.
+    function doClaim(uint256 who_, uint256 asset, uint256 by) public {
+        who_ = who_ % (vals.length + 1);
+        address account = who_ == vals.length ? treasury : vals[who_].op;
+        uint32[] memory all = custody.assets();
+        vm.prank(vals[by % vals.length].signer);
+        hub.claimFees(account, all[asset % all.length]);
+    }
+
+    function doReport(uint256 i, uint256 fee) public {
+        vm.prank(vals[i % vals.length].signer);
+        book.reportFee(bound(fee, 1, 5 * ONE));
     }
 
     function doDeposit(uint256 amount) public {
@@ -168,7 +185,7 @@ contract InvariantTest is BaseTest {
             vm.prank(messenger);
             minter.applySetting(N(n));
         }
-        uint256 id = outSteem(alice, bob, 5 * ONE, 0);
+        uint256 id = outSteem(alice, bob, 6 * ONE, book.messengerFee());
         signWithdrawal(id, who(0, 1, 2, 3));
         deliver(id);
         confirmDelivery(id, who(0, 1, 2, 3));
@@ -187,16 +204,21 @@ contract InvariantTest is BaseTest {
         backed();
         assertEq(minter.setHash(), sets.activeHash(), "the two sides hold different sets");
         assertEq(hub.minter(), address(minter));
-        uint256 fees = hub.rewardPool();
-        (address[] memory list, SvmBridgeHub.MessengerInfo[] memory infos) = hub.messengers();
-        for (uint256 i; i < list.length; ++i) {
-            fees += infos[i].owed;
+        uint32[] memory all = custody.assets();
+        for (uint256 k; k < all.length; ++k) {
+            uint32 a = all[k];
+            uint256 fees = book.validatorPool(a) + book.owed(treasury, a) + (a == T.STEEM ? book.rewardPool() : 0);
+            for (uint256 i; i < vals.length; ++i) {
+                fees += book.owed(vals[i].op, a);
+            }
+            for (uint256 i = 1; i <= custody.lastId(); ++i) {
+                SvmBridgeHub.Withdrawal memory w = hub.withdrawal(i);
+                if (w.delivered) continue;
+                if (a == w.asset) fees += w.bridgeFee;
+                if (a == T.STEEM) fees += w.fee;
+            }
+            assertEq(custody.fees(a), fees, "fees don't add up");
         }
-        for (uint256 i = 1; i <= custody.lastId(); ++i) {
-            SvmBridgeHub.Withdrawal memory w = hub.withdrawal(i);
-            if (!w.delivered) fees += w.fee;
-        }
-        assertEq(custody.fees(), fees, "fees don't add up");
     }
 
     function afterInvariant() public {

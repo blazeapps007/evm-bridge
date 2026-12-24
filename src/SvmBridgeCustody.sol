@@ -8,7 +8,7 @@ import {BridgeTypes} from "./lib/BridgeTypes.sol";
 import {RollingNet} from "./lib/RollingNet.sol";
 import {WrappedToken} from "./WrappedToken.sol";
 
-/// @title Holds everything locked on SteemVM: STEEM, SBD, SHERPA, later tokens and the messenger fees.
+/// @title Holds everything locked on SteemVM: STEEM, SBD, SHERPA, later tokens and the fees.
 /// Tokens whose home is BNB Chain are wrapped here: it mints them on arrival and burns them on the way out.
 /// It obeys one controller, the hub. Only the gov module address, which has no private key, can change
 /// the controller, so that takes a chain upgrade. The caps and daily limits are enforced here, so a bug
@@ -40,12 +40,12 @@ contract SvmBridgeCustody is ReentrancyGuard {
 
     address public controller;
     uint256 public lastId; // withdrawal counter; never resets, even if the hub is replaced
-    uint256 public fees; // STEEM held for messenger fees and rewards
     uint32[] internal _assets;
     mapping(address recipient => uint256) public unclaimed; // STEEM a recipient didn't accept
     mapping(uint32 asset => AssetKind) public kindOf;
     mapping(uint32 asset => address) public tokenOf; // zero = STEEM
     mapping(uint32 asset => uint256) public locked; // zero for wrapped tokens
+    mapping(uint32 asset => uint256) public fees; // held for whoever earned them; for STEEM also the rewards
     mapping(uint32 asset => Limits) internal _limits;
     mapping(uint32 asset => RollingNet.Window) internal _net; // released minus locked
 
@@ -54,7 +54,7 @@ contract SvmBridgeCustody is ReentrancyGuard {
     event Released(uint32 indexed asset, address indexed to, uint256 amount);
     event Unclaimed(address indexed to, uint256 amount);
     event Claimed(address indexed recipient, address indexed to, uint256 amount);
-    event FeePaid(address indexed to, uint256 amount);
+    event FeePaid(uint32 indexed asset, address indexed to, uint256 amount);
     event CapSet(uint32 indexed asset, uint256 value, uint256 effectiveAt);
     event DailyLimitSet(uint32 indexed asset, uint256 value, uint256 effectiveAt);
     event RaisesCancelled();
@@ -101,10 +101,11 @@ contract SvmBridgeCustody is ReentrancyGuard {
         _add(asset, token, home ? AssetKind.Home : AssetKind.Wrapped, cap, dailyLimit);
     }
 
-    /// @notice Locks `amount` from `from` (burns it, if it's a wrapped token) and gives the withdrawal its id.
-    /// For STEEM, msg.value is the amount plus the messenger fee. For tokens it's the fee alone, and `from` must
-    /// have approved this contract unless the token is a wrapped one.
-    function lock(uint32 asset, address from, uint256 amount, uint256 fee)
+    /// @notice Locks `amount` from `from` (burns it, if it's a wrapped token), takes `bridgeFee` of the same
+    /// token on top, and gives the withdrawal its id. For STEEM, msg.value is both plus the messenger fee. For
+    /// tokens it's the messenger fee alone, and `from` must have approved this contract unless the token is a
+    /// wrapped one.
+    function lock(uint32 asset, address from, uint256 amount, uint256 bridgeFee, uint256 messengerFee)
         external
         payable
         onlyController
@@ -112,21 +113,26 @@ contract SvmBridgeCustody is ReentrancyGuard {
         returns (uint256 id)
     {
         AssetKind kind = _known(asset);
-        if (amount == 0 || msg.value != (kind == AssetKind.Steem ? amount + fee : fee)) revert BadAmount();
+        uint256 total = amount + bridgeFee;
+        if (amount == 0 || msg.value != (kind == AssetKind.Steem ? total + messengerFee : messengerFee)) {
+            revert BadAmount();
+        }
         if (kind != AssetKind.Wrapped) {
             if (locked[asset] + amount > capOf(asset)) revert CapExceeded();
             locked[asset] += amount;
         }
-        fees += fee;
+        fees[BridgeTypes.STEEM] += messengerFee;
+        fees[asset] += bridgeFee;
         _net[asset].add(-int256(amount));
         id = ++lastId;
         if (kind == AssetKind.Home) {
             IERC20 token = IERC20(tokenOf[asset]);
             uint256 before = token.balanceOf(address(this));
-            token.safeTransferFrom(from, address(this), amount);
-            if (token.balanceOf(address(this)) - before != amount) revert BadAmount();
+            token.safeTransferFrom(from, address(this), total);
+            if (token.balanceOf(address(this)) - before != total) revert BadAmount();
         } else if (kind == AssetKind.Wrapped) {
-            WrappedToken(tokenOf[asset]).burn(from, amount);
+            WrappedToken(tokenOf[asset]).burn(from, total);
+            if (bridgeFee != 0) WrappedToken(tokenOf[asset]).mint(address(this), bridgeFee);
         }
         emit Locked(id, asset, from, amount);
     }
@@ -167,13 +173,15 @@ contract SvmBridgeCustody is ReentrancyGuard {
 
     /// @notice Adds STEEM to the fee balance (a raised messenger fee or a reward top-up).
     function addFees() external payable onlyController {
-        fees += msg.value;
+        fees[BridgeTypes.STEEM] += msg.value;
     }
 
-    function payFee(address to, uint256 amount) external onlyController nonReentrant {
-        fees -= amount;
-        if (!_send(to, amount, PAYOUT_GAS)) revert TransferFailed();
-        emit FeePaid(to, amount);
+    function payFee(uint32 asset, address to, uint256 amount) external onlyController nonReentrant {
+        AssetKind kind = _known(asset);
+        fees[asset] -= amount;
+        if (kind != AssetKind.Steem) IERC20(tokenOf[asset]).safeTransfer(to, amount);
+        else if (!_send(to, amount, PAYOUT_GAS)) revert TransferFailed();
+        emit FeePaid(asset, to, amount);
     }
 
     /// @notice Lowering is immediate and drops a waiting raise. Raising waits `raiseDelay`.

@@ -2,9 +2,9 @@
 // testnet, makes the keys and sends test transfers.
 //
 //	bridgetool keys   <dir>                      make testnet keys and the node plan
-//	bridgetool deploy <dir>                      custody, token list and hub on SteemVM
+//	bridgetool deploy <dir>                      custody, token list, fees and hub on SteemVM
 //	bridgetool minter <dir>                      start the hub, then the contract on the other chain
-//	bridgetool out    <dir> <symbol> <amount> <fee>  from SteemVM to the other chain
+//	bridgetool out    <dir> <symbol> <amount> <fee>  from SteemVM to the other chain; fee "min" pays the least
 //	bridgetool back   <dir> <symbol> <amount>        from the other chain to SteemVM
 //	bridgetool mock   <dir> <name> <symbol> <decimals> <amount>  a test token on the other chain, for the user
 //	bridgetool replace <dir>                     deploy a contract that can replace the one on the other chain
@@ -69,15 +69,18 @@ type Config struct {
 		From   common.Address `json:"from"`
 		Amount string         `json:"amount"`
 	} `json:"gifts"`
-	RaiseDelay      int64  `json:"raise_delay"` // seconds
-	UnpauseDelay    int64  `json:"unpause_delay"`
-	MigrateDelay    int64  `json:"migrate_delay"`
-	SetDelay        int64  `json:"set_delay"` // from a signed validator set to its use on the other chain
-	SetInterval     int64  `json:"set_interval"`
-	JailGrace       int64  `json:"jail_grace_blocks"`
-	MessengerMin    string `json:"messenger_min_balance"`
-	MessengerReward string `json:"messenger_reward"`
-	Rewards         string `json:"rewards"`
+	RaiseDelay      int64          `json:"raise_delay"` // seconds
+	UnpauseDelay    int64          `json:"unpause_delay"`
+	MigrateDelay    int64          `json:"migrate_delay"`
+	SetDelay        int64          `json:"set_delay"` // from a signed validator set to its use on the other chain
+	SetInterval     int64          `json:"set_interval"`
+	JailGrace       int64          `json:"jail_grace_blocks"`
+	MessengerMin    string         `json:"messenger_min_balance"`
+	MessengerReward string         `json:"messenger_reward"`
+	MessengerFee    string         `json:"messenger_fee"` // until the oracles report the real one
+	BridgeFeeBps    int64          `json:"bridge_fee_bps"`
+	Treasury        common.Address `json:"treasury"`
+	Rewards         string         `json:"rewards"`
 	RPCs            []struct {
 		Provider string `json:"provider"`
 		URL      string `json:"url"`
@@ -103,6 +106,7 @@ type deployment struct {
 	Hub          common.Address   `json:"hub"`
 	Custody      common.Address   `json:"custody"`
 	TokenList    common.Address   `json:"token_list"`
+	Fees         common.Address   `json:"fees"`
 	Minter       common.Address   `json:"minter"`
 	Vault        common.Address   `json:"vault"`
 	Tokens       []common.Address `json:"tokens"`
@@ -496,7 +500,7 @@ func (t *tool) firstTokens() []evmbridge.Token {
 	return out
 }
 
-// deploy puts custody, the token list and the hub on SteemVM. Each needs the
+// deploy puts custody, the token list, the fee book and the hub on SteemVM. Each needs the
 // others' addresses, and the other chain's, so all are worked out first.
 func (t *tool) deploy() error {
 	if t.dep.Hub != (common.Address{}) {
@@ -514,7 +518,8 @@ func (t *tool) deploy() error {
 	if t.dep.RemoteNonce, err = t.remote.c.PendingNonceAt(ctx, me); err != nil {
 		return err
 	}
-	t.dep.Custody, t.dep.TokenList, t.dep.Hub = crypto.CreateAddress(me, n), crypto.CreateAddress(me, n+1), crypto.CreateAddress(me, n+2)
+	t.dep.Custody, t.dep.TokenList = crypto.CreateAddress(me, n), crypto.CreateAddress(me, n+1)
+	t.dep.Fees, t.dep.Hub = crypto.CreateAddress(me, n+2), crypto.CreateAddress(me, n+3)
 	t.dep.Minter = crypto.CreateAddress(me, t.dep.RemoteNonce)
 	t.dep.Vault = crypto.CreateAddress(t.dep.Minter, 1)
 	first := t.firstTokens()
@@ -546,13 +551,17 @@ func (t *tool) deploy() error {
 		RemoteChainId   uint64 //nolint:revive,staticcheck // ABI name
 		Minter          common.Address
 		Tokens          common.Address
+		FeeBook         common.Address
 		RaiseDelay      *big.Int
 		UnpauseDelay    *big.Int
 		SetInterval     *big.Int
 		JailGraceBlocks *big.Int
 
 		MessengerMinBalance *big.Int
-		MessengerReward     *big.Int
+	}
+	if err := t.create(t.local, key, "SvmBridgeFees", t.dep.Fees, t.dep.Hub, t.cfg.Treasury,
+		big.NewInt(t.cfg.BridgeFeeBps), units(t.cfg.MessengerFee), units(t.cfg.MessengerReward)); err != nil {
+		return err
 	}
 	var rpcs []evmbridge.RPC
 	for _, r := range t.cfg.RPCs {
@@ -560,9 +569,9 @@ func (t *tool) deploy() error {
 	}
 	if err := t.create(t.local, key, "SvmBridgeHub", t.dep.Hub, hubConfig{
 		Custody: t.dep.Custody, Gov: gov, RemoteChainId: t.cfg.RemoteChainID, Minter: t.dep.Minter,
-		Tokens: t.dep.TokenList, RaiseDelay: big.NewInt(t.cfg.RaiseDelay),
+		Tokens: t.dep.TokenList, FeeBook: t.dep.Fees, RaiseDelay: big.NewInt(t.cfg.RaiseDelay),
 		UnpauseDelay: big.NewInt(t.cfg.UnpauseDelay), SetInterval: big.NewInt(t.cfg.SetInterval),
-		JailGraceBlocks: big.NewInt(t.cfg.JailGrace), MessengerMinBalance: units(t.cfg.MessengerMin), MessengerReward: units(t.cfg.MessengerReward),
+		JailGraceBlocks: big.NewInt(t.cfg.JailGrace), MessengerMinBalance: units(t.cfg.MessengerMin),
 	}, rpcs); err != nil {
 		return err
 	}
@@ -704,7 +713,11 @@ func (t *tool) out(symbol, amount, fee string) error {
 	}
 	k := key(t.keys.User)
 	me := crypto.PubkeyToAddress(k.PublicKey)
-	value := units(fee)
+	pay, err := t.messengerFee(fee)
+	if err != nil {
+		return err
+	}
+	value := new(big.Int).Set(pay)
 	if x.SvmToken == (common.Address{}) {
 		value.Add(value, v)
 	} else if x.Info.ChainId == t.local.id.Uint64() { // wrapped tokens need no approval
@@ -713,9 +726,34 @@ func (t *tool) out(symbol, amount, fee string) error {
 			return err
 		}
 	}
-	data, _ := evmbridge.HubABI().Pack("bridgeOut", id, me, v, units(fee))
+	data, _ := evmbridge.HubABI().Pack("bridgeOut", id, me, v, pay)
 	_, err = t.local.send(k, &t.dep.Hub, value, data)
 	return err
+}
+
+// messengerFee reads an amount, or asks the fee book for the least that's needed.
+func (t *tool) messengerFee(fee string) (*big.Int, error) {
+	if fee != "min" {
+		return units(fee), nil
+	}
+	book, _, err := t.fees()
+	if err != nil {
+		return nil, err
+	}
+	data, _ := evmbridge.FeesABI().Pack("messengerFee")
+	out, err := t.local.c.CallContract(ctx, ethereum.CallMsg{To: &book, Data: data}, nil)
+	return new(big.Int).SetBytes(out), err
+}
+
+// fees finds the fee book and the treasury.
+func (t *tool) fees() (book, treasury common.Address, err error) {
+	h, err := t.hub(key(t.keys.Validators[0].Bridge))
+	if err != nil {
+		return
+	}
+	data, _ := evmbridge.FeesABI().Pack("treasury")
+	out, err := t.local.c.CallContract(ctx, ethereum.CallMsg{To: &h.Fees, Data: data}, nil)
+	return h.Fees, common.BytesToAddress(out), err
 }
 
 func (t *tool) back(symbol, amount string) error {
@@ -856,7 +894,11 @@ func (t *tool) attack() error {
 	if err != nil {
 		return err
 	}
-	votes := evmbridge.VotesABI()
+	votes, book := evmbridge.VotesABI(), evmbridge.FeesABI()
+	_, treasury, err := t.fees()
+	if err != nil {
+		return err
+	}
 	nonce := new(big.Int).SetUint64(uint64(time.Now().Unix())<<32 | 200) //nolint:gosec // a fresh one
 	fake := evmbridge.Token{ChainId: t.remote.id.Uint64(), Token: from, Decimals: 18, Name: "Fake", Symbol: "FAKE", Cap: units("1"), DailyLimit: units("1"), MinAmount: new(big.Int)}
 	vault, tokens := evmbridge.VaultABI(), evmbridge.TokensABI()
@@ -901,15 +943,26 @@ func (t *tool) attack() error {
 		{t.local, hu, t.dep.Hub, "confirmActions", []any{[]evmbridge.CarriedFact{{Number: big.NewInt(int64(v.Actions)), Messenger: from}}}},
 		{t.local, hu, t.dep.Hub, "confirmSetUpdate", []any{[32]byte(v.ActiveHash), from}},
 		{t.local, hu, t.dep.Hub, "startSetUpdate", nil},
-		{t.local, hu, t.dep.Hub, "registerMessenger", []any{one}},
-		{t.local, hu, t.dep.Hub, "setPayee", []any{from}},
+		{t.local, hu, t.dep.Hub, "registerMessenger", nil},
 		{t.local, hu, t.dep.Hub, "leaveMessenger", nil},
 		{t.local, hu, t.dep.Hub, "dropMessenger", []any{t.keys.Validators[0].Address}},
-		{t.local, hu, t.dep.Hub, "claimFees", []any{t.keys.Validators[0].Address}},
+		{t.local, hu, t.dep.Hub, "claimFees", []any{t.keys.Validators[0].Address, uint32(0)}},
+		{t.local, hu, t.dep.Hub, "claimFees", []any{treasury, uint32(0)}},
+		{t.local, hu, t.dep.Hub, "bridgeOut", []any{uint32(0), from, units("5"), new(big.Int)}},
+		{t.local, book, h.Fees, "reportFee", []any{one}},
+		{t.local, book, h.Fees, "setTreasury", []any{from}},
+		{t.local, book, h.Fees, "deliveredBy", []any{from, uint32(0), one, one}},
+		{t.local, book, h.Fees, "fund", []any{one}},
+		{t.local, book, h.Fees, "reward", []any{from}},
+		{t.local, book, h.Fees, "take", []any{treasury, uint32(0)}},
+		{t.local, book, h.Fees, "setBridgeFee", []any{one}},
+		{t.local, book, h.Fees, "setMessengerReward", []any{one}},
 		{t.local, hu, t.dep.Hub, "start", nil},
 		{t.local, hu, t.dep.Hub, "retire", nil},
 		{t.local, custody.ABI, t.dep.Custody, "release", []any{uint32(0), from, units("1")}},
-		{t.local, custody.ABI, t.dep.Custody, "payFee", []any{from, units("1")}},
+		{t.local, custody.ABI, t.dep.Custody, "payFee", []any{uint32(0), from, units("1")}},
+		{t.local, custody.ABI, t.dep.Custody, "lock", []any{uint32(0), from, one, one, one}},
+		{t.local, custody.ABI, t.dep.Custody, "addFees", nil},
 		{t.local, custody.ABI, t.dep.Custody, "setCap", []any{uint32(0), units("1")}},
 		{t.local, custody.ABI, t.dep.Custody, "setDailyLimit", []any{uint32(0), units("1")}},
 		{t.local, custody.ABI, t.dep.Custody, "setController", []any{from}},
@@ -969,15 +1022,19 @@ func (t *tool) show() error {
 	}
 	u := crypto.PubkeyToAddress(key(t.keys.User).PublicKey)
 	fmt.Printf("user %s, other chain's gas %s\n", u, b(t.remote, u))
-	fmt.Printf("%-8s %24s %24s %24s %24s\n", "token", "user on SteemVM", "user on the other", "custody", "vault")
+	_, treasury, err := t.fees()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%-8s %24s %24s %24s %24s %14s\n", "token", "user on SteemVM", "user on the other", "custody", "vault", "treasury")
 	for id := range uint32(len(list) + 20) { //nolint:gosec // small
 		x, ok := list[id]
 		if !ok {
 			continue
 		}
 		d := x.Info.Decimals
-		fmt.Printf("%-8s %24s %24s %24s %24s\n", x.Info.Symbol, erc(t.local, x.SvmToken, u, d), erc(t.remote, x.RemoteToken, u, d),
-			erc(t.local, x.SvmToken, t.dep.Custody, d), erc(t.remote, x.RemoteToken, t.dep.Vault, d))
+		fmt.Printf("%-8s %24s %24s %24s %24s %14s\n", x.Info.Symbol, erc(t.local, x.SvmToken, u, d), erc(t.remote, x.RemoteToken, u, d),
+			erc(t.local, x.SvmToken, t.dep.Custody, d), erc(t.remote, x.RemoteToken, t.dep.Vault, d), erc(t.local, x.SvmToken, treasury, d))
 	}
 	for _, v := range t.keys.Validators {
 		fmt.Printf("%s %s  remote gas %s, bridge key %s STEEM\n", v.Name, v.Address, b(t.remote, v.Address), b(t.local, crypto.PubkeyToAddress(key(v.Bridge).PublicKey)))
@@ -1071,10 +1128,10 @@ func delivery(h *evmbridge.Hub, v *evmbridge.View, id uint64) ([]byte, int, erro
 }
 
 // race makes two listed messengers deliver the same new transfer: together, or the
-// second as soon as the first is in a block. Exactly one may succeed. The transfer
-// pays no fee, so the messengers of the running oracles leave it alone.
+// second as soon as the first is in a block. Exactly one may succeed. The messengers
+// of the running oracles want it too, so one of them may be first.
 func (t *tool) race(amount string, together bool) error {
-	if err := t.out("steem", amount, "0"); err != nil {
+	if err := t.out("steem", amount, "min"); err != nil {
 		return err
 	}
 	h, err := t.hub(key(t.keys.Validators[0].Bridge))
@@ -1145,6 +1202,12 @@ func (t *tool) race(amount string, together bool) error {
 	}
 	if final, err := t.remote.c.HeaderByNumber(ctx, big.NewInt(-3)); err == nil {
 		fmt.Printf("newest final block: %s\n", final.Number)
+	}
+	if ok == 0 {
+		if _, err := t.remote.c.CallContract(ctx, ethereum.CallMsg{From: crypto.PubkeyToAddress(key(t.keys.Validators[0].Operator).PublicKey), To: &t.dep.Minter, Data: data}, nil); evmbridge.ErrorName(err) == "AlreadyDelivered" {
+			fmt.Println("a running oracle was first, and both of these were refused")
+			return nil
+		}
 	}
 	if ok != 1 {
 		return fmt.Errorf("%d of 2 deliveries succeeded, expected exactly 1", ok)

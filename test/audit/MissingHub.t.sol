@@ -144,7 +144,9 @@ contract MissingHubTest is BaseTest {
         createFails(0, A0, 0, bad);
         createFails(11, A0, 0, bad);
         createFails(19, A0, 0, bad);
-        createFails(24, A0, 0, bad);
+        createFails(T.SET_BRIDGE_FEE, A0, T.MAX_BRIDGE_FEE + 1, bad);
+        createFails(T.SET_BRIDGE_FEE, bob, 1, bad);
+        createFails(25, A0, 0, bad);
         assertEq(votes.count(), 1);
     }
 
@@ -215,7 +217,7 @@ contract MissingHubTest is BaseTest {
         vm.warp(block.timestamp + 1);
         apply_(a);
         apply_(b);
-        assertEq(hub.messengerReward(), 9 * ONE);
+        assertEq(book.messengerReward(), 9 * ONE);
         assertEq(hub.messengerMinBalance(), 77);
         applyFails(a, SvmBridgeVotes.AlreadyDone.selector);
     }
@@ -367,7 +369,7 @@ contract MissingHubTest is BaseTest {
         deliver(a);
         deliver(b);
         confirmDelivery(a, who(0, 1, 2));
-        assertEq(infoOf(messenger).owed, ONE);
+        assertEq(book.owed(messenger, 0), ONE);
         assertEq(hub.withdrawal(a).messenger, messenger);
         SvmBridgeHub.CarriedFact[] memory c = new SvmBridgeHub.CarriedFact[](2);
         (c[0], c[1]) = (SvmBridgeHub.CarriedFact(a, messenger), SvmBridgeHub.CarriedFact(b, messenger));
@@ -375,15 +377,15 @@ contract MissingHubTest is BaseTest {
             as_(i);
             hub.confirmDeliveries(c);
         }
-        assertEq(infoOf(messenger).owed, 2 * ONE); // each fee once
+        assertEq(book.owed(messenger, 0), 2 * ONE); // each fee once
         uint256 n = vote(T.SET_CAP, A0, 5 * ONE, who(0, 1, 2));
         carry(n);
         confirmAction(n, messenger, who(0, 1, 2));
-        assertEq(infoOf(messenger).owed, 4 * ONE);
+        assertEq(book.owed(messenger, 0), 4 * ONE);
         assertTrue(votes.action(n).carried);
         confirmAction(n, messenger, who(3, 4)); // no second reward
-        assertEq(infoOf(messenger).owed, 4 * ONE);
-        assertEq(hub.rewardPool(), 8 * ONE);
+        assertEq(book.owed(messenger, 0), 4 * ONE);
+        assertEq(book.rewardPool(), 8 * ONE);
         vm.prank(bob);
         minter.returnTokens(T.STEEM, 5 * ONE, alice);
         confirmReturn(1, who(0, 1, 2));
@@ -416,7 +418,7 @@ contract MissingHubTest is BaseTest {
         vm.warp(block.timestamp + 24 hours);
         STAKING.set(vals[4].op, 2_000 * ONE, 3);
         newSet();
-        assertEq(infoOf(messenger).owed, 2 * ONE);
+        assertEq(book.owed(messenger, 0), 2 * ONE);
     }
 
     function test_signSetOnlyThePendingOne() public {
@@ -438,7 +440,7 @@ contract MissingHubTest is BaseTest {
         hub.raiseMessengerFee{value: 1}(id + 1);
         hub.raiseMessengerFee{value: 5}(id);
         vm.stopPrank();
-        assertEq(custody.fees(), 5);
+        assertEq(custody.fees(0), 5);
         assertEq(hub.withdrawal(id).fee, 5);
     }
 
@@ -455,21 +457,21 @@ contract MissingHubTest is BaseTest {
             hub.confirmDeliveries(f);
         }
         vm.prank(nobody);
-        hub.claimFees(nobody);
+        hub.claimFees(nobody, 0);
         assertEq(nobody.balance, ONE); // no payee: to itself
         address payee = makeAddr("payee");
         vm.prank(messenger);
-        hub.setPayee(payee);
+        book.setPayee(payee);
         for (uint256 k; k < 2; ++k) {
             id = outSteem(alice, bob, 10 * ONE, ONE);
             signWithdrawal(id, who(0, 1, 2));
             deliver(id);
             confirmDelivery(id, who(0, 1, 2));
             vm.prank(k == 0 ? payee : vals[0].signer);
-            hub.claimFees(messenger);
+            hub.claimFees(messenger, 0);
             assertEq(payee.balance, (k + 1) * ONE);
         }
-        assertEq(custody.fees(), 0);
+        assertEq(custody.fees(0), 0);
     }
 
     // ---- messengers
@@ -479,7 +481,7 @@ contract MissingHubTest is BaseTest {
         vm.expectRevert(SvmBridgeHub.NotMessenger.selector); // never asked
         hub.leaveMessenger();
         as_(1);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         uint256 add = votes.count();
         as_(1);
         hub.leaveMessenger(); // may withdraw a pending request
@@ -487,7 +489,7 @@ contract MissingHubTest is BaseTest {
         assertEq(rem, add + 1);
         as_(1);
         vm.expectRevert(SvmBridgeHub.TooEarly.selector);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         as_(1);
         vm.expectRevert(SvmBridgeHub.NotMessenger.selector); // the removal is still open
         hub.leaveMessenger();
@@ -502,7 +504,7 @@ contract MissingHubTest is BaseTest {
     /// An older approval reported late doesn't undo a newer request.
     function test_lateMessengerReportsDontCount() public {
         as_(1);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         uint256 add = votes.count();
         as_(1);
         hub.leaveMessenger();
@@ -514,7 +516,7 @@ contract MissingHubTest is BaseTest {
         assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.MessengerStatus.None));
         // The other way round: the removal first, then the older approval.
         as_(2);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         add = votes.count();
         as_(2);
         hub.leaveMessenger();
@@ -525,7 +527,7 @@ contract MissingHubTest is BaseTest {
         assertEq(infoOf(vals[2].op).lastVote, rem);
         // Asking again doesn't list it twice.
         as_(2);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         (address[] memory list,) = hub.messengers();
         assertEq(list.length, 3);
     }
@@ -534,7 +536,7 @@ contract MissingHubTest is BaseTest {
         STAKING.jail(vals[1].op); // still in the set
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         as_(1);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
     }
 
     function test_messengerMayApplyVotes() public {
@@ -576,7 +578,7 @@ contract MissingHubTest is BaseTest {
         assertEq(hub.unpauseDelay(), 48 hours);
         assertEq(hub.setInterval(), 24 hours);
         assertEq(hub.messengerMinBalance(), 5e15);
-        assertEq(hub.messengerReward(), 2 * ONE);
+        assertEq(book.messengerReward(), 2 * ONE);
         assertEq(sets.jailGraceBlocks(), 14_400);
         assertEq(custody.gov(), GOV);
         assertEq(custody.raiseDelay(), 48 hours);
@@ -589,7 +591,7 @@ contract MissingHubTest is BaseTest {
         hub.retire();
         bytes4 no = SvmBridgeHub.IsRetired.selector;
         T.Sig memory s;
-        bytes[18] memory calls = [
+        bytes[17] memory calls = [
             abi.encodeCall(hub.raiseMessengerFee, (id)),
             abi.encodeCall(hub.payOut, (address(minter), 1)),
             abi.encodeCall(hub.signWithdrawals, (new uint256[](0), new T.Sig[](0))),
@@ -602,11 +604,10 @@ contract MissingHubTest is BaseTest {
             abi.encodeCall(hub.confirmActions, (new SvmBridgeHub.CarriedFact[](0))),
             abi.encodeCall(hub.confirmSetUpdate, (bytes32(0), messenger)),
             abi.encodeCall(hub.startSetUpdate, ()),
-            abi.encodeCall(hub.registerMessenger, (0)),
-            abi.encodeCall(hub.setPayee, (bob)),
+            abi.encodeCall(hub.registerMessenger, ()),
             abi.encodeCall(hub.leaveMessenger, ()),
             abi.encodeCall(hub.dropMessenger, (messenger)),
-            abi.encodeCall(hub.claimFees, (messenger)),
+            abi.encodeCall(hub.claimFees, (messenger, 0)),
             abi.encodeCall(hub.fundRewards, ())
         ];
         for (uint256 i; i < calls.length; ++i) {
@@ -640,10 +641,10 @@ contract MissingHubTest is BaseTest {
         deliver(id);
         confirmDelivery(id, who(0, 1, 2));
         vm.prank(messenger);
-        hub.setPayee(address(r));
+        book.setPayee(address(r));
         r.arm(address(hub), abi.encodeCall(hub.bridgeOut, (T.STEEM, bob, ONE, 0)));
         vm.prank(messenger);
-        hub.claimFees(messenger);
+        hub.claimFees(messenger, 0);
         assertEq(bytes4(r.answer()), bytes4(keccak256("ReentrancyGuardReentrantCall()")));
     }
 }

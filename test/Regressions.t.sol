@@ -399,16 +399,16 @@ contract RegressionsTest is BaseTest {
             carryBy(n, op);
             confirmAction(n, op, who(0, 1, 2));
         }
-        assertEq(hub.rewardPool(), 100 * ONE);
-        assertEq(infoOf(op).owed, 0);
+        assertEq(book.rewardPool(), 100 * ONE);
+        assertEq(book.owed(op, 0), 0);
         vm.expectRevert(SvmBridgeVotes.TooMany.selector);
         vm.prank(vals[TINY].signer);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         // Carrying a setting is still paid.
         uint256 m = vote(T.SET_CAP, A0, 5 * ONE, who(0, 1, 2));
         carry(m);
         confirmAction(m, messenger, who(0, 1, 2));
-        assertEq(infoOf(messenger).owed, 2 * ONE);
+        assertEq(book.owed(messenger, 0), 2 * ONE);
     }
 
     // -------------------------------------------------------------- M-5, M-14
@@ -696,11 +696,12 @@ contract RegressionsTest is BaseTest {
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         confirmDelivery(id, who(0, 1, 2));
-        vm.expectRevert(SvmBridgeHub.NotMessenger.selector);
         vm.prank(vals[0].signer);
-        hub.setPayee(bob);
+        book.setPayee(bob); // only the bridge key's own, and it earns nothing
+        assertEq(book.payeeOf(messenger), messenger);
+        assertEq(book.payeeOf(vals[0].op), vals[0].op);
         vm.prank(vals[0].signer);
-        hub.claimFees(messenger);
+        hub.claimFees(messenger, 0);
         assertEq(messenger.balance, 7 * ONE);
         assertEq(bob.balance, 0);
     }

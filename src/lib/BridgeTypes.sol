@@ -10,6 +10,7 @@ library BridgeTypes {
     uint256 internal constant FAST_UNPAUSE_THRESHOLD = 9_000;
 
     uint256 internal constant MAX_AMOUNT = type(uint128).max; // keeps sums and signed conversions safe
+    uint256 internal constant MAX_BRIDGE_FEE = 100; // 1%, in hundredths of a percent
     uint256 internal constant MAX_TOKENS = 50; // a migration moves them all in one transaction
 
     // The tokens listed from the start. SvmBridgeTokens has the full list.
@@ -33,6 +34,7 @@ library BridgeTypes {
     uint8 internal constant SET_MESSENGER_REWARD = 21; // hub only
     uint8 internal constant ADD_RPC = 22; // hub only; value = keccak256(abi.encode(provider, url))
     uint8 internal constant REMOVE_RPC = 23; // hub only; value as above
+    uint8 internal constant SET_BRIDGE_FEE = 24; // hub only; value in hundredths of a percent
 
     bytes32 internal constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");

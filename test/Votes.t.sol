@@ -185,7 +185,7 @@ contract VotesTest is BaseTest {
         vm.expectRevert(SvmBridgeHub.IsPaused.selector);
         hub.payOut(address(minter), 1);
         vm.expectRevert(SvmBridgeHub.IsPaused.selector);
-        hub.claimFees(messenger);
+        hub.claimFees(messenger, 0);
         vm.stopPrank();
         // Waiting raises are cancelled on both chains, even after the bridge resumes.
         vm.warp(block.timestamp + 49 hours);
@@ -374,7 +374,7 @@ contract VotesTest is BaseTest {
         hub.fundRewards{value: 1}();
         // The counter carries on under a new controller.
         vm.deal(address(this), ONE);
-        assertEq(custody.lock{value: ONE}(T.STEEM, address(this), ONE, 0), custody.lastId());
+        assertEq(custody.lock{value: ONE}(T.STEEM, address(this), ONE, 0, 0), custody.lastId());
     }
 
     function test_rewards() public {
@@ -383,12 +383,12 @@ contract VotesTest is BaseTest {
         uint256 n = vote(T.SET_CAP, A0, 5 * ONE, who(0, 1, 2));
         carry(n);
         confirmAction(n, messenger, who(0, 1, 2));
-        assertEq(infoOf(messenger).owed, 2 * ONE);
+        assertEq(book.owed(messenger, 0), 2 * ONE);
         n = vote(T.SET_CAP, A0, 4 * ONE, who(0, 1, 2));
         carry(n);
         confirmAction(n, messenger, who(0, 1, 2));
-        assertEq(infoOf(messenger).owed, 3 * ONE); // the pool only had 1 left
-        assertEq(hub.rewardPool(), 0);
+        assertEq(book.owed(messenger, 0), 3 * ONE); // the pool only had 1 left
+        assertEq(book.rewardPool(), 0);
     }
 
     // -- migration

@@ -65,7 +65,7 @@ contract SetsTest is BaseTest {
         minter.deliver(id, T.STEEM, bob, 10 * ONE, set, s);
         signWithdrawal(id, who(3));
         deliver(id);
-        assertEq(infoOf(messenger).owed, 0);
+        assertEq(book.owed(messenger, 0), 0);
     }
 
     function test_smallMoveIsIgnored() public {
@@ -301,12 +301,7 @@ contract SetsTest is BaseTest {
 
     function test_messengerJoinsCarriedByAnother() public {
         vm.prank(vals[1].signer);
-        hub.registerMessenger(ONE);
-        vm.expectRevert(SvmBridgeHub.NotMessenger.selector); // a bridge key can't move the fees
-        vm.prank(vals[1].signer);
-        hub.setPayee(bob);
-        vm.prank(vals[1].op);
-        hub.setPayee(bob);
+        hub.registerMessenger();
         assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.MessengerStatus.Pending));
         uint256 n = votes.count();
         voteOpen(n, who(0, 1, 2));
@@ -317,13 +312,9 @@ contract SetsTest is BaseTest {
         confirmAction(n, messenger, who(0, 1, 2));
         SvmBridgeHub.MessengerInfo memory r = infoOf(vals[1].op);
         assertEq(uint8(r.status), uint8(SvmBridgeHub.MessengerStatus.Listed));
-        assertEq(r.minFee, ONE);
-        assertEq(r.payee, bob);
-        // Changing the fee needs no new approval.
+        // Asking again changes nothing.
         vm.prank(vals[1].signer);
-        hub.registerMessenger(2 * ONE);
-        assertEq(infoOf(vals[1].op).minFee, 2 * ONE);
-        assertEq(infoOf(vals[1].op).payee, bob);
+        hub.registerMessenger();
         assertEq(votes.count(), n);
         assertEq(uint8(statusOf(vals[1].op)), uint8(SvmBridgeHub.MessengerStatus.Listed));
     }
@@ -377,19 +368,19 @@ contract SetsTest is BaseTest {
         assertEq(uint8(statusOf(messenger)), uint8(SvmBridgeHub.MessengerStatus.Leaving));
         vm.expectRevert(SvmBridgeHub.NotValidator.selector); // jailed: can't ask to come back
         vm.prank(vals[0].signer);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
     }
 
     function test_expiredRequestCanBeRepeated() public {
         vm.prank(vals[1].signer);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         uint256 n = votes.count();
         vm.prank(vals[1].signer);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         assertEq(votes.count(), n);
         vm.warp(block.timestamp + 7 days + 1);
         vm.prank(vals[1].signer);
-        hub.registerMessenger(0);
+        hub.registerMessenger();
         assertEq(votes.count(), n + 1);
     }
 
@@ -398,14 +389,14 @@ contract SetsTest is BaseTest {
         signWithdrawal(id, who(0, 1, 2));
         deliver(id);
         confirmDelivery(id, who(0, 1, 2));
-        vm.expectRevert(SvmBridgeHub.NotMessenger.selector);
-        vm.prank(vals[1].signer);
-        hub.claimFees(messenger);
+        vm.expectRevert(SvmBridgeHub.NotValidator.selector);
+        vm.prank(bob);
+        hub.claimFees(messenger, 0);
         vm.prank(messenger);
-        hub.claimFees(messenger);
-        vm.expectRevert(SvmBridgeHub.BadAmount.selector);
+        hub.claimFees(messenger, 0);
+        vm.expectRevert(SvmBridgeFees.BadAmount.selector);
         vm.prank(messenger);
-        hub.claimFees(messenger);
+        hub.claimFees(messenger, 0);
     }
 
     // -- weights
