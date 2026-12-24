@@ -1,0 +1,95 @@
+BridgeProxy pc 68 op 0x3 | Integer Arithmetic Bugs | fallback | BridgeProxy.sol:17 | contract BridgeProxy is Proxy {
+BridgeProxy pc 93 op 0x1 | Integer Arithmetic Bugs | _function_0x2ff028ec | BridgeProxy.sol:17 | contract BridgeProxy is Proxy {
+BridgeProxy pc 178 op 0x1 | Integer Arithmetic Bugs | _function_0x0796fe14 | BridgeProxy.sol:17 | contract BridgeProxy is Proxy {
+BridgeProxy pc 178 op 0x1 | Integer Arithmetic Bugs | _function_0x7f9eb6fb | BridgeProxy.sol:17 | contract BridgeProxy is Proxy {
+BridgeProxy pc 930 op 0xf4 | Delegatecall to user-supplied address | fallback | Proxy.sol:22 | al virtual {
+BridgeVault pc 129 op 0x1 | Integer Arithmetic Bugs | controller() | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+BridgeVault pc 171 op 0x1 | Integer Arithmetic Bugs | _function_0xf5ed047a | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+BridgeVault pc 561 op 0x1 | Integer Arithmetic Bugs | _function_0xcbf9fe5f | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+BridgeVault pc 719 op 0xf1 | External Call To User-Supplied Address | release(address,address,uint256) | SafeERC20.sol:186 | .
+BridgeVault pc 756 op 0x55 | State access after external call | release(address,address,uint256) | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+BridgeVault pc 979 op 0xf1 | External Call To User-Supplied Address | _function_0x7750c9f0 | SafeERC20.sol:224 | ansferFrom(
+BridgeVault pc 979 op 0xf1 | Multiple Calls in a Single Transaction | _function_0x7750c9f0 | SafeERC20.sol:224 | ansferFrom(
+BridgeVault pc 1075 op 0x55 | State access after external call | _function_0x7750c9f0 | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+BridgeVault pc 1259 op 0x1 | Integer Arithmetic Bugs | init(address) | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+BridgeVault pc 1593 op 0x1 | Integer Arithmetic Bugs | onUpgrade() | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+BridgeVault pc 1629 op 0x1 | Integer Arithmetic Bugs | release(address,address,uint256) | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+BridgeVault pc 1629 op 0x1 | Integer Arithmetic Bugs | _function_0x7750c9f0 | BridgeVault.sol:13 | contract BridgeVault is Upgradable, ReentrancyGuard {
+SvmBridgeFees pc 268 op 0x1 | Integer Arithmetic Bugs | _function_0xfe7e05d5 | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 324 op 0x1 | Integer Arithmetic Bugs | _function_0xf5ed047a | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 359 op 0x1 | Integer Arithmetic Bugs | setTreasury(address) | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 390 op 0x3 | Integer Arithmetic Bugs | setTreasury(address) | SvmBridgeFees.sol:82 | msg.sender != treasury
+SvmBridgeFees pc 577 op 0x1 | Integer Arithmetic Bugs | _function_0x998cdf83 | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 599 op 0x3 | Integer Arithmetic Bugs | _function_0x998cdf83 | SvmBridgeFees.sol:57 | msg.sender != hub
+SvmBridgeFees pc 679 op 0x1 | Integer Arithmetic Bugs | _function_0x8e9d6a19 | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 1318 op 0x1 | Integer Arithmetic Bugs | treasury() | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 1978 op 0x1 | Integer Arithmetic Bugs | _function_0x4f6aa42b | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 2053 op 0x1 | Integer Arithmetic Bugs | _function_0x410459ad | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 2168 op 0x1 | Integer Arithmetic Bugs | _function_0x365a86fc | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 2208 op 0x1 | Integer Arithmetic Bugs | _function_0x2dbeb818 | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 3014 op 0x1 | Integer Arithmetic Bugs | _function_0x252210e3 | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 3092 op 0x1 | Integer Arithmetic Bugs | _function_0x22d2d7a6 | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 3122 op 0x1 | Integer Arithmetic Bugs | _function_0x1e1c0997 | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 3177 op 0x1 | Integer Arithmetic Bugs | onUpgrade() | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 3196 op 0x1 | Integer Arithmetic Bugs | _function_0x0136a398 | SvmBridgeFees.sol:20 | contract SvmBridgeFees is Upgradable {
+SvmBridgeFees pc 3233 op 0x3 | Integer Arithmetic Bugs | _function_0x0136a398 | SvmBridgeFees.sol:57 | msg.sender != hub
+SvmBridgeRpcs pc 159 op 0x1 | Integer Arithmetic Bugs | _function_0xf5ed047a | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+SvmBridgeRpcs pc 198 op 0x1 | Integer Arithmetic Bugs | _function_0xd5c65618 | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+SvmBridgeRpcs pc 1395 op 0x1 | Integer Arithmetic Bugs | _function_0x365a86fc | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+SvmBridgeRpcs pc 1434 op 0x1 | Integer Arithmetic Bugs | onUpgrade() | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+SvmBridgeRpcs pc 1452 op 0x1 | Integer Arithmetic Bugs | list() | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+SvmBridgeRpcs pc 1499 op 0x1 | Integer Arithmetic Bugs | list() | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+SvmBridgeRpcs pc 1820 op 0x1 | Integer Arithmetic Bugs | _function_0x000eb066 | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+SvmBridgeRpcs pc 1841 op 0x1 | Integer Arithmetic Bugs | _function_0x0320441e | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+SvmBridgeRpcs pc 1841 op 0x1 | Integer Arithmetic Bugs | setActive(bytes32,bool) | SvmBridgeRpcs.sol:8 | contract SvmBridgeRpcs is Upgradable {
+WrappedToken pc 227 op 0x1 | Integer Arithmetic Bugs | setMinter(address) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 258 op 0x3 | Integer Arithmetic Bugs | setMinter(address) | WrappedToken.sol:19 | msg.sender != minter
+WrappedToken pc 378 op 0x1 | Integer Arithmetic Bugs | allowance(address,address) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 458 op 0x1 | Integer Arithmetic Bugs | _function_0xd505accf | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 507 op 0x57 | Dependence on predictable environment variable | _function_0xd505accf | ERC20Permit.sol:49 | bytes32 s
+WrappedToken pc 544 op 0x1 | Integer Arithmetic Bugs | _function_0xd505accf | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 783 op 0x1 | Integer Arithmetic Bugs | transfer(address,uint256) or many_msg_babbage(bytes1) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 832 op 0x1 | Integer Arithmetic Bugs | burn(address,uint256) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 864 op 0x3 | Integer Arithmetic Bugs | burn(address,uint256) | WrappedToken.sol:19 | msg.sender != minter
+WrappedToken pc 939 op 0x3 | Integer Arithmetic Bugs | burn(address,uint256) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 1523 op 0x1 | Integer Arithmetic Bugs | _function_0x7ecebe00 | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 1579 op 0x1 | Integer Arithmetic Bugs | balanceOf(address) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 1634 op 0x1 | Integer Arithmetic Bugs | mint(address,uint256) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 1666 op 0x3 | Integer Arithmetic Bugs | mint(address,uint256) | WrappedToken.sol:19 | msg.sender != minter
+WrappedToken pc 1736 op 0x1 | Integer Arithmetic Bugs | mint(address,uint256) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 1797 op 0x1 | Integer Arithmetic Bugs | _function_0x3644e515 | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 1831 op 0x1 | Integer Arithmetic Bugs | decimals() or available_assert_time(uint16,uint64) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 1893 op 0x1 | Integer Arithmetic Bugs | gasprice_bit_ether(int128) or transferFrom(address,address,uint256) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 2115 op 0x1 | Integer Arithmetic Bugs | totalSupply() | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 2145 op 0x1 | Integer Arithmetic Bugs | approve(address,uint256) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 2182 op 0x1 | Integer Arithmetic Bugs | minter() | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 2626 op 0x1 | Integer Arithmetic Bugs | transfer(address,uint256) or many_msg_babbage(bytes1) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+WrappedToken pc 2626 op 0x1 | Integer Arithmetic Bugs | gasprice_bit_ether(int128) or transferFrom(address,address,uint256) | WrappedToken.sol:9 | contract WrappedToken is ERC20, ERC20Permit {
+SvmBridgeCustody pc 1097 op 0x1 | Integer Arithmetic Bugs | controller() | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 1138 op 0x1 | Integer Arithmetic Bugs | _function_0xf5ed047a | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 1177 op 0x1 | Integer Arithmetic Bugs | _function_0xef7b7690 | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 1685 op 0x1 | Integer Arithmetic Bugs | _function_0xc764a960 | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 1737 op 0x1 | Integer Arithmetic Bugs | lastId() | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 1767 op 0x1 | Integer Arithmetic Bugs | _function_0xbf4ac3ed | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 2037 op 0x1 | Integer Arithmetic Bugs | _function_0x93fd05e7 | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 2099 op 0x1 | Integer Arithmetic Bugs | setController(address) | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 3391 op 0x1 | Integer Arithmetic Bugs | _function_0x7221143f | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 3977 op 0x1 | Integer Arithmetic Bugs | _function_0x52c423ef | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 4012 op 0x1 | Integer Arithmetic Bugs | _function_0x505bd3da | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 4727 op 0x3 | Integer Arithmetic Bugs | _function_0x4ccb54de | SvmBridgeCustody.sol:74 | msg.sender != controller
+SvmBridgeCustody pc 4917 op 0x1 | Integer Arithmetic Bugs | claim(address) | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 4980 op 0xf1 | External Call To User-Supplied Address | claim(address) | SvmBridgeCustody.sol:282 | assembly ("memory-safe") {
+SvmBridgeCustody pc 4980 op 0xf1 | Transaction Order Dependence | claim(address) | SvmBridgeCustody.sol:282 | assembly ("memory-safe") {
+SvmBridgeCustody pc 4980 op 0xf1 | Unprotected Ether Withdrawal | claim(address) | SvmBridgeCustody.sol:282 | assembly ("memory-safe") {
+SvmBridgeCustody pc 5058 op 0x55 | State access after external call | claim(address) | BridgeTypes.sol:17 | 0
+SvmBridgeCustody pc 5086 op 0x1 | Integer Arithmetic Bugs | _function_0x1dae3aa5 | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 5105 op 0x3 | Integer Arithmetic Bugs | _function_0x1dae3aa5 | SvmBridgeCustody.sol:74 | msg.sender != controller
+SvmBridgeCustody pc 5260 op 0x1 | Integer Arithmetic Bugs | _function_0x19d6150d | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 5279 op 0x3 | Integer Arithmetic Bugs | _function_0x19d6150d | SvmBridgeCustody.sol:74 | msg.sender != controller
+SvmBridgeCustody pc 5321 op 0x1 | Integer Arithmetic Bugs | onUpgrade() | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 5391 op 0x1 | Integer Arithmetic Bugs | gov() | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 5431 op 0x1 | Integer Arithmetic Bugs | _function_0x0f18c851 | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+SvmBridgeCustody pc 5542 op 0x3 | Integer Arithmetic Bugs | _function_0x087b348c | SvmBridgeCustody.sol:74 | msg.sender != controller
+SvmBridgeCustody pc 5937 op 0x57 | Dependence on predictable environment variable | _function_0x52c423ef | SvmBridgeCustody.sol:253 | l.dailyLimitAt != 0 && block.timestamp >= l.dailyLimitAt ? l.nextDailyLimit : l.
+SvmBridgeCustody pc 6093 op 0x57 | Dependence on predictable environment variable | _function_0x1dae3aa5 | SvmBridgeCustody.sol:248 | l.capAt != 0 && block.timestamp >= l.capAt ? l.nextCap : l.cap
+SvmBridgeCustody pc 6167 op 0x57 | Dependence on predictable environment variable | _function_0x15cac119 | SvmBridgeCustody.sol:17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {

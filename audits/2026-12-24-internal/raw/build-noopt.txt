@@ -1,0 +1,21 @@
+solc_version = "0.8.28"
+evm_version = "cancun" # OpenZeppelin 5.7 needs mcopy; SteemVM, BNB Chain and Sepolia have it
+optimizer = false
+optimizer_runs = 1 # smallest code: the hub is close to the 24 KB limit
+via_ir = false
+fs_permissions = [{ access = "read", path = "../../oracle/evmbridge" }, { access = "read-write", path = "./out" }]
+Compiler run successful with warnings:
+| Contract         | Runtime Size (B) | Initcode Size (B) | Runtime Margin (B) | Initcode Margin (B) |
+| BridgeMinter     | 36,844           | 37,357            | -12,268            | 11,795              |
+| BridgeProxy      | 2,371            | 4,196             | 22,205             | 44,956              |
+| BridgeTypes      | 31               | 106               | 24,545             | 49,046              |
+| BridgeVault      | 14,875           | 15,388            | 9,701              | 33,764              |
+| SvmBridgeCustody | 13,657           | 14,170            | 10,919             | 34,982              |
+| SvmBridgeFees    | 10,910           | 11,337            | 13,666             | 37,815              |
+| SvmBridgeHub     | 42,474           | 42,987            | -17,898            | 6,165               |
+| SvmBridgeRpcs    | 7,378            | 7,805             | 17,198             | 41,347              |
+| SvmBridgeSets    | 19,743           | 20,170            | 4,833              | 28,982              |
+| SvmBridgeTokens  | 31,198           | 31,625            | -6,622             | 17,527              |
+| SvmBridgeVotes   | 15,846           | 16,273            | 8,730              | 32,879              |
+| WrappedToken     | 7,917            | 10,745            | 16,659             | 38,407              |
+Error: some contracts exceed the runtime size limit (EIP-170: 24576 bytes)

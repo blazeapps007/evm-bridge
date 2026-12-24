@@ -1,0 +1,347 @@
+package evmbridge
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"math/big"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	gmath "github.com/ethereum/go-ethereum/common/math"
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/signer/core/apitypes"
+)
+
+// Second audit, fuzz targets of the area "oracle".
+
+var eip712 = apitypes.Types{
+	"EIP712Domain":       {{Name: "name", Type: "string"}, {Name: "version", Type: "string"}, {Name: "chainId", Type: "uint256"}, {Name: "verifyingContract", Type: "address"}},
+	"Deliver":            {{Name: "id", Type: "uint256"}, {Name: "asset", Type: "uint32"}, {Name: "to", Type: "address"}, {Name: "amount", Type: "uint256"}},
+	"Action":             {{Name: "nonce", Type: "uint256"}, {Name: "kind", Type: "uint8"}, {Name: "target", Type: "address"}, {Name: "value", Type: "uint256"}},
+	"UpdateValidatorSet": {{Name: "nonce", Type: "uint64"}, {Name: "signers", Type: "address[]"}, {Name: "weights", Type: "uint16[]"}},
+}
+
+func other712(t *testing.T, chain uint64, minter common.Address, typ string, m apitypes.TypedDataMessage) common.Hash {
+	d := apitypes.TypedData{Types: eip712, PrimaryType: typ, Message: m,
+		Domain: apitypes.TypedDataDomain{Name: "SteemVM Bridge", Version: "1", ChainId: (*gmath.HexOrDecimal256)(bigU(chain)), VerifyingContract: minter.Hex()}}
+	h, _, err := apitypes.TypedDataAndHash(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return common.BytesToHash(h)
+}
+
+// The digests against go-ethereum's own EIP-712 code.
+func FuzzAudit2Digest(f *testing.F) {
+	f.Add(uint64(56), []byte{1}, uint64(1), uint32(0), []byte{2}, []byte{3}, uint8(1), uint16(9))
+	f.Fuzz(func(t *testing.T, chain uint64, minter []byte, id uint64, asset uint32, to, amount []byte, kind uint8, w uint16) {
+		m, x := common.BytesToAddress(minter), common.BytesToAddress(to)
+		v := new(big.Int).SetBytes(common.LeftPadBytes(amount, 32)[:32])
+		dom := MinterDomain(chain, m)
+		n := func(b *big.Int) *gmath.HexOrDecimal256 { return (*gmath.HexOrDecimal256)(b) }
+		if Digest(dom, HashDeliver(bigU(id), asset, x, v)) != other712(t, chain, m, "Deliver", apitypes.TypedDataMessage{"id": n(bigU(id)), "asset": n(bigU(uint64(asset))), "to": x.Hex(), "amount": n(v)}) {
+			t.Fatal("deliver")
+		}
+		if Digest(dom, HashAction(bigU(id), kind, x, v)) != other712(t, chain, m, "Action", apitypes.TypedDataMessage{"nonce": n(bigU(id)), "kind": n(bigU(uint64(kind))), "target": x.Hex(), "value": n(v)}) {
+			t.Fatal("action")
+		}
+		s := ValidatorSet{id, []common.Address{m, x}, []uint16{w, uint16(asset)}} //nolint:gosec // fuzz
+		if Digest(dom, HashSet(s)) != other712(t, chain, m, "UpdateValidatorSet", apitypes.TypedDataMessage{"nonce": n(bigU(id)),
+			"signers": []any{m.Hex(), x.Hex()}, "weights": []any{n(bigU(uint64(w))), n(bigU(uint64(s.Weights[1])))}}) {
+			t.Fatal("set")
+		}
+	})
+}
+
+type rawCaller []byte
+
+func (r rawCaller) CallContract(context.Context, ethereum.CallMsg, *big.Int) ([]byte, error) { return r, nil }
+
+// Whatever a provider or node answers, decoding may fail but not panic.
+func FuzzAudit2Decode(f *testing.F) {
+	s := robbed()
+	b, err := minterABI.Methods["snapshot"].Outputs.Pack(s)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(b)
+	f.Add(bytes.Repeat([]byte{0xff}, 200))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		ctx, c := context.Background(), rawCaller(raw)
+		if v, err := read1[minterSnapshot](ctx, c, &minterABI, addr(1), nil, "snapshot", bigU(1), bigU(0), bigU(50), []*big.Int{}); err == nil {
+			st := &remoteState{SetNonce: v.SetNonce, SetBlock: v.SetBlock, SetHash: v.SetHash, Next: v.NextSet, LastPause: v.LastPause.Uint64(),
+				Upgrade: nextUpgrade{Nonce: v.NextUpgrade.Nonce.Uint64()}, Assets: v.Assets, Returns: v.Returned, Deliveries: v.Deliveries, Finalized: 1 << 63}
+			if a, ok := combine([]*remoteState{st, st}); ok {
+				_ = a.view()
+			}
+		}
+		_, _ = read1[SetData](ctx, c, &setsABI, addr(1), nil, "getSet", [32]byte{})
+		_, _ = read1[Action](ctx, c, &votesABI, addr(1), nil, "action", bigU(1))
+		_, _ = read1[Withdrawal](ctx, c, &hubABI, addr(1), nil, "withdrawal", bigU(1))
+		_, _ = read1[[]RPC](ctx, c, &rpcsABI, addr(1), nil, "list")
+		_, _ = read1[[]listedToken](ctx, c, &tokensABI, addr(1), nil, "listed")
+		_, _ = tokenFacts(ctx, c, 56, addr(1))
+		_, _ = feedPrice(ctx, c, addr(1))
+		if out, err := read(ctx, c, &hubABI, addr(1), nil, "signaturesOf", [32]byte{}); err == nil {
+			who, sigs := out[0].([]common.Address), *abi.ConvertType(out[1], new([]Sig)).(*[]Sig)
+			if len(who) == len(sigs) {
+				collectSigs(SetData{Signers: who, Weights: make([]uint16, len(who))}, common.Hash{1}, who, sigs, Threshold)
+			}
+		}
+		_ = explain(dataErr(raw))
+	})
+}
+
+type dataErr []byte
+
+func (dataErr) Error() string    { return "execution reverted" }
+func (d dataErr) ErrorData() any { return hexutil.Encode(d) }
+
+func states(data []byte) []*remoteState {
+	var out []*remoteState
+	next := func() uint64 {
+		if len(data) == 0 {
+			return 0
+		}
+		v := data[0]
+		data = data[1:]
+		return uint64(v % 4)
+	}
+	for range 2 + next()%2 {
+		s := &remoteState{Finalized: 1 + next(), SetNonce: next(), SetBlock: next(), SetHash: common.Hash{byte(next())}, Paused: next() == 0, LastPause: next()} //nolint:gosec // small
+		s.Next = nextSet{Hash: [32]byte{byte(next())}, ReadyAt: next()}                                                                                          //nolint:gosec // small
+		for range next() {
+			s.Returns = append(s.Returns, Return{To: addr(int64(next())), BlockNumber: next(), Amount: bigU(next())}) //nolint:gosec // small
+		}
+		for range next() {
+			s.Deliveries = append(s.Deliveries, Delivery{Id: bigU(next()), To: addr(int64(next())), BlockNumber: next(), Amount: bigU(next())}) //nolint:gosec // small
+		}
+		for range next() {
+			s.Actions = append(s.Actions, carriedAction{Nonce: next(), Block: next(), Hash: common.Hash{byte(next())}}) //nolint:gosec // small
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// Nothing counts that fewer than two providers call final.
+func FuzzAudit2Agreement(f *testing.F) {
+	f.Add([]byte{0, 3, 2, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		all := states(data)
+		a, ok := combine(all)
+		if !ok {
+			return
+		}
+		eq := func(x, y any) bool { p, _ := json.Marshal(x); q, _ := json.Marshal(y); return bytes.Equal(p, q) }
+		for i, x := range a.Returns {
+			n := 0
+			for _, s := range all {
+				if i < len(s.Returns) && eq(s.Returns[i], x) && x.BlockNumber <= s.Finalized {
+					n++
+				}
+			}
+			if n < 2 {
+				t.Fatalf("return %d has %d witnesses", i, n)
+			}
+		}
+		for i, x := range a.Deliveries {
+			n := 0
+			for _, s := range all {
+				if i < len(s.Deliveries) && eq(s.Deliveries[i], x) && x.BlockNumber <= s.Finalized {
+					n++
+				}
+			}
+			if n < 2 {
+				t.Fatalf("delivery %d has %d witnesses", i, n)
+			}
+		}
+		for _, x := range a.Actions {
+			n, twice := 0, false
+			for _, s := range all {
+				same := 0
+				for _, y := range s.Actions {
+					if y.Nonce == x.Nonce && y.Block <= s.Finalized {
+						same++
+					}
+				}
+				twice = twice || same > 1 // O-19, found here
+				for _, y := range s.Actions {
+					if eq(x, y) && y.Block <= s.Finalized {
+						n++
+						break
+					}
+				}
+			}
+			if n < 2 && !twice {
+				t.Fatalf("action with %d witnesses", n)
+			}
+		}
+		if a.Set != nil {
+			n := 0
+			for _, s := range all {
+				if s.SetHash == a.Set.SetHash && s.SetNonce == a.Set.SetNonce && s.SetBlock <= s.Finalized {
+					n++
+				}
+			}
+			if n < 2 {
+				t.Fatal("set")
+			}
+		}
+	})
+}
+
+func FuzzAudit2Text(f *testing.F) {
+	for _, s := range []string{"1.5", "none", "-0.1", "+1", "1_0", "0x1", "56:0x55d398326f99059fF775485246999027B3197955", "a=https://x.y/z,http://1.2.3.4", "0.10%"} {
+		f.Add(s, uint8(18))
+	}
+	f.Fuzz(func(t *testing.T, s string, d uint8) {
+		d %= 19
+		if v, err := ParseUnitsOf(s, d); err == nil {
+			if v.Sign() < 0 {
+				t.Fatal("negative")
+			}
+			w, err := ParseUnitsOf(UnitsOf(v, d), d)
+			if err != nil || w.Cmp(v) != 0 {
+				t.Fatalf("%q is %s and comes back as %v, %v", s, v, w, err)
+			}
+			x, y, _ := strings.Cut(strings.TrimSpace(s), ".")
+			x = strings.TrimPrefix(x, "-") // known: "-" and "-0" are taken as 0
+			if strings.Trim(x, "+0123456789") != "" || strings.Trim(y, "0123456789") != "" {
+				t.Fatalf("%q was taken as a number", s)
+			}
+		}
+		_, _ = ParseLimitOf(s, d)
+		if v, err := parsePercent(s); err == nil && (v.Sign() < 0 || v.Int64() > 100) {
+			t.Fatal("percent")
+		}
+		if list, err := ParseRPCs(s); err == nil {
+			for _, e := range list {
+				if u, err := url.Parse(e.Url); err != nil || u.Host == "" {
+					t.Fatal(e.Url)
+				}
+			}
+			_ = NewRemote(1, addr(1)).Load(list)
+		}
+		_, _, _ = parseTokenID(s)
+		if v, err := feedValue(s); err == nil {
+			_ = feedName(common.BigToHash(v))
+		}
+		_ = RPCID(s, s)
+	})
+}
+
+// The decision functions: no panics, and what must hold for each.
+func FuzzAudit2Decisions(f *testing.F) {
+	f.Add([]byte{1, 2, 3, 4, 5, 6, 7, 8}, uint32(100), uint8(3))
+	f.Fuzz(func(t *testing.T, data []byte, sec uint32, n uint8) {
+		now := time.Now()
+		u := func(i int) uint64 {
+			if len(data) == 0 {
+				return 0
+			}
+			var b [8]byte
+			for k := range b {
+				b[k] = data[(i*8+k)%len(data)]
+			}
+			return binary.BigEndian.Uint64(b[:])
+		}
+		// One messenger at a time, and every turn comes round.
+		var order []common.Address
+		for i := range int64(n % 20) {
+			order = append(order, addr(i))
+		}
+		start := now.Add(-time.Duration(sec) * time.Second)
+		who, left := turn(rank(order, string(data)), start, now, 20*time.Second)
+		if len(order) > 0 && (indexOf(order, who) == len(order) || left <= 0 || left > 20*time.Second) {
+			t.Fatal("turn")
+		}
+		// Actions with any times.
+		a := Action{Kind: uint8(u(0)), CreatedAt: u(1) % (1 << 33), PassedAt: u(2) % (1 << 33), Applied: u(3)%2 == 0, Carried: u(4)%2 == 0, Value: bigU(u(5))} //nolint:gosec // fuzz
+		_ = finished(a)
+		if tooOldForRemote(a, now) && now.Sub(unix(a.CreatedAt)) < remotePauseLife {
+			t.Fatal("too old")
+		}
+		v := &View{Paused: u(6)%2 == 0, PauseNonce: u(7), Lifted: u(8)}
+		b := &bnbView{Paused: u(9)%2 == 0, LastPause: u(10)}
+		if strangeUnpause(v, b) && (!v.Paused || b.Paused) {
+			t.Fatal("unpause")
+		}
+		if !v.Paused && !pauseWanted(v, b, false, map[uint64]Action{1: a}, now) {
+			t.Fatal("an alarm always wants a pause while SteemVM runs")
+		}
+		// Weights: always 10000 in total, and at least 1 each.
+		var stakes []Stake
+		for i := range int(n%40) + 1 {
+			stakes = append(stakes, Stake{addr(int64(i)), bigU(u(i+11)>>1 + 1)})
+		}
+		s, w, err := Weights(stakes)
+		if err != nil {
+			return
+		}
+		sum := 0
+		for _, x := range w {
+			if x == 0 {
+				t.Fatal("zero weight")
+			}
+			sum += int(x)
+		}
+		if sum != TotalWeight || len(s) != len(stakes) {
+			t.Fatalf("sum %d of %d", sum, len(s))
+		}
+		if g := gasOfDelivery(w); g < deliverGas {
+			t.Fatal("gas")
+		}
+		if fee, err := deliveryFee(bigU(u(1)|1), float64(sec), w); err == nil && fee.Sign() <= 0 {
+			t.Fatal("fee")
+		}
+	})
+}
+
+// collectSigs never counts a signature that isn't the member's own.
+func FuzzAudit2Collect(f *testing.F) {
+	f.Add([]byte{1, 2, 3}, uint16(5000), uint16(3000))
+	f.Fuzz(func(t *testing.T, flip []byte, w1, w2 uint16) {
+		digest := crypto.Keccak256Hash(flip)
+		var set SetData
+		var who []common.Address
+		var sigs []Sig
+		good := map[int]bool{}
+		for i := range 4 {
+			k, _ := crypto.ToECDSA(crypto.Keccak256([]byte{byte(i)}))
+			a := crypto.PubkeyToAddress(k.PublicKey)
+			s, _ := SignDigest(k, digest)
+			good[i] = true
+			if i < len(flip) && flip[i] != 0 {
+				s.R[int(flip[i])%32] ^= flip[i]
+				good[i] = false
+			}
+			set.Signers, set.Weights = append(set.Signers, a), append(set.Weights, []uint16{w1, w2, 7, 1}[i])
+			who, sigs = append([]common.Address{a}, who...), append([]Sig{s}, sigs...)
+		}
+		out, total := collectSigs(set, digest, who, sigs, Threshold)
+		sum, last := 0, -1
+		for _, s := range out {
+			i := int(s.Index)
+			if i <= last || !good[i] {
+				t.Fatal("order or a bad signature")
+			}
+			last = i
+			sum += int(set.Weights[i])
+			if a, err := recoverSigner(digest, s); err != nil || a != set.Signers[i] {
+				t.Fatal("signer")
+			}
+		}
+		if sum != total {
+			t.Fatal("weight")
+		}
+	})
+}

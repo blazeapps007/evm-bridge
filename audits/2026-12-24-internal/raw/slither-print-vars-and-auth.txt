@@ -1,0 +1,1120 @@
+'forge clean' running (wd: /sl/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /sl/contracts/evm-bridge)
+INFO:Printers:
+Contract IERC1363
++---------------------+-------------------------+--------------------------+
+| Function            | State variables written | Conditions on msg.sender |
++---------------------+-------------------------+--------------------------+
+| supportsInterface   | []                      | []                       |
+| totalSupply         | []                      | []                       |
+| balanceOf           | []                      | []                       |
+| transfer            | []                      | []                       |
+| allowance           | []                      | []                       |
+| approve             | []                      | []                       |
+| transferFrom        | []                      | []                       |
+| transferAndCall     | []                      | []                       |
+| transferAndCall     | []                      | []                       |
+| transferFromAndCall | []                      | []                       |
+| transferFromAndCall | []                      | []                       |
+| approveAndCall      | []                      | []                       |
+| approveAndCall      | []                      | []                       |
++---------------------+-------------------------+--------------------------+
+
+Contract IERC1967
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
++----------+-------------------------+--------------------------+
+
+Contract IERC5267
++--------------+-------------------------+--------------------------+
+| Function     | State variables written | Conditions on msg.sender |
++--------------+-------------------------+--------------------------+
+| eip712Domain | []                      | []                       |
++--------------+-------------------------+--------------------------+
+
+Contract IERC20Errors
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
++----------+-------------------------+--------------------------+
+
+Contract IERC721Errors
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
++----------+-------------------------+--------------------------+
+
+Contract IERC1155Errors
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
++----------+-------------------------+--------------------------+
+
+Contract ERC1967Utils
++-------------------------------------+------------------------------------------------------+--------------------------+
+| Function                            | State variables written                              | Conditions on msg.sender |
++-------------------------------------+------------------------------------------------------+--------------------------+
+| getImplementation                   | []                                                   | []                       |
+| _setImplementation                  | []                                                   | []                       |
+| upgradeToAndCall                    | []                                                   | []                       |
+| getAdmin                            | []                                                   | []                       |
+| _setAdmin                           | []                                                   | []                       |
+| changeAdmin                         | []                                                   | []                       |
+| getBeacon                           | []                                                   | []                       |
+| _setBeacon                          | []                                                   | []                       |
+| upgradeBeaconToAndCall              | []                                                   | []                       |
+| _checkNonPayable                    | []                                                   | []                       |
+| slitherConstructorConstantVariables | ['ADMIN_SLOT', 'BEACON_SLOT', 'IMPLEMENTATION_SLOT'] | []                       |
++-------------------------------------+------------------------------------------------------+--------------------------+
+
+Contract Proxy
++-----------------+-------------------------+--------------------------+
+| Function        | State variables written | Conditions on msg.sender |
++-----------------+-------------------------+--------------------------+
+| _delegate       | []                      | []                       |
+| _implementation | []                      | []                       |
+| _fallback       | []                      | []                       |
+| fallback        | []                      | []                       |
++-----------------+-------------------------+--------------------------+
+
+Contract IBeacon
++----------------+-------------------------+--------------------------+
+| Function       | State variables written | Conditions on msg.sender |
++----------------+-------------------------+--------------------------+
+| implementation | []                      | []                       |
++----------------+-------------------------+--------------------------+
+
+Contract Initializable
++-------------------------------------+---------------------------+--------------------------+
+| Function                            | State variables written   | Conditions on msg.sender |
++-------------------------------------+---------------------------+--------------------------+
+| _checkInitializing                  | []                        | []                       |
+| _disableInitializers                | []                        | []                       |
+| _getInitializedVersion              | []                        | []                       |
+| _isInitializing                     | []                        | []                       |
+| _initializableStorageSlot           | []                        | []                       |
+| _getInitializableStorage            | []                        | []                       |
+| slitherConstructorConstantVariables | ['INITIALIZABLE_STORAGE'] | []                       |
++-------------------------------------+---------------------------+--------------------------+
+
+Contract ERC20
++----------------------+----------------------------------------------+--------------------------+
+| Function             | State variables written                      | Conditions on msg.sender |
++----------------------+----------------------------------------------+--------------------------+
+| name                 | []                                           | []                       |
+| symbol               | []                                           | []                       |
+| decimals             | []                                           | []                       |
+| totalSupply          | []                                           | []                       |
+| balanceOf            | []                                           | []                       |
+| transfer             | []                                           | []                       |
+| allowance            | []                                           | []                       |
+| approve              | []                                           | []                       |
+| transferFrom         | []                                           | []                       |
+| _msgSender           | []                                           | []                       |
+| _msgData             | []                                           | []                       |
+| _contextSuffixLength | []                                           | []                       |
+| constructor          | ['_name', '_symbol']                         | []                       |
+| name                 | []                                           | []                       |
+| symbol               | []                                           | []                       |
+| decimals             | []                                           | []                       |
+| totalSupply          | []                                           | []                       |
+| balanceOf            | []                                           | []                       |
+| transfer             | ['_balances', '_totalSupply']                | []                       |
+| allowance            | []                                           | []                       |
+| approve              | ['_allowances']                              | []                       |
+| transferFrom         | ['_allowances', '_balances', '_totalSupply'] | []                       |
+| _transfer            | ['_balances', '_totalSupply']                | []                       |
+| _update              | ['_balances', '_totalSupply']                | []                       |
+| _mint                | ['_balances', '_totalSupply']                | []                       |
+| _burn                | ['_balances', '_totalSupply']                | []                       |
+| _approve             | ['_allowances']                              | []                       |
+| _approve             | ['_allowances']                              | []                       |
+| _spendAllowance      | ['_allowances']                              | []                       |
++----------------------+----------------------------------------------+--------------------------+
+
+Contract IERC20
++--------------+-------------------------+--------------------------+
+| Function     | State variables written | Conditions on msg.sender |
++--------------+-------------------------+--------------------------+
+| totalSupply  | []                      | []                       |
+| balanceOf    | []                      | []                       |
+| transfer     | []                      | []                       |
+| allowance    | []                      | []                       |
+| approve      | []                      | []                       |
+| transferFrom | []                      | []                       |
++--------------+-------------------------+--------------------------+
+
+Contract ERC20Permit
++-------------------------------------+-------------------------------------------------------------------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                                                                           | Conditions on msg.sender |
++-------------------------------------+-------------------------------------------------------------------------------------------------------------------+--------------------------+
+| nonces                              | []                                                                                                                | []                       |
+| _useNonce                           | ['_nonces']                                                                                                       | []                       |
+| _useCheckedNonce                    | ['_nonces']                                                                                                       | []                       |
+| constructor                         | ['_cachedChainId', '_cachedDomainSeparator', '_cachedThis', '_hashedName', '_hashedVersion', '_name', '_version'] | []                       |
+| _domainSeparatorV4                  | []                                                                                                                | []                       |
+| _buildDomainSeparator               | []                                                                                                                | []                       |
+| _hashTypedDataV4                    | []                                                                                                                | []                       |
+| eip712Domain                        | []                                                                                                                | []                       |
+| _EIP712Name                         | []                                                                                                                | []                       |
+| _EIP712Version                      | []                                                                                                                | []                       |
+| eip712Domain                        | []                                                                                                                | []                       |
+| permit                              | []                                                                                                                | []                       |
+| nonces                              | []                                                                                                                | []                       |
+| DOMAIN_SEPARATOR                    | []                                                                                                                | []                       |
+| constructor                         | ['_name', '_symbol']                                                                                              | []                       |
+| name                                | []                                                                                                                | []                       |
+| symbol                              | []                                                                                                                | []                       |
+| decimals                            | []                                                                                                                | []                       |
+| totalSupply                         | []                                                                                                                | []                       |
+| balanceOf                           | []                                                                                                                | []                       |
+| transfer                            | ['_balances', '_totalSupply']                                                                                     | []                       |
+| allowance                           | []                                                                                                                | []                       |
+| approve                             | ['_allowances']                                                                                                   | []                       |
+| transferFrom                        | ['_allowances', '_balances', '_totalSupply']                                                                      | []                       |
+| _transfer                           | ['_balances', '_totalSupply']                                                                                     | []                       |
+| _update                             | ['_balances', '_totalSupply']                                                                                     | []                       |
+| _mint                               | ['_balances', '_totalSupply']                                                                                     | []                       |
+| _burn                               | ['_balances', '_totalSupply']                                                                                     | []                       |
+| _approve                            | ['_allowances']                                                                                                   | []                       |
+| _approve                            | ['_allowances']                                                                                                   | []                       |
+| _spendAllowance                     | ['_allowances']                                                                                                   | []                       |
+| name                                | []                                                                                                                | []                       |
+| symbol                              | []                                                                                                                | []                       |
+| decimals                            | []                                                                                                                | []                       |
+| totalSupply                         | []                                                                                                                | []                       |
+| balanceOf                           | []                                                                                                                | []                       |
+| transfer                            | []                                                                                                                | []                       |
+| allowance                           | []                                                                                                                | []                       |
+| approve                             | []                                                                                                                | []                       |
+| transferFrom                        | []                                                                                                                | []                       |
+| _msgSender                          | []                                                                                                                | []                       |
+| _msgData                            | []                                                                                                                | []                       |
+| _contextSuffixLength                | []                                                                                                                | []                       |
+| constructor                         | ['_cachedChainId', '_cachedDomainSeparator', '_cachedThis', '_hashedName', '_hashedVersion', '_name', '_version'] | []                       |
+| permit                              | ['_allowances', '_nonces']                                                                                        | []                       |
+| nonces                              | []                                                                                                                | []                       |
+| DOMAIN_SEPARATOR                    | []                                                                                                                | []                       |
+| slitherConstructorConstantVariables | ['PERMIT_TYPEHASH']                                                                                               | []                       |
++-------------------------------------+-------------------------------------------------------------------------------------------------------------------+--------------------------+
+
+Contract IERC20Metadata
++--------------+-------------------------+--------------------------+
+| Function     | State variables written | Conditions on msg.sender |
++--------------+-------------------------+--------------------------+
+| totalSupply  | []                      | []                       |
+| balanceOf    | []                      | []                       |
+| transfer     | []                      | []                       |
+| allowance    | []                      | []                       |
+| approve      | []                      | []                       |
+| transferFrom | []                      | []                       |
+| name         | []                      | []                       |
+| symbol       | []                      | []                       |
+| decimals     | []                      | []                       |
++--------------+-------------------------+--------------------------+
+
+Contract IERC20Permit
++------------------+-------------------------+--------------------------+
+| Function         | State variables written | Conditions on msg.sender |
++------------------+-------------------------+--------------------------+
+| permit           | []                      | []                       |
+| nonces           | []                      | []                       |
+| DOMAIN_SEPARATOR | []                      | []                       |
++------------------+-------------------------+--------------------------+
+
+Contract SafeERC20
++----------------------------+-------------------------+--------------------------+
+| Function                   | State variables written | Conditions on msg.sender |
++----------------------------+-------------------------+--------------------------+
+| safeTransfer               | []                      | []                       |
+| safeTransferFrom           | []                      | []                       |
+| trySafeTransfer            | []                      | []                       |
+| trySafeTransferFrom        | []                      | []                       |
+| safeIncreaseAllowance      | []                      | []                       |
+| safeDecreaseAllowance      | []                      | []                       |
+| forceApprove               | []                      | []                       |
+| transferAndCallRelaxed     | []                      | []                       |
+| transferFromAndCallRelaxed | []                      | []                       |
+| approveAndCallRelaxed      | []                      | []                       |
+| tryGetDecimals             | []                      | []                       |
+| _safeTransfer              | []                      | []                       |
+| _safeTransferFrom          | []                      | []                       |
+| _safeApprove               | []                      | []                       |
++----------------------------+-------------------------+--------------------------+
+
+Contract Address
++----------------------------+-------------------------+--------------------------+
+| Function                   | State variables written | Conditions on msg.sender |
++----------------------------+-------------------------+--------------------------+
+| sendValue                  | []                      | []                       |
+| functionCall               | []                      | []                       |
+| functionCallWithValue      | []                      | []                       |
+| functionStaticCall         | []                      | []                       |
+| functionDelegateCall       | []                      | []                       |
+| verifyCallResultFromTarget | []                      | []                       |
+| verifyCallResult           | []                      | []                       |
++----------------------------+-------------------------+--------------------------+
+
+Contract Bytes
++------------------------+-------------------------+--------------------------+
+| Function               | State variables written | Conditions on msg.sender |
++------------------------+-------------------------+--------------------------+
+| indexOf                | []                      | []                       |
+| indexOf                | []                      | []                       |
+| lastIndexOf            | []                      | []                       |
+| lastIndexOf            | []                      | []                       |
+| slice                  | []                      | []                       |
+| slice                  | []                      | []                       |
+| splice                 | []                      | []                       |
+| splice                 | []                      | []                       |
+| replace                | []                      | []                       |
+| replace                | []                      | []                       |
+| concat                 | []                      | []                       |
+| toNibbles              | []                      | []                       |
+| equal                  | []                      | []                       |
+| reverseBytes32         | []                      | []                       |
+| reverseBytes16         | []                      | []                       |
+| reverseBytes8          | []                      | []                       |
+| reverseBytes4          | []                      | []                       |
+| reverseBytes2          | []                      | []                       |
+| clz                    | []                      | []                       |
+| _unsafeReadBytesOffset | []                      | []                       |
++------------------------+-------------------------+--------------------------+
+
+Contract Context
++----------------------+-------------------------+--------------------------+
+| Function             | State variables written | Conditions on msg.sender |
++----------------------+-------------------------+--------------------------+
+| _msgSender           | []                      | []                       |
+| _msgData             | []                      | []                       |
+| _contextSuffixLength | []                      | []                       |
++----------------------+-------------------------+--------------------------+
+
+Contract Errors
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
++----------+-------------------------+--------------------------+
+
+Contract LowLevelCall
++---------------------------+-------------------------+--------------------------+
+| Function                  | State variables written | Conditions on msg.sender |
++---------------------------+-------------------------+--------------------------+
+| callNoReturn              | []                      | []                       |
+| callNoReturn              | []                      | []                       |
+| callReturn64Bytes         | []                      | []                       |
+| callReturn64Bytes         | []                      | []                       |
+| staticcallNoReturn        | []                      | []                       |
+| staticcallReturn64Bytes   | []                      | []                       |
+| delegatecallNoReturn      | []                      | []                       |
+| delegatecallReturn64Bytes | []                      | []                       |
+| returnDataSize            | []                      | []                       |
+| returnData                | []                      | []                       |
+| bubbleRevert              | []                      | []                       |
+| bubbleRevert              | []                      | []                       |
++---------------------------+-------------------------+--------------------------+
+
+Contract Nonces
++------------------+-------------------------+--------------------------+
+| Function         | State variables written | Conditions on msg.sender |
++------------------+-------------------------+--------------------------+
+| nonces           | []                      | []                       |
+| _useNonce        | ['_nonces']             | []                       |
+| _useCheckedNonce | ['_nonces']             | []                       |
++------------------+-------------------------+--------------------------+
+
+Contract Panic
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                                                                                                                                                                 | Conditions on msg.sender |
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+| panic                               | []                                                                                                                                                                                                      | []                       |
+| slitherConstructorConstantVariables | ['ARRAY_OUT_OF_BOUNDS', 'ASSERT', 'DIVISION_BY_ZERO', 'EMPTY_ARRAY_POP', 'ENUM_CONVERSION_ERROR', 'GENERIC', 'INVALID_INTERNAL_FUNCTION', 'RESOURCE_ERROR', 'STORAGE_ENCODING_ERROR', 'UNDER_OVERFLOW'] | []                       |
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+
+Contract ReentrancyGuard
++-------------------------------------+--------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                | Conditions on msg.sender |
++-------------------------------------+--------------------------------------------------------+--------------------------+
+| constructor                         | []                                                     | []                       |
+| _nonReentrantBeforeView             | []                                                     | []                       |
+| _nonReentrantBefore                 | []                                                     | []                       |
+| _nonReentrantAfter                  | []                                                     | []                       |
+| _reentrancyGuardEntered             | []                                                     | []                       |
+| _reentrancyGuardStorageSlot         | []                                                     | []                       |
+| slitherConstructorConstantVariables | ['ENTERED', 'NOT_ENTERED', 'REENTRANCY_GUARD_STORAGE'] | []                       |
++-------------------------------------+--------------------------------------------------------+--------------------------+
+
+Contract ShortStrings
++-------------------------------------+-------------------------+--------------------------+
+| Function                            | State variables written | Conditions on msg.sender |
++-------------------------------------+-------------------------+--------------------------+
+| toShortString                       | []                      | []                       |
+| toString                            | []                      | []                       |
+| byteLength                          | []                      | []                       |
+| toShortStringWithFallback           | []                      | []                       |
+| toStringWithFallback                | []                      | []                       |
+| byteLengthWithFallback              | []                      | []                       |
+| slitherConstructorConstantVariables | ['FALLBACK_SENTINEL']   | []                       |
++-------------------------------------+-------------------------+--------------------------+
+
+Contract StorageSlot
++----------------+-------------------------+--------------------------+
+| Function       | State variables written | Conditions on msg.sender |
++----------------+-------------------------+--------------------------+
+| getAddressSlot | []                      | []                       |
+| getBooleanSlot | []                      | []                       |
+| getBytes32Slot | []                      | []                       |
+| getUint256Slot | []                      | []                       |
+| getInt256Slot  | []                      | []                       |
+| getStringSlot  | []                      | []                       |
+| getStringSlot  | []                      | []                       |
+| getBytesSlot   | []                      | []                       |
+| getBytesSlot   | []                      | []                       |
++----------------+-------------------------+--------------------------+
+
+Contract Strings
++-------------------------------------+----------------------------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                                    | Conditions on msg.sender |
++-------------------------------------+----------------------------------------------------------------------------+--------------------------+
+| toString                            | []                                                                         | []                       |
+| toStringSigned                      | []                                                                         | []                       |
+| toHexString                         | []                                                                         | []                       |
+| toHexString                         | []                                                                         | []                       |
+| toHexString                         | []                                                                         | []                       |
+| toChecksumHexString                 | []                                                                         | []                       |
+| toHexString                         | []                                                                         | []                       |
+| equal                               | []                                                                         | []                       |
+| parseUint                           | []                                                                         | []                       |
+| parseUint                           | []                                                                         | []                       |
+| tryParseUint                        | []                                                                         | []                       |
+| tryParseUint                        | []                                                                         | []                       |
+| _tryParseUintUncheckedBounds        | []                                                                         | []                       |
+| parseInt                            | []                                                                         | []                       |
+| parseInt                            | []                                                                         | []                       |
+| tryParseInt                         | []                                                                         | []                       |
+| tryParseInt                         | []                                                                         | []                       |
+| _tryParseIntUncheckedBounds         | []                                                                         | []                       |
+| parseHexUint                        | []                                                                         | []                       |
+| parseHexUint                        | []                                                                         | []                       |
+| tryParseHexUint                     | []                                                                         | []                       |
+| tryParseHexUint                     | []                                                                         | []                       |
+| _tryParseHexUintUncheckedBounds     | []                                                                         | []                       |
+| parseAddress                        | []                                                                         | []                       |
+| parseAddress                        | []                                                                         | []                       |
+| tryParseAddress                     | []                                                                         | []                       |
+| tryParseAddress                     | []                                                                         | []                       |
+| _tryParseChr                        | []                                                                         | []                       |
+| escapeJSON                          | []                                                                         | []                       |
+| _unsafeReadBytesOffset              | []                                                                         | []                       |
+| _unsafeWriteBytesOffset             | []                                                                         | []                       |
+| slitherConstructorConstantVariables | ['ABS_MIN_INT256', 'ADDRESS_LENGTH', 'HEX_DIGITS', 'SPECIAL_CHARS_LOOKUP'] | []                       |
++-------------------------------------+----------------------------------------------------------------------------+--------------------------+
+
+Contract ECDSA
++--------------------+-------------------------+--------------------------+
+| Function           | State variables written | Conditions on msg.sender |
++--------------------+-------------------------+--------------------------+
+| tryRecover         | []                      | []                       |
+| tryRecoverCalldata | []                      | []                       |
+| recover            | []                      | []                       |
+| recoverCalldata    | []                      | []                       |
+| tryRecover         | []                      | []                       |
+| recover            | []                      | []                       |
+| tryRecover         | []                      | []                       |
+| recover            | []                      | []                       |
+| parse              | []                      | []                       |
+| parseCalldata      | []                      | []                       |
+| _throwError        | []                      | []                       |
++--------------------+-------------------------+--------------------------+
+
+Contract EIP712
++-------------------------------------+-------------------------------------------------------------------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                                                                           | Conditions on msg.sender |
++-------------------------------------+-------------------------------------------------------------------------------------------------------------------+--------------------------+
+| eip712Domain                        | []                                                                                                                | []                       |
+| constructor                         | ['_cachedChainId', '_cachedDomainSeparator', '_cachedThis', '_hashedName', '_hashedVersion', '_name', '_version'] | []                       |
+| _domainSeparatorV4                  | []                                                                                                                | []                       |
+| _buildDomainSeparator               | []                                                                                                                | []                       |
+| _hashTypedDataV4                    | []                                                                                                                | []                       |
+| eip712Domain                        | []                                                                                                                | []                       |
+| _EIP712Name                         | []                                                                                                                | []                       |
+| _EIP712Version                      | []                                                                                                                | []                       |
+| slitherConstructorConstantVariables | ['TYPE_HASH']                                                                                                     | []                       |
++-------------------------------------+-------------------------------------------------------------------------------------------------------------------+--------------------------+
+
+Contract MessageHashUtils
++---------------------------------+-------------------------+--------------------------+
+| Function                        | State variables written | Conditions on msg.sender |
++---------------------------------+-------------------------+--------------------------+
+| toEthSignedMessageHash          | []                      | []                       |
+| toEthSignedMessageHash          | []                      | []                       |
+| toDataWithIntendedValidatorHash | []                      | []                       |
+| toDataWithIntendedValidatorHash | []                      | []                       |
+| toTypedDataHash                 | []                      | []                       |
+| toDomainSeparator               | []                      | []                       |
+| toDomainSeparator               | []                      | []                       |
+| toDomainTypeHash                | []                      | []                       |
++---------------------------------+-------------------------+--------------------------+
+
+Contract IERC165
++-------------------+-------------------------+--------------------------+
+| Function          | State variables written | Conditions on msg.sender |
++-------------------+-------------------------+--------------------------+
+| supportsInterface | []                      | []                       |
++-------------------+-------------------------+--------------------------+
+
+Contract Math
++------------------+-------------------------+--------------------------+
+| Function         | State variables written | Conditions on msg.sender |
++------------------+-------------------------+--------------------------+
+| add512           | []                      | []                       |
+| mul512           | []                      | []                       |
+| tryAdd           | []                      | []                       |
+| trySub           | []                      | []                       |
+| tryMul           | []                      | []                       |
+| tryDiv           | []                      | []                       |
+| tryMod           | []                      | []                       |
+| saturatingAdd    | []                      | []                       |
+| saturatingSub    | []                      | []                       |
+| saturatingMul    | []                      | []                       |
+| ternary          | []                      | []                       |
+| max              | []                      | []                       |
+| min              | []                      | []                       |
+| average          | []                      | []                       |
+| ceilDiv          | []                      | []                       |
+| mulDiv           | []                      | []                       |
+| mulDiv           | []                      | []                       |
+| mulShr           | []                      | []                       |
+| mulShr           | []                      | []                       |
+| invMod           | []                      | []                       |
+| invModPrime      | []                      | []                       |
+| modExp           | []                      | []                       |
+| tryModExp        | []                      | []                       |
+| modExp           | []                      | []                       |
+| tryModExp        | []                      | []                       |
+| _zeroBytes       | []                      | []                       |
+| sqrt             | []                      | []                       |
+| sqrt             | []                      | []                       |
+| log2             | []                      | []                       |
+| log2             | []                      | []                       |
+| log10            | []                      | []                       |
+| log10            | []                      | []                       |
+| log256           | []                      | []                       |
+| log256           | []                      | []                       |
+| unsignedRoundsUp | []                      | []                       |
+| clz              | []                      | []                       |
++------------------+-------------------------+--------------------------+
+
+Contract SafeCast
++-----------+-------------------------+--------------------------+
+| Function  | State variables written | Conditions on msg.sender |
++-----------+-------------------------+--------------------------+
+| toUint248 | []                      | []                       |
+| toUint240 | []                      | []                       |
+| toUint232 | []                      | []                       |
+| toUint224 | []                      | []                       |
+| toUint216 | []                      | []                       |
+| toUint208 | []                      | []                       |
+| toUint200 | []                      | []                       |
+| toUint192 | []                      | []                       |
+| toUint184 | []                      | []                       |
+| toUint176 | []                      | []                       |
+| toUint168 | []                      | []                       |
+| toUint160 | []                      | []                       |
+| toUint152 | []                      | []                       |
+| toUint144 | []                      | []                       |
+| toUint136 | []                      | []                       |
+| toUint128 | []                      | []                       |
+| toUint120 | []                      | []                       |
+| toUint112 | []                      | []                       |
+| toUint104 | []                      | []                       |
+| toUint96  | []                      | []                       |
+| toUint88  | []                      | []                       |
+| toUint80  | []                      | []                       |
+| toUint72  | []                      | []                       |
+| toUint64  | []                      | []                       |
+| toUint56  | []                      | []                       |
+| toUint48  | []                      | []                       |
+| toUint40  | []                      | []                       |
+| toUint32  | []                      | []                       |
+| toUint24  | []                      | []                       |
+| toUint16  | []                      | []                       |
+| toUint8   | []                      | []                       |
+| toUint256 | []                      | []                       |
+| toInt248  | []                      | []                       |
+| toInt240  | []                      | []                       |
+| toInt232  | []                      | []                       |
+| toInt224  | []                      | []                       |
+| toInt216  | []                      | []                       |
+| toInt208  | []                      | []                       |
+| toInt200  | []                      | []                       |
+| toInt192  | []                      | []                       |
+| toInt184  | []                      | []                       |
+| toInt176  | []                      | []                       |
+| toInt168  | []                      | []                       |
+| toInt160  | []                      | []                       |
+| toInt152  | []                      | []                       |
+| toInt144  | []                      | []                       |
+| toInt136  | []                      | []                       |
+| toInt128  | []                      | []                       |
+| toInt120  | []                      | []                       |
+| toInt112  | []                      | []                       |
+| toInt104  | []                      | []                       |
+| toInt96   | []                      | []                       |
+| toInt88   | []                      | []                       |
+| toInt80   | []                      | []                       |
+| toInt72   | []                      | []                       |
+| toInt64   | []                      | []                       |
+| toInt56   | []                      | []                       |
+| toInt48   | []                      | []                       |
+| toInt40   | []                      | []                       |
+| toInt32   | []                      | []                       |
+| toInt24   | []                      | []                       |
+| toInt16   | []                      | []                       |
+| toInt8    | []                      | []                       |
+| toInt256  | []                      | []                       |
+| toUint    | []                      | []                       |
++-----------+-------------------------+--------------------------+
+
+Contract SignedMath
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
+| ternary  | []                      | []                       |
+| max      | []                      | []                       |
+| min      | []                      | []                       |
+| average  | []                      | []                       |
+| abs      | []                      | []                       |
++----------+-------------------------+--------------------------+
+
+Contract BridgeMinter
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------+
+| Function                            | State variables written                                                                                                                                                                                       | Conditions on msg.sender                                 |
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------+
+| constructor                         | []                                                                                                                                                                                                            | []                                                       |
+| _nonReentrantBeforeView             | []                                                                                                                                                                                                            | []                                                       |
+| _nonReentrantBefore                 | []                                                                                                                                                                                                            | []                                                       |
+| _nonReentrantAfter                  | []                                                                                                                                                                                                            | []                                                       |
+| _reentrancyGuardEntered             | []                                                                                                                                                                                                            | []                                                       |
+| _reentrancyGuardStorageSlot         | []                                                                                                                                                                                                            | []                                                       |
+| constructor                         | []                                                                                                                                                                                                            | []                                                       |
+| bridgePart                          | []                                                                                                                                                                                                            | []                                                       |
+| onUpgrade                           | []                                                                                                                                                                                                            | []                                                       |
+| _checkInitializing                  | []                                                                                                                                                                                                            | []                                                       |
+| _disableInitializers                | []                                                                                                                                                                                                            | []                                                       |
+| _getInitializedVersion              | []                                                                                                                                                                                                            | []                                                       |
+| _isInitializing                     | []                                                                                                                                                                                                            | []                                                       |
+| _initializableStorageSlot           | []                                                                                                                                                                                                            | []                                                       |
+| _getInitializableStorage            | []                                                                                                                                                                                                            | []                                                       |
+| init                                | ['_assetIds', '_known', '_knownSvm', 'assets', 'domainSeparator', 'raiseDelay', 'setBlock', 'setDelay', 'setHash', 'setNonce', 'svmChainId', 'svmCustody', 'svmHub', 'unpauseDelay', 'upgradeDelay', 'vault'] | []                                                       |
+| bridgePart                          | []                                                                                                                                                                                                            | []                                                       |
+| returnTokens                        | ['_returns', 'assets']                                                                                                                                                                                        | []                                                       |
+| depositTokens                       | ['_returns', 'assets']                                                                                                                                                                                        | []                                                       |
+| deliver                             | ['_deliveries', '_deliveryIndex', 'assets']                                                                                                                                                                   | ['! isMessenger(msg.sender)']                            |
+| updateValidatorSet                  | ['nextSet']                                                                                                                                                                                                   | ['! isMessenger(msg.sender)']                            |
+| applySet                            | ['nextSet', 'setBlock', 'setCarrier', 'setHash', 'setNonce']                                                                                                                                                  | ['! isMessenger(msg.sender)']                            |
+| addToken                            | ['_assetIds', '_known', '_knownSvm', 'assets', 'carried', 'lastNonce']                                                                                                                                        | ['! isMessenger(msg.sender)']                            |
+| queueSetting                        | ['assets', 'carried', 'lastNonce', 'queued']                                                                                                                                                                  | ['! isMessenger(msg.sender)']                            |
+| queueUpgrade                        | ['carried', 'lastNonce', 'nextUpgrade']                                                                                                                                                                       | ['! isMessenger(msg.sender)']                            |
+| applyUpgrade                        | ['nextUpgrade']                                                                                                                                                                                               | ['! isMessenger(msg.sender)']                            |
+| applySetting                        | ['assets', 'queued']                                                                                                                                                                                          | ['! isMessenger(msg.sender)']                            |
+| addMessenger                        | ['_messengerIndex', '_messengers', 'carried', 'lastNonce']                                                                                                                                                    | ['! isMessenger(msg.sender) && msg.sender != messenger'] |
+| removeMessenger                     | ['_messengerIndex', '_messengers', 'carried', 'lastNonce']                                                                                                                                                    | ['! isMessenger(msg.sender) && msg.sender != messenger'] |
+| pause                               | ['carried', 'lastNonce', 'nextSet', 'nextUpgrade', 'paused', 'pausedAt']                                                                                                                                      | []                                                       |
+| unpause                             | ['carried', 'lastNonce', 'lifted', 'paused']                                                                                                                                                                  | ['! isMessenger(msg.sender)']                            |
+| lastPause                           | []                                                                                                                                                                                                            | []                                                       |
+| tokenOf                             | ['assets']                                                                                                                                                                                                    | []                                                       |
+| assetIds                            | []                                                                                                                                                                                                            | []                                                       |
+| assetInfo                           | []                                                                                                                                                                                                            | []                                                       |
+| isMessenger                         | []                                                                                                                                                                                                            | []                                                       |
+| messengers                          | []                                                                                                                                                                                                            | []                                                       |
+| messengerCount                      | []                                                                                                                                                                                                            | []                                                       |
+| delivered                           | []                                                                                                                                                                                                            | []                                                       |
+| deliveryCount                       | []                                                                                                                                                                                                            | []                                                       |
+| returnCount                         | []                                                                                                                                                                                                            | []                                                       |
+| deliveriesFrom                      | []                                                                                                                                                                                                            | []                                                       |
+| returnsFrom                         | []                                                                                                                                                                                                            | []                                                       |
+| snapshot                            | []                                                                                                                                                                                                            | []                                                       |
+| netMinted                           | []                                                                                                                                                                                                            | []                                                       |
+| _span                               | []                                                                                                                                                                                                            | []                                                       |
+| _asset                              | ['assets']                                                                                                                                                                                                    | []                                                       |
+| _toSvm                              | ['_returns']                                                                                                                                                                                                  | []                                                       |
+| _addToken                           | ['_assetIds', '_known', '_knownSvm', 'assets']                                                                                                                                                                | []                                                       |
+| _store                              | ['_assetIds', '_known', '_knownSvm', 'assets']                                                                                                                                                                | []                                                       |
+| _addMessenger                       | ['_messengerIndex', '_messengers']                                                                                                                                                                            | []                                                       |
+| _applySetting                       | ['assets']                                                                                                                                                                                                    | []                                                       |
+| _group                              | []                                                                                                                                                                                                            | []                                                       |
+| _action                             | ['carried', 'lastNonce']                                                                                                                                                                                      | []                                                       |
+| _verify                             | []                                                                                                                                                                                                            | []                                                       |
+| _checkSet                           | []                                                                                                                                                                                                            | []                                                       |
+| slitherConstructorConstantVariables | ['ACTION_LIFETIME', 'CLOCK_SKEW', 'PAUSE_LIFETIME']                                                                                                                                                           | []                                                       |
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------+
+
+Contract BridgeProxy
++-----------------+--------------------------------+------------------------------+
+| Function        | State variables written        | Conditions on msg.sender     |
++-----------------+--------------------------------+------------------------------+
+| _delegate       | []                             | []                           |
+| _implementation | []                             | []                           |
+| _fallback       | []                             | []                           |
+| fallback        | []                             | []                           |
+| constructor     | ['_gov', '_part', '_upgrader'] | []                           |
+| upgradeCode     | []                             | ['! mayUpgrade(msg.sender)'] |
+| mayUpgrade      | []                             | []                           |
+| acceptsCode     | []                             | []                           |
+| currentCode     | []                             | []                           |
+| receive         | []                             | []                           |
+| _implementation | []                             | []                           |
++-----------------+--------------------------------+------------------------------+
+
+Contract BridgeVault
++-----------------------------+-------------------------+------------------------------+
+| Function                    | State variables written | Conditions on msg.sender     |
++-----------------------------+-------------------------+------------------------------+
+| constructor                 | []                      | []                           |
+| _nonReentrantBeforeView     | []                      | []                           |
+| _nonReentrantBefore         | []                      | []                           |
+| _nonReentrantAfter          | []                      | []                           |
+| _reentrancyGuardEntered     | []                      | []                           |
+| _reentrancyGuardStorageSlot | []                      | []                           |
+| constructor                 | []                      | []                           |
+| bridgePart                  | []                      | []                           |
+| onUpgrade                   | []                      | []                           |
+| _checkInitializing          | []                      | []                           |
+| _disableInitializers        | []                      | []                           |
+| _getInitializedVersion      | []                      | []                           |
+| _isInitializing             | []                      | []                           |
+| _initializableStorageSlot   | []                      | []                           |
+| _getInitializableStorage    | []                      | []                           |
+| init                        | ['controller']          | []                           |
+| bridgePart                  | []                      | []                           |
+| lock                        | ['locked']              | ['msg.sender != controller'] |
+| release                     | ['locked']              | ['msg.sender != controller'] |
+| createWrapped               | []                      | ['msg.sender != controller'] |
++-----------------------------+-------------------------+------------------------------+
+
+Contract SvmBridgeCustody
++-------------------------------------+--------------------------------------------------------------------------------+------------------------------+
+| Function                            | State variables written                                                        | Conditions on msg.sender     |
++-------------------------------------+--------------------------------------------------------------------------------+------------------------------+
+| constructor                         | []                                                                             | []                           |
+| _nonReentrantBeforeView             | []                                                                             | []                           |
+| _nonReentrantBefore                 | []                                                                             | []                           |
+| _nonReentrantAfter                  | []                                                                             | []                           |
+| _reentrancyGuardEntered             | []                                                                             | []                           |
+| _reentrancyGuardStorageSlot         | []                                                                             | []                           |
+| constructor                         | []                                                                             | []                           |
+| bridgePart                          | []                                                                             | []                           |
+| onUpgrade                           | []                                                                             | []                           |
+| _checkInitializing                  | []                                                                             | []                           |
+| _disableInitializers                | []                                                                             | []                           |
+| _getInitializedVersion              | []                                                                             | []                           |
+| _isInitializing                     | []                                                                             | []                           |
+| _initializableStorageSlot           | []                                                                             | []                           |
+| _getInitializableStorage            | []                                                                             | []                           |
+| init                                | ['_assets', '_limits', 'controller', 'gov', 'kindOf', 'raiseDelay', 'tokenOf'] | []                           |
+| bridgePart                          | []                                                                             | []                           |
+| addAsset                            | ['_assets', '_limits', 'kindOf', 'tokenOf']                                    | ['msg.sender != controller'] |
+| lock                                | ['fees', 'lastId', 'locked']                                                   | ['msg.sender != controller'] |
+| release                             | ['locked', 'unclaimed']                                                        | ['msg.sender != controller'] |
+| claim                               | ['unclaimed']                                                                  | []                           |
+| addFees                             | ['fees']                                                                       | ['msg.sender != controller'] |
+| payFee                              | ['fees']                                                                       | ['msg.sender != controller'] |
+| setCap                              | ['_limits']                                                                    | ['msg.sender != controller'] |
+| setDailyLimit                       | ['_limits']                                                                    | ['msg.sender != controller'] |
+| cancelRaises                        | ['_limits']                                                                    | ['msg.sender != controller'] |
+| setController                       | ['controller']                                                                 | ['msg.sender != gov']        |
+| assets                              | []                                                                             | []                           |
+| capOf                               | []                                                                             | []                           |
+| dailyLimitOf                        | []                                                                             | []                           |
+| limits                              | []                                                                             | []                           |
+| netReleased                         | []                                                                             | []                           |
+| _known                              | []                                                                             | []                           |
+| _add                                | ['_assets', '_limits', 'kindOf', 'tokenOf']                                    | []                           |
+| _send                               | []                                                                             | []                           |
+| slitherConstructorConstantVariables | ['PAYOUT_GAS']                                                                 | []                           |
++-------------------------------------+--------------------------------------------------------------------------------+------------------------------+
+
+Contract IHubSetsOnly
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
+| sets     | []                      | []                       |
++----------+-------------------------+--------------------------+
+
+Contract SvmBridgeFees
++-------------------------------------+---------------------------------------------------------------------------+----------------------------+
+| Function                            | State variables written                                                   | Conditions on msg.sender   |
++-------------------------------------+---------------------------------------------------------------------------+----------------------------+
+| constructor                         | []                                                                        | []                         |
+| bridgePart                          | []                                                                        | []                         |
+| onUpgrade                           | []                                                                        | []                         |
+| _checkInitializing                  | []                                                                        | []                         |
+| _disableInitializers                | []                                                                        | []                         |
+| _getInitializedVersion              | []                                                                        | []                         |
+| _isInitializing                     | []                                                                        | []                         |
+| _initializableStorageSlot           | []                                                                        | []                         |
+| _getInitializableStorage            | []                                                                        | []                         |
+| init                                | ['bridgeFeeBps', 'hub', 'messengerFee', 'treasury']                       | []                         |
+| bridgePart                          | []                                                                        | []                         |
+| setPayee                            | ['_payee']                                                                | []                         |
+| setTreasury                         | ['treasury']                                                              | ['msg.sender != treasury'] |
+| reportFee                           | ['messengerFee', 'reports']                                               | []                         |
+| charge                              | []                                                                        | []                         |
+| deliveredBy                         | ['owed', 'validatorPool']                                                 | ['msg.sender != hub']      |
+| take                                | ['owed', 'validatorPool']                                                 | ['msg.sender != hub']      |
+| setBridgeFee                        | ['bridgeFeeBps']                                                          | ['msg.sender != hub']      |
+| quote                               | []                                                                        | []                         |
+| bridgeFeeOn                         | []                                                                        | []                         |
+| payeeOf                             | []                                                                        | []                         |
+| claimable                           | []                                                                        | []                         |
+| _credit                             | ['owed']                                                                  | []                         |
+| _split                              | ['owed', 'validatorPool']                                                 | []                         |
+| _middle                             | []                                                                        | []                         |
+| slitherConstructorConstantVariables | ['REPORT_LIFETIME', 'REPORT_QUORUM', 'TREASURY_SHARE', 'VALIDATOR_SHARE'] | []                         |
++-------------------------------------+---------------------------------------------------------------------------+----------------------------+
+
+Contract SvmBridgeHub
++-----------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------+
+| Function                    | State variables written                                                                                                                           | Conditions on msg.sender                                                                                                                        |
++-----------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------+
+| constructor                 | []                                                                                                                                                | []                                                                                                                                              |
+| _nonReentrantBeforeView     | []                                                                                                                                                | []                                                                                                                                              |
+| _nonReentrantBefore         | []                                                                                                                                                | []                                                                                                                                              |
+| _nonReentrantAfter          | []                                                                                                                                                | []                                                                                                                                              |
+| _reentrancyGuardEntered     | []                                                                                                                                                | []                                                                                                                                              |
+| _reentrancyGuardStorageSlot | []                                                                                                                                                | []                                                                                                                                              |
+| constructor                 | []                                                                                                                                                | []                                                                                                                                              |
+| bridgePart                  | []                                                                                                                                                | []                                                                                                                                              |
+| onUpgrade                   | []                                                                                                                                                | []                                                                                                                                              |
+| _checkInitializing          | []                                                                                                                                                | []                                                                                                                                              |
+| _disableInitializers        | []                                                                                                                                                | []                                                                                                                                              |
+| _getInitializedVersion      | []                                                                                                                                                | []                                                                                                                                              |
+| _isInitializing             | []                                                                                                                                                | []                                                                                                                                              |
+| _initializableStorageSlot   | []                                                                                                                                                | []                                                                                                                                              |
+| _getInitializableStorage    | []                                                                                                                                                | []                                                                                                                                              |
+| init                        | ['custody', 'feeBook', 'gov', 'messengerMinBalance', 'minter', 'remoteChainId', 'rpcs', 'setInterval', 'sets', 'tokens', 'unpauseDelay', 'votes'] | []                                                                                                                                              |
+| bridgePart                  | []                                                                                                                                                | []                                                                                                                                              |
+| bridgeOut                   | ['_withdrawals']                                                                                                                                  | []                                                                                                                                              |
+| raiseMessengerFee           | ['_withdrawals']                                                                                                                                  | []                                                                                                                                              |
+| payOut                      | ['_returns']                                                                                                                                      | ['msg.sender != r.to && ! _isMember(msg.sender)']                                                                                               |
+| start                       | []                                                                                                                                                | ['sets.operatorOfKey(msg.sender) == address(0)']                                                                                                |
+| signWithdrawals             | ['_sigs', '_tally']                                                                                                                               | ['! sets.canSign(msg.sender)', 'BridgeTypes.recover(digest,sig.v,sig.r,sig.s) != msg.sender', 't.voted[msg.sender]']                            |
+| signSet                     | ['_setSigned', '_sigs', '_tally']                                                                                                                 | ['! sets.canSign(msg.sender)', 'BridgeTypes.recover(digest,sig.v,sig.r,sig.s) != msg.sender', 't.voted[msg.sender]']                            |
+| signAction                  | ['_sigs', '_tally', 'paused', 'pausedAt']                                                                                                         | ['! _isMember(msg.sender)', '! sets.canSign(msg.sender)', 'BridgeTypes.recover(digest,sig.v,sig.r,sig.s) != msg.sender', 't.voted[msg.sender]'] |
+| applyVote                   | ['messengerMinBalance', 'paused']                                                                                                                 | ['! _isMember(msg.sender) && _messengers[msg.sender].status != MessengerStatus.Listed']                                                         |
+| describeRpc                 | []                                                                                                                                                | ['! _isMember(msg.sender)']                                                                                                                     |
+| confirmReturns              | ['_returns', '_tally']                                                                                                                            | ['! _isMember(msg.sender)', '! _isMember(msg.sender)', 't.voted[msg.sender]']                                                                   |
+| confirmDeliveries           | ['_tally', '_withdrawals']                                                                                                                        | ['! _isMember(msg.sender)', '! _isMember(msg.sender)', 't.voted[msg.sender]']                                                                   |
+| confirmActions              | ['_messengers', '_tally']                                                                                                                         | ['! _isMember(msg.sender)', '! _isMember(msg.sender)', 't.voted[msg.sender]']                                                                   |
+| confirmSetUpdate            | ['_tally']                                                                                                                                        | ['! _isMember(msg.sender) && sets.weightIn(setHash,msg.sender) == 0', 't.voted[msg.sender]']                                                    |
+| startSetUpdate              | []                                                                                                                                                | ['! messenger && ! _isMember(msg.sender)']                                                                                                      |
+| registerMessenger           | ['_messengerList', '_messengers']                                                                                                                 | ['! _isMember(msg.sender) || ! sets.bonded(op)']                                                                                                |
+| leaveMessenger              | ['_messengers']                                                                                                                                   | ['! _isMember(msg.sender)']                                                                                                                     |
+| dropMessenger               | ['_messengers']                                                                                                                                   | ['! _isMember(msg.sender)']                                                                                                                     |
+| claimFees                   | []                                                                                                                                                | ['msg.sender != account && msg.sender != payee && sets.operatorOf(msg.sender) != account && ! _isMember(msg.sender)']                           |
+| retire                      | ['retired']                                                                                                                                       | ['msg.sender != gov']                                                                                                                           |
+| withdrawalDigest            | []                                                                                                                                                | []                                                                                                                                              |
+| setDigest                   | []                                                                                                                                                | []                                                                                                                                              |
+| actionDigest                | []                                                                                                                                                | []                                                                                                                                              |
+| withdrawal                  | []                                                                                                                                                | []                                                                                                                                              |
+| returnState                 | []                                                                                                                                                | []                                                                                                                                              |
+| signaturesOf                | []                                                                                                                                                | []                                                                                                                                              |
+| hasVoted                    | []                                                                                                                                                | []                                                                                                                                              |
+| messengers                  | []                                                                                                                                                | []                                                                                                                                              |
+| _remoteDigest               | []                                                                                                                                                | []                                                                                                                                              |
+| _isMember                   | []                                                                                                                                                | []                                                                                                                                              |
+| _count                      | []                                                                                                                                                | []                                                                                                                                              |
+| _vote                       | ['_tally']                                                                                                                                        | ['t.voted[msg.sender]']                                                                                                                         |
+| _confirm                    | ['_tally']                                                                                                                                        | ['! _isMember(msg.sender)', 't.voted[msg.sender]']                                                                                              |
+| _sign                       | ['_sigs', '_tally']                                                                                                                               | ['! sets.canSign(msg.sender)', 'BridgeTypes.recover(digest,sig.v,sig.r,sig.s) != msg.sender', 't.voted[msg.sender]']                            |
+| _startRemoval               | ['_messengers']                                                                                                                                   | []                                                                                                                                              |
+| _messengerCarried           | ['_messengers']                                                                                                                                   | []                                                                                                                                              |
++-----------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------+
+
+Contract SvmBridgeRpcs
++-------------------------------------+-----------------------------+--------------------------+
+| Function                            | State variables written     | Conditions on msg.sender |
++-------------------------------------+-----------------------------+--------------------------+
+| constructor                         | []                          | []                       |
+| bridgePart                          | []                          | []                       |
+| onUpgrade                           | []                          | []                       |
+| _checkInitializing                  | []                          | []                       |
+| _disableInitializers                | []                          | []                       |
+| _getInitializedVersion              | []                          | []                       |
+| _isInitializing                     | []                          | []                       |
+| _initializableStorageSlot           | []                          | []                       |
+| _getInitializableStorage            | []                          | []                       |
+| init                                | ['_active', '_rpcs', 'hub'] | []                       |
+| bridgePart                          | []                          | []                       |
+| describe                            | ['_rpcs']                   | ['msg.sender != hub']    |
+| setActive                           | ['_active', '_rpcs']        | ['msg.sender != hub']    |
+| canSet                              | []                          | []                       |
+| list                                | []                          | []                       |
+| get                                 | []                          | []                       |
+| providersWithout                    | []                          | []                       |
+| _store                              | ['_rpcs']                   | []                       |
+| slitherConstructorConstantVariables | ['MIN_PROVIDERS']           | []                       |
++-------------------------------------+-----------------------------+--------------------------+
+
+Contract SvmBridgeSets
++-------------------------------------+-------------------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                           | Conditions on msg.sender |
++-------------------------------------+-------------------------------------------------------------------+--------------------------+
+| constructor                         | []                                                                | []                       |
+| bridgePart                          | []                                                                | []                       |
+| onUpgrade                           | []                                                                | []                       |
+| _checkInitializing                  | []                                                                | []                       |
+| _disableInitializers                | []                                                                | []                       |
+| _getInitializedVersion              | []                                                                | []                       |
+| _isInitializing                     | []                                                                | []                       |
+| _initializableStorageSlot           | []                                                                | []                       |
+| _getInitializableStorage            | []                                                                | []                       |
+| init                                | ['domainSeparator', 'hub', 'jailGraceBlocks']                     | []                       |
+| bridgePart                          | []                                                                | []                       |
+| registerBridgeKey                   | ['keyNonce', 'keyOf', 'operatorOfKey']                            | []                       |
+| start                               | ['_sets', 'activatedAt', 'activeHash', 'pendingHash', 'weightIn'] | ['msg.sender != hub']    |
+| propose                             | ['_sets', 'pendingHash', 'weightIn']                              | ['msg.sender != hub']    |
+| activate                            | ['activatedAt', 'activeHash', 'pendingHash']                      | ['msg.sender != hub']    |
+| getSet                              | []                                                                | []                       |
+| nonceOf                             | []                                                                | []                       |
+| lastChange                          | []                                                                | []                       |
+| structHash                          | []                                                                | []                       |
+| activeWeight                        | []                                                                | []                       |
+| canSign                             | []                                                                | []                       |
+| count                               | []                                                                | []                       |
+| operatorOf                          | []                                                                | []                       |
+| bonded                              | []                                                                | []                       |
+| updateNeeded                        | []                                                                | []                       |
+| stakesNow                           | []                                                                | []                       |
+| _signerOf                           | []                                                                | []                       |
+| _build                              | []                                                                | []                       |
+| _store                              | ['_sets', 'weightIn']                                             | []                       |
+| _activate                           | ['activatedAt', 'activeHash', 'pendingHash']                      | []                       |
+| _differs                            | []                                                                | []                       |
+| _parse                              | []                                                                | []                       |
+| slitherConstructorConstantVariables | ['STAKING', 'TOLERANCE']                                          | []                       |
++-------------------------------------+-------------------------------------------------------------------+--------------------------+
+
+Contract IHubSets
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
+| sets     | []                      | []                       |
++----------+-------------------------+--------------------------+
+
+Contract IActiveWeight
++--------------+-------------------------+--------------------------+
+| Function     | State variables written | Conditions on msg.sender |
++--------------+-------------------------+--------------------------+
+| activeWeight | []                      | []                       |
++--------------+-------------------------+--------------------------+
+
+Contract SvmBridgeTokens
++-------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                                                                                                 | Conditions on msg.sender |
++-------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+| constructor                         | []                                                                                                                                      | []                       |
+| bridgePart                          | []                                                                                                                                      | []                       |
+| onUpgrade                           | []                                                                                                                                      | []                       |
+| _checkInitializing                  | []                                                                                                                                      | []                       |
+| _disableInitializers                | []                                                                                                                                      | []                       |
+| _getInitializedVersion              | []                                                                                                                                      | []                       |
+| _isInitializing                     | []                                                                                                                                      | []                       |
+| _initializableStorageSlot           | []                                                                                                                                      | []                       |
+| _getInitializableStorage            | []                                                                                                                                      | []                       |
+| init                                | ['_isRemoteToken', '_isWrapped', '_listed', '_pairs', '_rows', 'custody', 'hub', 'minUsd', 'priceRule', 'remoteChainId', 'remoteVault'] | []                       |
+| bridgePart                          | []                                                                                                                                      | []                       |
+| describe                            | ['_rows']                                                                                                                               | []                       |
+| list                                | ['_isRemoteToken', '_isWrapped', '_listed', '_pairs', '_rows', 'priceRule']                                                             | ['msg.sender != hub']    |
+| setOpen                             | ['_rows']                                                                                                                               | ['msg.sender != hub']    |
+| setMinAmount                        | ['_rows']                                                                                                                               | ['msg.sender != hub']    |
+| setMinUsd                           | ['minUsd']                                                                                                                              | ['msg.sender != hub']    |
+| setPriceFeed                        | ['priceRule']                                                                                                                           | ['msg.sender != hub']    |
+| setPriceRate                        | ['priceRule']                                                                                                                           | ['msg.sender != hub']    |
+| checkOut                            | []                                                                                                                                      | []                       |
+| minimumOf                           | []                                                                                                                                      | []                       |
+| priceNow                            | []                                                                                                                                      | []                       |
+| isListed                            | []                                                                                                                                      | []                       |
+| canList                             | []                                                                                                                                      | []                       |
+| isOpen                              | []                                                                                                                                      | []                       |
+| count                               | []                                                                                                                                      | []                       |
+| token                               | []                                                                                                                                      | []                       |
+| listed                              | []                                                                                                                                      | []                       |
+| wrappedAt                           | []                                                                                                                                      | []                       |
+| _pair                               | []                                                                                                                                      | []                       |
+| _describe                           | ['_rows']                                                                                                                               | []                       |
+| _list                               | ['_isRemoteToken', '_isWrapped', '_listed', '_pairs', '_rows', 'priceRule']                                                             | []                       |
+| slitherConstructorConstantVariables | ['PRICES', 'PRICE_GAS', 'PRICE_LIFETIME']                                                                                               | []                       |
++-------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+
+Contract IHubState
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
+| paused   | []                      | []                       |
+| pausedAt | []                      | []                       |
+| retired  | []                      | []                       |
+| feeBook  | []                      | []                       |
+| minter   | []                      | []                       |
++----------+-------------------------+--------------------------+
+
+Contract SvmBridgeVotes
++-------------------------------------+------------------------------------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                                            | Conditions on msg.sender |
++-------------------------------------+------------------------------------------------------------------------------------+--------------------------+
+| constructor                         | []                                                                                 | []                       |
+| bridgePart                          | []                                                                                 | []                       |
+| onUpgrade                           | []                                                                                 | []                       |
+| _checkInitializing                  | []                                                                                 | []                       |
+| _disableInitializers                | []                                                                                 | []                       |
+| _getInitializedVersion              | []                                                                                 | []                       |
+| _isInitializing                     | []                                                                                 | []                       |
+| _initializableStorageSlot           | []                                                                                 | []                       |
+| _getInitializableStorage            | []                                                                                 | []                       |
+| init                                | ['custody', 'hub', 'raiseDelay', 'rpcs', 'sets', 'tokens', 'upgradeDelay']         | []                       |
+| bridgePart                          | []                                                                                 | []                       |
+| propose                             | ['_actions', '_busyUntil', '_openAction']                                          | []                       |
+| proposeMessenger                    | ['_actions', '_busyUntil', '_openAction']                                          | ['msg.sender != hub']    |
+| pass                                | ['lifted', 'pauseNonce']                                                           | ['msg.sender != hub']    |
+| take                                | ['_latest']                                                                        | ['msg.sender != hub']    |
+| carry                               | ['_latest']                                                                        | ['msg.sender != hub']    |
+| count                               | []                                                                                 | []                       |
+| action                              | []                                                                                 | []                       |
+| nonceOf                             | []                                                                                 | []                       |
+| structHash                          | []                                                                                 | []                       |
+| toSign                              | []                                                                                 | []                       |
+| isOpen                              | []                                                                                 | []                       |
+| _action                             | []                                                                                 | []                       |
+| _nonce                              | []                                                                                 | []                       |
+| _late                               | []                                                                                 | []                       |
+| _counts                             | []                                                                                 | []                       |
+| _group                              | []                                                                                 | []                       |
+| _isRaise                            | []                                                                                 | []                       |
+| _spend                              | ['_busyUntil']                                                                     | []                       |
+| _create                             | ['_actions', '_openAction']                                                        | []                       |
+| _check                              | []                                                                                 | []                       |
+| slitherConstructorConstantVariables | ['MAX_MIN_USD', 'PAUSE_VOTE_LIFETIME', 'PER_DAY', 'USE_LIFETIME', 'VOTE_LIFETIME'] | []                       |
++-------------------------------------+------------------------------------------------------------------------------------+--------------------------+
+
+Contract Upgradable
++---------------------------+-------------------------+--------------------------+
+| Function                  | State variables written | Conditions on msg.sender |
++---------------------------+-------------------------+--------------------------+
+| _checkInitializing        | []                      | []                       |
+| _disableInitializers      | []                      | []                       |
+| _getInitializedVersion    | []                      | []                       |
+| _isInitializing           | []                      | []                       |
+| _initializableStorageSlot | []                      | []                       |
+| _getInitializableStorage  | []                      | []                       |
+| constructor               | []                      | []                       |
+| bridgePart                | []                      | []                       |
+| onUpgrade                 | []                      | []                       |
++---------------------------+-------------------------+--------------------------+
+
+Contract WrappedToken
++-----------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+| Function              | State variables written                                                                                                                                      | Conditions on msg.sender |
++-----------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+| constructor           | ['_cachedChainId', '_cachedDomainSeparator', '_cachedThis', '_hashedName', '_hashedVersion', '_name', '_version']                                            | []                       |
+| permit                | ['_allowances', '_nonces']                                                                                                                                   | []                       |
+| nonces                | []                                                                                                                                                           | []                       |
+| DOMAIN_SEPARATOR      | []                                                                                                                                                           | []                       |
+| nonces                | []                                                                                                                                                           | []                       |
+| _useNonce             | ['_nonces']                                                                                                                                                  | []                       |
+| _useCheckedNonce      | ['_nonces']                                                                                                                                                  | []                       |
+| constructor           | ['_cachedChainId', '_cachedDomainSeparator', '_cachedThis', '_hashedName', '_hashedVersion', '_name', '_version']                                            | []                       |
+| _domainSeparatorV4    | []                                                                                                                                                           | []                       |
+| _buildDomainSeparator | []                                                                                                                                                           | []                       |
+| _hashTypedDataV4      | []                                                                                                                                                           | []                       |
+| eip712Domain          | []                                                                                                                                                           | []                       |
+| _EIP712Name           | []                                                                                                                                                           | []                       |
+| _EIP712Version        | []                                                                                                                                                           | []                       |
+| eip712Domain          | []                                                                                                                                                           | []                       |
+| permit                | []                                                                                                                                                           | []                       |
+| nonces                | []                                                                                                                                                           | []                       |
+| DOMAIN_SEPARATOR      | []                                                                                                                                                           | []                       |
+| constructor           | ['_name', '_symbol']                                                                                                                                         | []                       |
+| name                  | []                                                                                                                                                           | []                       |
+| symbol                | []                                                                                                                                                           | []                       |
+| decimals              | []                                                                                                                                                           | []                       |
+| totalSupply           | []                                                                                                                                                           | []                       |
+| balanceOf             | []                                                                                                                                                           | []                       |
+| transfer              | ['_balances', '_totalSupply']                                                                                                                                | []                       |
+| allowance             | []                                                                                                                                                           | []                       |
+| approve               | ['_allowances']                                                                                                                                              | []                       |
+| transferFrom          | ['_allowances', '_balances', '_totalSupply']                                                                                                                 | []                       |
+| _transfer             | ['_balances', '_totalSupply']                                                                                                                                | []                       |
+| _update               | ['_balances', '_totalSupply']                                                                                                                                | []                       |
+| _mint                 | ['_balances', '_totalSupply']                                                                                                                                | []                       |
+| _burn                 | ['_balances', '_totalSupply']                                                                                                                                | []                       |
+| _approve              | ['_allowances']                                                                                                                                              | []                       |
+| _approve              | ['_allowances']                                                                                                                                              | []                       |
+| _spendAllowance       | ['_allowances']                                                                                                                                              | []                       |
+| name                  | []                                                                                                                                                           | []                       |
+| symbol                | []                                                                                                                                                           | []                       |
+| decimals              | []                                                                                                                                                           | []                       |
+| totalSupply           | []                                                                                                                                                           | []                       |
+| balanceOf             | []                                                                                                                                                           | []                       |
+| transfer              | []                                                                                                                                                           | []                       |
+| allowance             | []                                                                                                                                                           | []                       |
+| approve               | []                                                                                                                                                           | []                       |
+| transferFrom          | []                                                                                                                                                           | []                       |
+| _msgSender            | []                                                                                                                                                           | []                       |
+| _msgData              | []                                                                                                                                                           | []                       |
+| _contextSuffixLength  | []                                                                                                                                                           | []                       |
+| constructor           | ['_cachedChainId', '_cachedDomainSeparator', '_cachedThis', '_decimals', '_hashedName', '_hashedVersion', '_name', '_name', '_symbol', '_version', 'minter'] | []                       |
+| _label                | []                                                                                                                                                           | []                       |
+| decimals              | []                                                                                                                                                           | []                       |
+| mint                  | ['_balances', '_totalSupply']                                                                                                                                | ['msg.sender != minter'] |
+| burn                  | ['_balances', '_totalSupply']                                                                                                                                | ['msg.sender != minter'] |
+| setMinter             | ['minter']                                                                                                                                                   | ['msg.sender != minter'] |
++-----------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+
+Contract IStaking
++------------+-------------------------+--------------------------+
+| Function   | State variables written | Conditions on msg.sender |
++------------+-------------------------+--------------------------+
+| validator  | []                      | []                       |
+| validators | []                      | []                       |
++------------+-------------------------+--------------------------+
+
+Contract Apportion
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
+| weights  | []                      | []                       |
++----------+-------------------------+--------------------------+
+
+Contract BridgeTypes
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+| Function                            | State variables written                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Conditions on msg.sender |
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+| domain                              | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| minterDomain                        | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| hubDomain                           | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| digest                              | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| hashDeliver                         | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| hashAction                          | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| tokenHash                           | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| hashSetStruct                       | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| setHash                             | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| recover                             | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| nonceAt                             | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| timeOf                              | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| codeIn                              | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| assetTarget                         | []                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | []                       |
+| slitherConstructorConstantVariables | ['ACTION_TYPEHASH', 'ADD_MESSENGER', 'ADD_RPC', 'ADD_TOKEN', 'DELIVER_TYPEHASH', 'DOMAIN_TYPEHASH', 'FAST_UNPAUSE_THRESHOLD', 'MAX_AMOUNT', 'MAX_BRIDGE_FEE', 'MAX_TOKENS', 'PAUSE', 'PAUSE_THRESHOLD', 'REGISTER_TYPEHASH', 'REMOVE_MESSENGER', 'REMOVE_RPC', 'SBD', 'SET_BRIDGE_FEE', 'SET_CAP', 'SET_DAILY_LIMIT', 'SET_MESSENGER_MIN_BALANCE', 'SET_MIN_AMOUNT', 'SET_MIN_USD', 'SET_PRICE_FEED', 'SET_PRICE_RATE', 'SET_TOKEN_OPEN', 'SET_TYPEHASH', 'SHERPA', 'STEEM', 'THRESHOLD', 'TOTAL_WEIGHT', 'UNPAUSE', 'UPGRADE_LOCAL', 'UPGRADE_REMOTE'] | []                       |
++-------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------+
+
+Contract RollingNet
++----------+-------------------------+--------------------------+
+| Function | State variables written | Conditions on msg.sender |
++----------+-------------------------+--------------------------+
+| add      | []                      | []                       |
+| sum      | []                      | []                       |
++----------+-------------------------+--------------------------+
+
+INFO:Slither:. analyzed (54 contracts)

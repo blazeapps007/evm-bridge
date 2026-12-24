@@ -1,0 +1,1033 @@
+package evmbridge
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/stretchr/testify/require"
+)
+
+// Second audit, area "oracle". Every test runs the unchanged code and passes when
+// the weakness is there.
+
+// ---------------------------------------------------------------- helpers
+
+// loud keeps what the oracle tells its operator.
+type loud struct {
+	mu   sync.Mutex
+	errs []string
+}
+
+func (l *loud) Info(string, ...any) {}
+func (l *loud) Error(m string, kv ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.errs = append(l.errs, m+" "+fmt.Sprint(kv...))
+}
+
+// hooked answers some JSON-RPC methods itself and passes the rest to a fakeNode.
+type hooked struct {
+	*fakeNode
+	hook func(q rpcRequest) (result any, rpcErr string, mine bool)
+	pre  func()
+}
+
+func (h *hooked) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.pre != nil {
+		h.pre()
+	}
+	b := new(bytes.Buffer)
+	_, _ = b.ReadFrom(r.Body)
+	var one rpcRequest
+	if json.Unmarshal(b.Bytes(), &one) == nil && h.hook != nil {
+		h.fakeNode.mu.Lock()
+		res, e, mine := h.hook(one)
+		h.fakeNode.mu.Unlock()
+		if mine {
+			m := map[string]any{"jsonrpc": "2.0", "id": one.ID, "result": res}
+			if e != "" {
+				delete(m, "result")
+				m["error"] = map[string]any{"code": -32000, "message": e}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(m)
+			return
+		}
+	}
+	r.Body = http.NoBody
+	r2 := httptest.NewRequest(http.MethodPost, "/", b)
+	h.fakeNode.ServeHTTP(w, r2)
+}
+
+func newHooked(t *testing.T) (*hooked, string) {
+	f, _ := newFake(t)
+	h := &hooked{fakeNode: f}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return h, srv.URL
+}
+
+// loadOrdered gives the validator's first, second, … provider the given addresses.
+func loadOrdered(t *testing.T, r *Remote, urls ...string) {
+	names := []string{"bnbchain", "publicnode", "drpc", "sentio", "ankr", "nodereal"}[:len(urls)]
+	var list []RPC
+	for _, n := range names {
+		list = append(list, RPC{Provider: n, Url: "http://127.0.0.1:1", Active: true})
+	}
+	require.NoError(t, r.Load(list))
+	at := map[string]string{}
+	for i, n := range r.Names() {
+		at[n] = urls[i]
+	}
+	for i := range list {
+		list[i].Url = at[list[i].Provider]
+	}
+	require.NoError(t, r.Load(list))
+}
+
+func emptySnapshot() minterSnapshot {
+	return minterSnapshot{SetNonce: 1, SetBlock: 1, SetHash: [32]byte{1}, LastPause: new(big.Int), NextUpgrade: minterUpgrade{Nonce: new(big.Int)},
+		Assets: []assetState{{0, addr(50), new(big.Int)}}}
+}
+
+// robbed is BNB after a theft: a foreign validator set, a delivery nobody asked for,
+// and a million more tokens than are locked. It also has a normal return.
+func robbed() minterSnapshot {
+	s := emptySnapshot()
+	s.SetNonce, s.SetHash = 2, [32]byte{0xee}
+	loot := new(big.Int).Mul(big.NewInt(1_000_000), big.NewInt(1e18))
+	s.Assets[0].Amount = loot
+	s.Deliveries = []Delivery{{big.NewInt(999), 0, addr(66), addr(67), 50, loot}}
+	s.Returned = []Return{ret(1, 9)}
+	return s
+}
+
+func paged(f *fakeNode, s minterSnapshot) {
+	f.view(minterABI, "snapshot", func(in []any) []any {
+		x := s
+		if from := in[0].(*big.Int).Uint64(); from > uint64(len(s.Returned)) {
+			x.Returned = nil
+		}
+		if from := in[1].(*big.Int).Uint64(); from >= uint64(len(s.Deliveries)) {
+			x.Deliveries = nil
+		}
+		return []any{x}
+	})
+}
+
+// svmSide is SteemVM's view: set 1 is known, nothing was requested, nothing is locked.
+func svmSide(t *testing.T, r *Runner, f *fakeNode) {
+	r.view.Minter, r.hub.Custody, r.hub.Sets, r.hub.Tokens = addr(9), addr(10), addr(11), addr(12)
+	r.hub.sets[common.Hash{1}] = SetData{Nonce: 1, Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}}
+	r.view.ActiveHash = common.Hash{1}
+	r.view.Active = r.hub.sets[common.Hash{1}]
+	r.tokens = map[uint32]TokenRow{0: {Info: Token{ChainId: 81630, Symbol: "STEEM", Decimals: 18}, RemoteToken: addr(50), Listed: true, Open: true}}
+	f.constant(custodyABI, "locked", new(big.Int))
+	f.constant(setsABI, "getSet", SetData{})
+	f.view(hubABI, "withdrawal", func([]any) []any {
+		return []any{Withdrawal{Amount: new(big.Int), BridgeFee: new(big.Int), Fee: new(big.Int)}}
+	})
+}
+
+// ---------------------------------------------------------------- O-1
+
+// One provider that answers, but with an old state, switches the whole alarm off for
+// every validator that has it among its first two, and stops them confirming returns.
+// The other providers are never asked and nothing is logged.
+func TestAudit2_O1_OneStaleProviderSwitchesTheAlarmOff(t *testing.T) {
+	run := func(t *testing.T, first minterSnapshot) (*Runner, *loud, *track, int) {
+		f, url := newFake(t)
+		r := testRunner(t, url)
+		svmSide(t, r, f)
+		log := &loud{}
+		r.log = log
+		a, urlA := newFake(t)
+		paged(a, first)
+		b, urlB := newFake(t)
+		paged(b, robbed())
+		c, urlC := newFake(t)
+		paged(c, robbed())
+		d, urlD := newFake(t)
+		paged(d, robbed())
+		loadOrdered(t, r.remote, urlA, urlB, urlC, urlD)
+		for range 50 {
+			require.NoError(t, r.readBNB(context.Background()))
+		}
+		return r, log, r.trackFor(addr(9)), c.requests + d.requests
+	}
+	r, _, tr, _ := run(t, robbed())
+	require.NotEmpty(t, r.store.alarm(), "control: with two current providers the alarm goes off")
+	require.NotEmpty(t, tr.returns, "and the user's return is taken in")
+
+	r, log, tr, others := run(t, emptySnapshot())
+	require.Empty(t, r.store.alarm(), "no alarm in 50 readings")
+	require.Empty(t, tr.returns, "and the user's return is never confirmed")
+	require.Zero(t, others, "the third and fourth provider were never asked")
+	require.Empty(t, log.errs, "and the operator isn't told anything")
+}
+
+// The same with a provider that answers "execution reverted" to everything: the read
+// fails each time, but it counts as a good answer, so it's never benched.
+func TestAudit2_O1_OneRevertingProviderBlindsTheOracle(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	svmSide(t, r, f)
+	liar, urlL := newHooked(t)
+	liar.hook = func(q rpcRequest) (any, string, bool) { return nil, "execution reverted", q.Method == "eth_call" }
+	b, urlB := newFake(t)
+	paged(b, robbed())
+	c, urlC := newFake(t)
+	paged(c, robbed())
+	loadOrdered(t, r.remote, urlL, urlB, urlC)
+	for range 50 {
+		require.ErrorContains(t, r.readBNB(context.Background()), "reverted")
+	}
+	require.Empty(t, r.store.alarm())
+	require.Zero(t, c.requests, "the third provider was never asked")
+}
+
+// How many of 13 validators have one given provider among their first two.
+func TestAudit2_O1_HowManyValidatorsOneProviderReaches(t *testing.T) {
+	all := []string{"bnbchain", "publicnode", "drpc", "sentio", "ankr", "nodereal"}
+	for n := 3; n <= 6; n++ {
+		var list []RPC
+		for _, p := range all[:n] {
+			list = append(list, RPC{Provider: p, Url: "http://127.0.0.1:1", Active: true})
+		}
+		reached := map[string]int{}
+		const many = 3000
+		for v := range int64(many) {
+			r := NewRemote(56, addr(v))
+			require.NoError(t, r.Load(list))
+			for _, p := range r.Names()[:2] {
+				reached[p]++
+			}
+		}
+		share := float64(reached["bnbchain"]) / many
+		t.Logf("%d providers: one of them is in the first pair of %.0f%% of the validators", n, 100*share)
+		require.InDelta(t, 2/float64(n), share, 0.05)
+		if n <= 5 {
+			require.Greater(t, share, 0.33, "enough to keep a pause below 6700")
+		}
+	}
+}
+
+// ---------------------------------------------------------------- O-2
+
+// Whoever holds a bridge key also holds the STEEM on it. Once that is gone, the
+// oracle can't vote to pause, and it doesn't get gas from the operator address.
+func TestAudit2_O2_EmptiedBridgeKeyCantVoteToPause(t *testing.T) {
+	h, url := newHooked(t)
+	r := testRunner(t, url)
+	svmSide(t, r, h.fakeNode)
+	rich := map[common.Address]bool{r.operator: true}
+	refused := 0
+	h.estimate = 200_000
+	h.hook = func(q rpcRequest) (any, string, bool) {
+		switch q.Method {
+		case "eth_getBalance":
+			var a common.Address
+			_ = json.Unmarshal(q.Params[0], &a)
+			if !rich[a] {
+				return "0x0", "", true
+			}
+		case "eth_sendRawTransaction":
+			var b hexutil.Bytes
+			_ = json.Unmarshal(q.Params[0], &b)
+			tx := new(types.Transaction)
+			_ = tx.UnmarshalBinary(b)
+			who, _ := types.Sender(types.LatestSignerForChainID(big.NewInt(56)), tx)
+			if !rich[who] {
+				refused++
+				return nil, "insufficient funds for gas * price + value", true
+			}
+		}
+		return nil, "", false
+	}
+	require.NoError(t, r.store.update(func(s *savedState) { s.Alarm = "BNB delivered a million STEEM that SteemVM never requested" }))
+	for range 5 {
+		r.retry = map[string]backoff{}
+		require.ErrorContains(t, r.votePause(context.Background()), "insufficient funds")
+	}
+	require.Equal(t, 5, refused)
+	require.Empty(t, h.sent, "nothing was sent from the operator address either, which has money")
+}
+
+// ---------------------------------------------------------------- O-3
+
+// bomb serves a JSON answer that is tiny on the wire and huge once unpacked.
+func bomb(t *testing.T, size int) (string, *int) {
+	var z bytes.Buffer
+	g, _ := gzip.NewWriterLevel(&z, gzip.BestCompression)
+	_, _ = g.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":"0x`))
+	zeros := bytes.Repeat([]byte("0"), 1<<20)
+	for range size >> 20 {
+		_, _ = g.Write(zeros)
+	}
+	_, _ = g.Write([]byte(`"}`))
+	_ = g.Close()
+	wire := z.Len()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(z.Bytes())
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, &wire
+}
+
+// One provider's answer is unpacked and buffered without a limit. GasPrice asks every
+// provider, so it reaches every validator, whatever its order is.
+func TestAudit2_O3_OneAnswerFillsTheMemory(t *testing.T) {
+	_, good := newFake(t)
+	r := NewRemote(56, addr(1))
+	if os.Getenv("AUDIT2_OOM") != "" { // in a container with little memory: the kernel ends the process
+		url, wire := bomb(t, 3<<30)
+		loadOrdered(t, r, url, good, good+"/")
+		t.Logf("%d KB on the wire", *wire>>10)
+		_, err := r.Balance(context.Background(), addr(1)) // an ordinary read of the messenger
+		t.Fatal("survived: ", err)
+	}
+	url, wire := bomb(t, 256<<20)
+	loadOrdered(t, r, good, good+"/", good+"/x", url) // the last one in this validator's order
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := r.GasPrice(context.Background())
+	require.NoError(t, err)
+	runtime.ReadMemStats(&after)
+	t.Logf("%d KB on the wire, %d MB of memory taken from the system", *wire>>10, (after.Sys-before.Sys)>>20)
+	require.Less(t, *wire, 1<<20)
+	require.Greater(t, after.Sys-before.Sys, uint64(200<<20))
+}
+
+// ---------------------------------------------------------------- O-4
+
+// honest is a BNB node with one account state: it mines a transaction only with the
+// right nonce and enough money for it.
+func honestBNB(t *testing.T, set SetData) (*hooked, string, func() int) {
+	h, url := newHooked(t)
+	pauseReady(h.fakeNode, set)
+	h.balance = big.NewInt(1e16) // 0.01 BNB, twice what a messenger needs
+	mined := map[common.Hash]bool{}
+	h.hook = func(q rpcRequest) (any, string, bool) {
+		switch q.Method {
+		case "eth_sendRawTransaction":
+			var b hexutil.Bytes
+			_ = json.Unmarshal(q.Params[0], &b)
+			tx := new(types.Transaction)
+			_ = tx.UnmarshalBinary(b)
+			if tx.Cost().Cmp(h.balance) > 0 {
+				return nil, "insufficient funds for gas * price + value", true
+			}
+			if tx.Nonce() == 1 {
+				mined[tx.Hash()] = true
+			}
+			return tx.Hash(), "", true // with a nonce from the future it just waits
+		case "eth_getTransactionReceipt":
+			var x common.Hash
+			_ = json.Unmarshal(q.Params[0], &x)
+			if !mined[x] {
+				return nil, "", true
+			}
+		}
+		return nil, "", false
+	}
+	return h, url, func() int { h.mu.Lock(); defer h.mu.Unlock(); return len(mined) }
+}
+
+// The tests of the first audit say one provider can't hold a pause back. Its answer
+// about "is it needed" can't, but its nonce, gas price and simulation can.
+func TestAudit2_O4_OneProviderHoldsAPauseBack(t *testing.T) {
+	for name, lie := range map[string]func(q rpcRequest, sim *bool) (any, string, bool){
+		"none (control)": func(rpcRequest, *bool) (any, string, bool) { return nil, "", false },
+		"nonce": func(q rpcRequest, _ *bool) (any, string, bool) {
+			return "0xf4240", "", q.Method == "eth_getTransactionCount"
+		},
+		"gas price": func(q rpcRequest, _ *bool) (any, string, bool) {
+			return "0x38d7ea4c68000", "", q.Method == "eth_gasPrice" // 0.001 BNB per gas
+		},
+		"gas": func(q rpcRequest, _ *bool) (any, string, bool) {
+			return "0xffffffffffff", "", q.Method == "eth_estimateGas"
+		},
+		"simulation": func(q rpcRequest, _ *bool) (any, string, bool) {
+			if q.Method != "eth_call" || !strings.Contains(string(q.Params[0]), "0x01020304") {
+				return nil, "", false
+			}
+			return nil, "execution reverted", true
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, svm := newFake(t)
+			r := testRunner(t, svm)
+			r.cfg.Turn = 3 * time.Second
+			set := SetData{Nonce: 1, Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}}
+			r.hub.sets[SetHash(set.set())] = set
+			l := testLoop(t, r, svm, svm+"/")
+			good, urlGood, mined := honestBNB(t, set)
+			good2, urlGood2, mined2 := honestBNB(t, set)
+			_, _ = good, good2
+			liar, urlLiar := newHooked(t)
+			pauseReady(liar.fakeNode, set)
+			liar.balance = big.NewInt(1e16)
+			liar.hook = func(q rpcRequest) (any, string, bool) {
+				if q.Method == "eth_getTransactionReceipt" {
+					return nil, "", true
+				}
+				return lie(q, nil)
+			}
+			loadOrdered(t, l.remote, urlLiar, urlGood, urlGood2)
+			j := job{key: "pause", urgent: true,
+				needed: func(context.Context, *ethclient.Client) (bool, common.Address, error) { return true, common.Address{}, nil },
+				pack:   func() ([]byte, error) { return []byte{1, 2, 3, 4}, nil }}
+			var last error
+			for range 3 {
+				l.wait = map[string]backoff{}
+				last = l.tryJob(MessengerInfo{Status: messengerListed}, j)
+				if last == nil {
+					break
+				}
+			}
+			t.Log("result:", last)
+			if name == "none (control)" {
+				require.NoError(t, last)
+				require.Positive(t, mined()+mined2())
+				return
+			}
+			require.Error(t, last)
+			require.Zero(t, mined()+mined2(), "the pause isn't on BNB, although two honest providers would take it")
+		})
+	}
+}
+
+// ---------------------------------------------------------------- O-5
+
+// After a real theft the alarm can't be cleared: the stolen delivery stays in BNB's
+// history, so the oracle stops again 3 readings after every restart. Without it
+// nobody signs or confirms the new validator set that should replace stolen keys.
+func TestAudit2_O5_ClearedAlarmComesBack(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	svmSide(t, r, f)
+	x := robbed()
+	x.SetNonce, x.SetHash = 1, [32]byte{1}                                 // the validator set is ours again
+	x.Assets[0].Amount = new(big.Int)                                      // and even the supply was put right
+	x.Paused = true                                                        // both sides are paused
+	r.view.Paused, r.view.PauseNonce, x.LastPause = true, 5, big.NewInt(5) // by our own pause
+	a, urlA := newFake(t)
+	paged(a, x)
+	loadOrdered(t, r.remote, urlA, urlA+"/")
+	dir, hub := filepath.Dir(r.store.path), addr(1)
+	for round := range 5 {
+		st, err := openStore(dir, hub)
+		require.NoError(t, err)
+		again := testRunner(t, url)
+		again.hub, again.view, again.tokens, again.remote, again.store = r.hub, r.view, r.tokens, r.remote, st
+		n := 0
+		for st.alarm() == "" && n < 20 {
+			n++
+			require.NoError(t, again.readBNB(context.Background()))
+			if st.alarm() == "" {
+				require.NoError(t, again.save(context.Background()))
+			}
+		}
+		require.Equal(t, readings, n, "round %d", round)
+		require.Contains(t, st.alarm(), "never requested")
+		_, err = ClearAlarm(dir, hub)
+		require.NoError(t, err)
+	}
+}
+
+// With an alarm set, a pass neither registers a new bridge key nor signs or confirms a
+// set update, which SPEC 3.1 and 9 need for replacing stolen keys.
+func TestAudit2_O5_AlarmedOracleDoesNotReplaceKeys(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	svmSide(t, r, f)
+	f.estimate = 200_000
+	next := SetData{Nonce: 2, Height: 90, Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}, Operators: []common.Address{r.operator}}
+	old := SetData{Nonce: 1, Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}, Operators: []common.Address{r.operator}}
+	h1, h2 := SetHash(old.set()), SetHash(next.set())
+	for m, v := range map[string]any{"paused": true, "retired": false, "minter": addr(9), "pausedAt": uint64(time.Now().Unix())} { //nolint:gosec // test
+		f.constant(hubABI, m, v)
+	}
+	f.constant(setsABI, "activeHash", [32]byte(h1))
+	f.constant(setsABI, "pendingHash", [32]byte(h2))
+	r.hub.sets[h1], r.hub.sets[h2] = old, next
+	f.constant(custodyABI, "lastId", new(big.Int))
+	f.constant(tokensABI, "listed", []listedToken{})
+	f.constant(setsABI, "stakesNow", []common.Address{r.operator}, []*big.Int{big.NewInt(1e18)})
+	f.constant(setsABI, "keyOf", r.hub.Self)
+	for _, m := range []string{"count", "pauseNonce", "lifted"} {
+		f.constant(votesABI, m, new(big.Int))
+	}
+	at := time.Now().Add(time.Hour)
+	require.NoError(t, r.pass(context.Background(), &at))
+	require.Len(t, f.sent, 1, "control: without an alarm it signs the set update, paused or not")
+	f.sent, r.done = nil, map[string]common.Hash{}
+	require.NoError(t, r.store.update(func(s *savedState) { s.Alarm = "x" }))
+	f.constant(setsABI, "keyOf", addr(77)) // it also isn't registered any more
+	for range 5 {
+		require.NoError(t, r.pass(context.Background(), &at))
+	}
+	require.Empty(t, f.sent)
+}
+
+// ---------------------------------------------------------------- O-6
+
+// An oracle has one bridge key. After replacing it, it signs the update that brings
+// the new key in with the new key, which BNB doesn't know yet, so that signature is
+// worth nothing. With the old key back in place it registers the old key again.
+func TestAudit2_O6_ReplacedKeysCantSignTheirOwnUpdate(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	svmSide(t, r, f)
+	f.estimate = 200_000
+	oldKey, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	oldSigner := crypto.PubkeyToAddress(oldKey.PublicKey)
+	r.view.Active = SetData{Nonce: 1, Signers: []common.Address{oldSigner}, Weights: []uint16{TotalWeight}}
+	r.view.Pending = SetData{Nonce: 2, Height: 90, Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}}
+	r.view.PendingHash = SetHash(r.view.Pending.set())
+	r.view.Domain = MinterDomain(56, r.view.Minter)
+	f.constant(setsABI, "stakesNow", []common.Address{r.operator}, []*big.Int{big.NewInt(1e18)})
+	f.constant(setsABI, "keyOf", r.hub.Self)
+	require.True(t, r.view.canSign(r.hub.Self))
+	require.False(t, r.view.member(r.hub.Self), "so it doesn't start set updates or vote either")
+	require.NoError(t, r.signSet(context.Background()))
+	require.Len(t, f.sent, 1)
+	in, err := hubABI.Methods["signSet"].Inputs.Unpack(f.sent[0].Data()[4:])
+	require.NoError(t, err)
+	raw, _ := json.Marshal(in[1])
+	var sig struct {
+		V    uint8
+		R, S [32]byte
+	}
+	require.NoError(t, json.Unmarshal(raw, &sig))
+	digest := Digest(r.view.Domain, HashSet(r.view.Pending.set()))
+	_, weight := collectSigs(r.view.Active, digest, []common.Address{r.hub.Self}, []Sig{{V: sig.V, R: sig.R, S: sig.S}}, Threshold)
+	require.Zero(t, weight, "BNB still holds the old set, where this signature has no weight")
+
+	// The operator puts the old key back to sign with it: the oracle undoes the change.
+	f.sent = nil
+	r.hub.key, r.hub.Self, r.cfg.BridgeKey = oldKey, oldSigner, oldKey
+	f.constant(setsABI, "keyNonce", big.NewInt(1))
+	require.NoError(t, r.ensureRegistered(context.Background()))
+	require.Len(t, f.sent, 1)
+	require.Equal(t, setsABI.Methods["registerBridgeKey"].ID, f.sent[0].Data()[:4], "the stolen key is registered again")
+}
+
+// ---------------------------------------------------------------- O-7
+
+// Only the 300 oldest unpaid returns are looked at. 300 that can never be paid (SBD to
+// a module account: x/bank refuses it) end automatic payouts for everybody.
+func TestAudit2_O7_PoisonedReturnsStopEveryPayout(t *testing.T) {
+	h, url := newHooked(t)
+	r := testRunner(t, url)
+	svmSide(t, r, h.fakeNode)
+	h.estimate = 200_000
+	const poison = manyOpen
+	h.view(hubABI, "returnState", func(in []any) []any {
+		return []any{ReturnState{Asset: AssetSBD, To: addr(3), FinalizedAt: 1, FinalizedBy: r.hub.Self, Amount: big.NewInt(1e17)}}
+	})
+	paid := map[uint64]bool{}
+	h.hook = func(q rpcRequest) (any, string, bool) {
+		if q.Method != "eth_estimateGas" {
+			return nil, "", false
+		}
+		var c struct{ Data, Input hexutil.Bytes }
+		_ = json.Unmarshal(q.Params[0], &c)
+		d := append(c.Data, c.Input...)
+		in, err := hubABI.Methods["payOut"].Inputs.Unpack(d[4:])
+		if err != nil {
+			return nil, "", false
+		}
+		n := in[1].(*big.Int).Uint64()
+		if n <= poison {
+			return nil, "execution reverted", true
+		}
+		paid[n] = true
+		return nil, "", false
+	}
+	tr := newTrack()
+	r.tracks = []*track{tr}
+	for n := range uint64(poison) {
+		tr.returns[n+1] = ret(1, 1)
+	}
+	tr.returns[poison+1] = ret(2, 1) // an honest user's
+	for range 5 {
+		r.retry = map[string]backoff{} // hours later
+		_ = r.payReturns(context.Background())
+	}
+	require.Empty(t, paid, "the honest return is never even tried")
+	require.Contains(t, tr.returns, uint64(poison+1))
+	delete(tr.returns, 1) // control: one bad one less, and it's paid
+	r.retry = map[string]backoff{}
+	_ = r.payReturns(context.Background())
+	require.True(t, paid[poison+1])
+}
+
+// ---------------------------------------------------------------- O-8
+
+// BNB is watched by the same loop that pays returns, one transaction per block. While
+// it pays ten, nobody looks for a theft.
+func TestAudit2_O8_PayoutsHoldTheAlarmUp(t *testing.T) {
+	h, url := newHooked(t)
+	r := testRunner(t, url)
+	svmSide(t, r, h.fakeNode)
+	h.estimate = 200_000
+	const block = 1500 * time.Millisecond // SteemVM: 6 s
+	var at time.Time
+	h.hook = func(q rpcRequest) (any, string, bool) {
+		switch q.Method {
+		case "eth_sendRawTransaction":
+			at = time.Now()
+		case "eth_getTransactionReceipt":
+			return nil, "", time.Since(at) < block
+		}
+		return nil, "", false
+	}
+	h.view(hubABI, "returnState", func([]any) []any {
+		return []any{ReturnState{To: addr(3), FinalizedAt: 1, FinalizedBy: r.hub.Self, Amount: big.NewInt(1e18)}}
+	})
+	tr := newTrack()
+	r.tracks = []*track{tr}
+	for n := range uint64(40) {
+		tr.returns[n+1] = ret(1, 1)
+	}
+	start := time.Now()
+	require.NoError(t, r.payReturns(context.Background()))
+	took := time.Since(start)
+	t.Logf("one step of one pass took %.1f blocks", float64(took)/float64(block))
+	require.Greater(t, took, 10*block, "ten blocks, 60 s on SteemVM, before BNB is read again")
+}
+
+// ---------------------------------------------------------------- O-9
+
+// screen shows what a terminal would: carriage return, cursor up, clear line.
+func screen(s string) string {
+	lines, row, col := []string{""}, 0, 0
+	put := func(c byte) {
+		for len(lines[row]) <= col {
+			lines[row] += " "
+		}
+		b := []byte(lines[row])
+		b[col] = c
+		lines[row] = string(b)
+		col++
+	}
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\n':
+			row, col = row+1, 0
+			if row == len(lines) {
+				lines = append(lines, "")
+			}
+		case s[i] == '\r':
+			col = 0
+		case strings.HasPrefix(s[i:], "\x1b[2K"):
+			lines[row] = ""
+			i += 3
+		case strings.HasPrefix(s[i:], "\x1b[A"):
+			row = max(0, row-1)
+			i += 2
+		case strings.HasPrefix(s[i:], "\x1b[8m"): // hidden from here on
+			return strings.Join(lines, "\n")
+		default:
+			put(s[i])
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Any single validator can record an RPC address or a token. Its text goes to the
+// other operators' terminals as it is, so a vote can show up as a different one.
+func TestAudit2_O9_AVoteCanDisguiseItself(t *testing.T) {
+	f, url := newFake(t)
+	h := testRunner(t, url).hub
+	h.Votes, h.Rpcs = addr(20), addr(21)
+	evil := RPC{Provider: "x", Url: "https://evil.example/\r\x1b[2K   1  set-min-usd $5" + strings.Repeat(" ", 45) + "weight  6100  open\x1b[8m"}
+	require.LessOrEqual(t, len(evil.Url), 128, "SvmBridgeRpcs takes up to 128 bytes that start with https://")
+	f.constant(rpcsABI, "get", evil)
+	a := Action{Kind: KindAddRPC, CreatedAt: uint64(time.Now().Unix()), Value: big.NewInt(7)} //nolint:gosec // test
+	f.constant(votesABI, "action", a)
+	f.constant(hubABI, "signaturesOf", []common.Address{}, []Sig{}, uint64(0))
+	var out bytes.Buffer
+	require.NoError(t, listActions(context.Background(), h, &View{Actions: 1}, false, &out))
+	require.Contains(t, out.String(), "\x1b[2K", "the escape codes get through")
+	t.Logf("the operator sees: %q", screen(out.String()))
+	require.Contains(t, screen(out.String()), "1  set-min-usd $5")
+	require.NotContains(t, screen(out.String()), "add-rpc")
+	require.NotContains(t, screen(out.String()), "evil")
+
+	h.infos[3] = Token{Symbol: "\r\x1b[2Kpause\x1b[8m", Name: "x", Cap: big.NewInt(1), DailyLimit: big.NewInt(1), MinAmount: big.NewInt(1)}
+	require.LessOrEqual(t, len(h.infos[3].Symbol), 16, "SvmBridgeTokens takes symbols up to 16 bytes")
+	require.Equal(t, "pause", screen(describe(context.Background(), h, Action{Kind: KindAddToken, Target: assetTarget(3)})))
+}
+
+// ---------------------------------------------------------------- O-10
+
+// The same company under a name that looks the same counts as a second opinion, and
+// whoever picks the name also picks its place in every validator's order.
+func TestAudit2_O10_LookalikeProviderIsFirstForEverybody(t *testing.T) {
+	var validators []common.Address
+	for i := range int64(13) {
+		validators = append(validators, addr(1000+i))
+	}
+	others := []string{"publicnode", "drpc", "bnbchain"}
+	limit := make([]common.Hash, len(validators)) // the second lowest of the others
+	for i, v := range validators {
+		var hs []common.Hash
+		for _, o := range others {
+			hs = append(hs, crypto.Keccak256Hash(v[:], []byte(o)))
+		}
+		slices.SortFunc(hs, common.Hash.Cmp)
+		limit[i] = hs[1]
+	}
+	invisible := []string{"\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u00ad", "\u034f"}
+	name, tries := "", 0
+	for ; name == "" && tries < 800_000; tries++ {
+		n, candidate := tries, "publicnode"
+		for range 7 {
+			candidate += invisible[n%len(invisible)]
+			n /= len(invisible)
+		}
+		first := true
+		for i, v := range validators {
+			if crypto.Keccak256Hash(v[:], []byte(candidate)).Cmp(limit[i]) >= 0 {
+				first = false
+				break
+			}
+		}
+		if first {
+			name = candidate
+		}
+	}
+	require.LessOrEqual(t, len(name), 32, "what SvmBridgeRpcs takes")
+	require.NotEmpty(t, name, "found after %d tries", tries)
+	list := []RPC{{Provider: name, Url: "https://evil.example", Active: true}}
+	for _, o := range others {
+		list = append(list, RPC{Provider: o, Url: "https://" + o + ".example", Active: true})
+	}
+	for _, v := range validators {
+		r := NewRemote(56, v)
+		require.NoError(t, r.Load(list))
+		require.Contains(t, r.Names()[:2], name)
+	}
+	t.Logf("the name %q, which a terminal shows as publicnode, is in the first pair of all 13 validators, found after %d tries", name, tries)
+	require.NoError(t, NewRemote(56, addr(1)).Load([]RPC{list[0], {Provider: "publicnode", Url: "https://evil.example/2", Active: true}}),
+		"two entries of one company pass as two providers")
+}
+
+// Two names, one backend: an answer that a provider passes on from another one over an
+// HTTP redirect counts as its own. The chain ID is never asked for either.
+func TestAudit2_O10_RedirectMakesOneAnswerTwoOpinions(t *testing.T) {
+	b, urlB := newHooked(t)
+	paged(b.fakeNode, robbed())
+	chain := 0
+	b.hook = func(q rpcRequest) (any, string, bool) {
+		if q.Method == "eth_chainId" {
+			chain++
+		}
+		return "0x61", "", q.Method == "eth_chainId" // the testnet, in truth
+	}
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, urlB, http.StatusTemporaryRedirect)
+	}))
+	defer redirect.Close()
+	r := NewRemote(56, addr(1))
+	loadOrdered(t, r, redirect.URL, urlB)
+	a, _, err := r.snapshot(context.Background(), addr(9), cursors{Return: 1}, nil)
+	require.NoError(t, err)
+	require.Len(t, a.Returns, 1, "accepted, though only one server ever said it")
+	require.Zero(t, chain)
+}
+
+// ---------------------------------------------------------------- O-11
+
+// The middle of the reports is meant to resist one wrong source. But each report takes
+// the LOWER of two providers' BNB price, so one provider moves most of them.
+func TestAudit2_O11_OneProviderMakesDeliveriesFree(t *testing.T) {
+	set := func(f *fakeNode, usd int64) {
+		f.constant(feedABI, "decimals", uint8(8))
+		f.constant(feedABI, "latestRoundData", big.NewInt(1), big.NewInt(usd), new(big.Int), big.NewInt(time.Now().Unix()), big.NewInt(1))
+		f.gasPrice = 50_000_000
+	}
+	var urls []string
+	for i := range 3 {
+		f, url := newFake(t)
+		set(f, 800_00000000)
+		if i == 0 {
+			set(f, 1) // the liar
+		}
+		urls = append(urls, url)
+	}
+	svm, svmURL := newFake(t)
+	svm.constant(priceABI, "getPrice", big.NewInt(4e16), new(big.Int), big.NewInt(time.Now().Unix()))
+	c, err := ethclient.Dial(svmURL)
+	require.NoError(t, err)
+	weights := []uint16{770, 770, 770, 770, 769, 769, 769, 769, 769, 769, 769, 769, 768}
+	low := 0
+	for i, w := range weights {
+		r := testRunner(t, svmURL)
+		r.hub.c, r.remote = c, NewRemote(56, addr(2000+int64(i)))
+		require.NoError(t, r.remote.Load([]RPC{{Provider: "publicnode", Url: urls[0], Active: true}, {Provider: "drpc", Url: urls[1], Active: true}, {Provider: "bnbchain", Url: urls[2], Active: true}}))
+		l := &feeLoop{Runner: r, ctx: context.Background()}
+		fee, err := l.estimate(weights)
+		require.NoError(t, err)
+		if fee.Cmp(feeRound) == 0 {
+			low += int(w)
+		} else {
+			require.Positive(t, fee.Cmp(new(big.Int).Mul(feeRound, big.NewInt(400))), "what it really costs: over 0.4 STEEM")
+		}
+	}
+	t.Logf("validators with %d of 10000 report 0.001 STEEM instead of over 0.4", low)
+	require.Greater(t, low, 5000, "the weighted middle is the liar's")
+}
+
+// ---------------------------------------------------------------- O-12
+
+// A messenger works out its turn first and then asks providers for a while. With
+// providers that take 1/8 of a turn per answer it sends in somebody else's turn.
+func TestAudit2_O12_SlowProviderMakesMessengersCollide(t *testing.T) {
+	f, svm := newFake(t)
+	r := testRunner(t, svm)
+	r.cfg.Turn = 4 * time.Second
+	r.cfg.MessengerMaxCost = big.NewInt(1e18)
+	set := SetData{Nonce: 1, Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}}
+	r.hub.sets[SetHash(set.set())] = set
+	l := testLoop(t, r, svm, svm+"/")
+	f.constant(hubABI, "messengerMinBalance", big.NewInt(1))
+	slow, slowURL := newHooked(t)
+	pauseReady(slow.fakeNode, set)
+	var sentAt time.Time
+	slow.pre = func() { time.Sleep(500 * time.Millisecond) } // 2.5 s with real 20 s turns
+	slow.hook = func(q rpcRequest) (any, string, bool) {
+		if q.Method == "eth_sendRawTransaction" {
+			sentAt = time.Now()
+		}
+		return nil, "", false
+	}
+	slow.constant(minterABI, "delivered", false)
+	loadOrdered(t, l.remote, slowURL, slowURL+"/")
+	other := addr(7)
+	l.messengers = map[common.Address]MessengerInfo{r.operator: {Status: messengerListed}, other: {Status: messengerListed}}
+	l.balances = map[common.Address]*big.Int{r.operator: big.NewInt(1), other: big.NewInt(1)}
+	key := ""
+	for i := 0; key == ""; i++ { // an item where this messenger goes first
+		if k := fmt.Sprint("deliver ", i); rank([]common.Address{r.operator, other}, k)[0] == r.operator {
+			key = k
+		}
+	}
+	start := time.Now().Add(-time.Second)
+	j := job{key: key, since: start,
+		needed: func(ctx context.Context, c *ethclient.Client) (bool, common.Address, error) {
+			d, err := read1[bool](ctx, c, &minterABI, addr(9), nil, "delivered", big.NewInt(1))
+			return !d, common.Address{}, err
+		},
+		pack: func() ([]byte, error) { return minterABI.Pack("delivered", big.NewInt(1)) }}
+	_ = l.tryJob(MessengerInfo{Status: messengerListed}, j)
+	require.False(t, sentAt.IsZero())
+	who, _ := turn(rank(l.eligible(), key), start, sentAt, r.cfg.Turn)
+	t.Logf("sent %.1f turns after the start", sentAt.Sub(start).Seconds()/r.cfg.Turn.Seconds())
+	require.Equal(t, other, who, "by then it's the other messenger's turn")
+}
+
+// ---------------------------------------------------------------- O-13
+
+// A messenger that has spent its day's budget still takes its turns, and leaves
+// everything after the first refused transfer undone, set updates and upgrades too.
+func TestAudit2_O13_SpentBudgetKeepsItsTurn(t *testing.T) {
+	f, svm := newFake(t)
+	r := testRunner(t, svm)
+	r.cfg.MessengerMaxCost = big.NewInt(1e16) // the default, 0.01 BNB
+	f.balance = big.NewInt(1e18)
+	f.constant(hubABI, "messengerMinBalance", big.NewInt(5e15))
+	require.NoError(t, r.store.spend(big.NewInt(1e16)))
+	l := testLoop(t, r, svm, svm+"/")
+	l.messengers = map[common.Address]MessengerInfo{r.operator: {Status: messengerListed}, addr(7): {Status: messengerListed}}
+	require.NoError(t, l.refreshBalances())
+	require.Contains(t, l.eligible(), r.operator, "no other oracle can tell, and this one doesn't step aside")
+	f.estimate = 334_000
+	f.constant(minterABI, "paused", false)
+	data, _ := minterABI.Pack("paused")
+	_, err := l.sendRemote(remoteTx{key: r.cfg.OperatorKey, to: addr(9), data: data}, time.Second)
+	require.ErrorIs(t, err, errBudget)
+
+	// What it takes to get there: 13 validators, 0.05 gwei, 20,000 STEEM per BNB.
+	weights := []uint16{770, 770, 770, 770, 769, 769, 769, 769, 769, 769, 769, 769, 768}
+	cost := new(big.Int).Mul(percent(big.NewInt(50_000_000), sendPrice), big.NewInt(gasOfDelivery(weights)))
+	n := new(big.Int).Div(big.NewInt(1e16), cost).Int64()
+	fee, err := deliveryFee(big.NewInt(50_000_000), 20_000, weights)
+	require.NoError(t, err)
+	t.Logf("%d transfers use up one messenger's day; their messenger fees come to %s STEEM", n, Units(new(big.Int).Mul(fee, big.NewInt(n))))
+}
+
+// ---------------------------------------------------------------- O-14
+
+// Requests to the validator's own node have no time limit. One that takes the
+// connection and never answers stops every bridge duty without a word.
+func TestAudit2_O14_HangingNodeStopsTheBridgeSilently(t *testing.T) {
+	stop := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-stop }))
+	defer srv.Close()
+	defer close(stop)
+	r := testRunner(t, srv.URL)
+	log := &loud{}
+	r.log = log
+	done := make(chan error, 1)
+	go func() { at := time.Time{}; done <- r.pass(context.Background(), &at) }()
+	select {
+	case err := <-done:
+		t.Fatal("it gave up: ", err)
+	case <-time.After(30 * time.Second): // five blocks; the alarm should have come by now
+	}
+	require.Empty(t, log.errs)
+}
+
+// ---------------------------------------------------------------- O-15
+
+// Provider addresses often hold an API key. A failed request puts the whole address
+// into the log.
+func TestAudit2_O15_ApiKeyInTheLog(t *testing.T) {
+	list, err := ParseRPCs("a=http://127.0.0.1:1/v2/MY-API-KEY,b=http://127.0.0.1:1/v2/MY-API-KEY")
+	require.NoError(t, err)
+	r := testRunner(t, "http://127.0.0.1:1")
+	log := &loud{}
+	r.log = log
+	require.NoError(t, r.remote.Load(list))
+	_, _, err = r.remote.snapshot(context.Background(), addr(9), cursors{}, nil)
+	r.logEvery("step", time.Second, "bridge: reading BNB failed", err)
+	require.Contains(t, log.errs[0], "MY-API-KEY")
+}
+
+// ---------------------------------------------------------------- O-16
+
+// A crash while the key file is being made leaves an empty one. BridgeKey then fails,
+// and startBridge passes that on to main, which ends the oracle: no price votes and no
+// attestations until someone deletes the file.
+func TestAudit2_O16_HalfWrittenKeyFile(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, keyFile), nil, 0o600))
+	_, _, err := BridgeKey("", dir)
+	require.Error(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, stateFile), nil, 0o600))
+	_, err = openStore(dir, addr(1))
+	require.ErrorContains(t, err, "corrupt", "likewise the state file, which stops only the bridge")
+}
+
+// ---------------------------------------------------------------- O-17
+
+// A node that stands still for 16 to 30 seconds while the chain goes on still accuses
+// BNB: three readings fit in before it counts as too old.
+func TestAudit2_O17_NodeStuckFor28SecondsRaisesTheAlarm(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	svmSide(t, r, f)
+	good := emptySnapshot() // an honest delivery of a transfer made after this node stopped
+	good.Deliveries = []Delivery{{big.NewInt(12), 0, addr(3), addr(4), 90, big.NewInt(1e18)}}
+	good.Assets[0].Amount = big.NewInt(1e18)
+	b, urlB := newFake(t)
+	paged(b, good)
+	loadOrdered(t, r.remote, urlB, urlB+"/")
+	for _, age := range []int{18, 23, 28} { // readings every 5 seconds
+		r.age = time.Duration(age) * time.Second
+		require.NoError(t, r.readBNB(context.Background()))
+	}
+	require.NotEmpty(t, r.store.alarm())
+}
+
+
+// ---------------------------------------------------------------- O-7, STEEM
+
+// A STEEM payout to a module account passes the gas estimate, fails when SteemVM writes
+// the state, and never gets a receipt (app: TestAudit2_O7_PayoutsToAModuleAccountFail).
+// The oracle waits 45 s for each, doesn't count it as lost gas or against the ten
+// payouts per pass, and does nothing else meanwhile: no look at BNB, no signature.
+func TestAudit2_O7_PayoutsWithoutReceiptStopTheLoop(t *testing.T) {
+	h, url := newHooked(t)
+	r := testRunner(t, url)
+	svmSide(t, r, h.fakeNode)
+	h.estimate = 200_000
+	h.hook = func(q rpcRequest) (any, string, bool) { return nil, "", q.Method == "eth_getTransactionReceipt" }
+	h.view(hubABI, "returnState", func([]any) []any {
+		return []any{ReturnState{To: addr(3), FinalizedAt: 1, FinalizedBy: r.hub.Self, Amount: big.NewInt(1e18)}}
+	})
+	tr := newTrack()
+	r.tracks = []*track{tr}
+	const poison = 3
+	for n := range uint64(poison) {
+		tr.returns[n+1] = ret(1, 1)
+	}
+	start := time.Now()
+	require.ErrorIs(t, r.payReturns(context.Background()), errNotMined)
+	took := time.Since(start)
+	t.Logf("%d such returns: one step took %s", poison, took.Round(time.Second))
+	require.Greater(t, took, poison*44*time.Second)
+	require.Len(t, h.sent, poison, "each was sent and paid for")
+	require.Empty(t, r.lost, "and none counts as a failed payout, so maxLost never applies")
+	require.Len(t, tr.returns, poison)
+	for range 20 { // however often it fails, it's tried again within the hour
+		r.fail("pay x", 30*time.Second)
+	}
+	require.LessOrEqual(t, time.Until(r.retry["pay x"].until), time.Hour)
+	t.Logf("%d such returns keep the loop busy for good: 45 s each, and the first is due again after an hour", int(time.Hour/(45*time.Second)))
+}
+
+// ---------------------------------------------------------------- O-19
+
+// Found by FuzzAudit2Agreement. Agreement on carried votes counts entries, not
+// providers: one that names the same vote twice is its own second witness.
+func TestAudit2_O19_OneProviderIsItsOwnSecondWitness(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	svmSide(t, r, f)
+	f.estimate = 200_000
+	now := uint64(time.Now().Unix()) //nolint:gosec // now
+	pause := Action{Kind: KindPause, Value: new(big.Int), CreatedAt: now, PassedAt: now}
+	r.openActions = map[uint64]Action{7: pause}
+	type entry = struct {
+		Nonce       *big.Int
+		Messenger   common.Address
+		BlockNumber uint64
+		ActionHash  [32]byte
+	}
+	lie := entry{bigU(pause.nonce(7)), addr(5), 1, pause.hash(7)}
+	run := func(entries ...entry) int {
+		f.sent, r.done, r.retry = nil, map[string]common.Hash{}, map[string]backoff{}
+		r.tracks = nil
+		liar, urlL := newFake(t)
+		s := emptySnapshot()
+		s.Actions = entries
+		paged(liar, s)
+		b, urlB := newFake(t)
+		paged(b, emptySnapshot())
+		c, urlC := newFake(t)
+		paged(c, emptySnapshot())
+		loadOrdered(t, r.remote, urlL, urlB, urlC)
+		require.NoError(t, r.readBNB(context.Background()))
+		require.NoError(t, r.confirmActions(context.Background()))
+		return len(f.sent)
+	}
+	require.Zero(t, run(lie), "control: said once, it's one witness")
+	require.Equal(t, 1, run(lie, lie), "said twice, this validator confirms to the hub that the pause is on BNB")
+}

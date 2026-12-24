@@ -1,0 +1,32 @@
+package main
+
+import (
+	"testing"
+
+	"cosmossdk.io/math"
+	"github.com/stretchr/testify/require"
+)
+
+type hugePrices struct{}
+
+func (hugePrices) FetchUSDPrices([]string) (map[string]math.LegacyDec, error) {
+	return map[string]math.LegacyDec{
+		"BNB":   math.LegacyMustNewDecFromStr("1" + zeros(60)),
+		"STEEM": math.LegacySmallestDec(),
+	}, nil
+}
+
+func zeros(n int) string { return string(append([]byte(nil), make([]byte, 0)...)) + repeat("0", n) }
+
+func repeat(s string, n int) (out string) {
+	for range n {
+		out += s
+	}
+	return out
+}
+
+// O-18: a nonsense price from the price website panics inside the bridge's goroutine.
+// Nothing recovers there, so the whole oracle ends, price votes included.
+func TestAudit2_O18_NonsensePricePanics(t *testing.T) {
+	require.Panics(t, func() { _, _ = coinPrice(hugePrices{})() })
+}

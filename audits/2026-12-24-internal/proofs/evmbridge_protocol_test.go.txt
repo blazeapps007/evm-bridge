@@ -1,0 +1,142 @@
+package evmbridge
+
+import (
+	"context"
+	"math/big"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/stretchr/testify/require"
+)
+
+// The oracle's half of the findings in contracts/evm-bridge/test/audit/Protocol.t.sol.
+// Each test passes on the unchanged code and shows a problem.
+
+// P-3: a set that was made in the middle of a block, between two moves of stake that
+// cancel out, matches neither the block before, nor its own, nor today. Nobody signs it.
+func TestAudit2_P3_SetMadeMidBlockIsNeverSigned(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	ops := []common.Address{r.hub.Self, addr(2), addr(3)}
+	stake := func(third int64) []*big.Int { return []*big.Int{big.NewInt(5000), big.NewInt(4999), big.NewInt(third)} }
+	f.constant(setsABI, "stakesNow", ops, stake(1)) // the end of every block
+	f.view(setsABI, "keyOf", func(in []any) []any { return []any{in[0]} })
+	f.estimate = 100_000
+
+	made := func(third int64) SetData {
+		var list []Stake
+		for i, s := range stake(third) {
+			list = append(list, Stake{ops[i], s})
+		}
+		signers, weights, err := Weights(list)
+		require.NoError(t, err)
+		return SetData{Nonce: 2, Height: 90, Signers: signers, Weights: weights}
+	}
+	r.view.Active = SetData{Nonce: 1, Signers: ops, Weights: []uint16{5000, 4999, 1}}
+	r.view.PendingHash, r.view.Pending = common.Hash{2}, made(61) // 0.6% of the stake, for less than a block
+	require.ErrorContains(t, r.signSet(context.Background()), "not signing set 2")
+	require.Empty(t, f.sent)
+
+	r.retry = map[string]backoff{}
+	r.view.PendingHash, r.view.Pending = common.Hash{3}, made(1)
+	require.NoError(t, r.signSet(context.Background()))
+	require.Len(t, f.sent, 1, "an honest one is signed")
+}
+
+// P-5: SteemVM is paused, the pause waits for BNB with 7499 of the old weights, and BNB
+// needs more of the new ones. An alarmed oracle that didn't sign yet doesn't add its
+// signature.
+func TestAudit2_P5_NobodyAddsTheMissingSignature(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	now := time.Now()
+	p := Action{Kind: KindPause, CreatedAt: uint64(now.Add(-time.Hour).Unix()), PassedAt: uint64(now.Add(-time.Hour).Unix()), Value: new(big.Int)} //nolint:gosec // test
+	r.view.Active = SetData{Nonce: 1, Signers: []common.Address{r.hub.Self}, Weights: []uint16{2500}}
+	r.view.Paused, r.view.PauseNonce = true, p.nonce(5)
+	r.openActions[5] = p
+	set := common.Hash{8}
+	r.hub.sets[set] = SetData{Nonce: 2}
+	r.shareBNB(r.view.Minter, &bnbView{SetHash: set}) // BNB still runs
+	f.estimate = 100_000
+	require.NoError(t, r.votePause(context.Background()))
+	require.Empty(t, f.sent, "an hour later BNB still runs, and this oracle, with 25%, thinks the pause is on its way")
+}
+
+// P-7: transfers use up the messenger's daily gas budget. Then it carries no validator
+// set, no unpause and no setting until midnight UTC either.
+func TestAudit2_P7_SpamStopsSetUpdatesToo(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	r.cfg.Messenger = true
+	r.cfg.MessengerMaxCost = big.NewInt(1e16) // the default, 0.01 BNB
+	set := SetData{Nonce: 1, Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}}
+	pauseReady(f, set)
+	r.hub.sets[SetHash(set.set())] = set
+	l := testLoop(t, r, url, url)
+	l.balances = map[common.Address]*big.Int{r.operator: big.NewInt(1e18)}
+	l.messengers[r.operator] = MessengerInfo{Status: messengerListed}
+	// 340,000 gas at 1.15 gwei per delivery: 26 of them.
+	for range 26 {
+		require.NoError(t, l.store.spend(big.NewInt(340_000*1_150_000_000)))
+	}
+	j := job{key: "set 0x1", what: "validator set 2", since: time.Now().Add(-time.Second),
+		needed: func(context.Context, *ethclient.Client) (bool, common.Address, error) { return true, common.Address{}, nil },
+		pack:   func() ([]byte, error) { return []byte{1, 2, 3, 4}, nil }}
+	require.ErrorIs(t, l.tryJob(l.messengers[r.operator], j), errBudget)
+	require.Empty(t, f.sent)
+}
+
+// P-8: after thieves delivered one unit for a number SteemVM never gave out, clearing the
+// alarm doesn't help: the same record raises it again after three readings, for ever.
+func TestAudit2_P8_AlarmCantBeCleared(t *testing.T) {
+	f, url := newFake(t)
+	fake := Delivery{Id: big.NewInt(7_000_000), To: addr(2), Messenger: addr(3), BlockNumber: 1, Amount: big.NewInt(1)}
+	f.constant(hubABI, "withdrawal", Withdrawal{Amount: new(big.Int), BridgeFee: new(big.Int), Fee: new(big.Int)})
+	ctx := context.Background()
+	r := testRunner(t, url)
+	r.view.Minter = addr(9)
+	for restart := range 5 {
+		r.tracks, r.suspects = nil, suspicions{} // a restart
+		require.NoError(t, r.store.update(func(s *savedState) { s.Alarm = "" }))
+		tr := r.trackFor(r.view.Minter)
+		require.Zero(t, tr.cur.Delivery, "restart %d", restart)
+		for reading := range readings {
+			require.Empty(t, r.store.alarm())
+			a := &agreed{}
+			if reading == 0 { // the cursor is behind it after the first reading
+				a.Recent, a.Deliveries = []Delivery{fake}, []Delivery{fake}
+			}
+			require.NoError(t, r.checkHealth(ctx, tr, a))
+			for k, x := range a.Deliveries {
+				tr.deliver[tr.cur.Delivery+uint64(k)] = x //nolint:gosec // test
+			}
+			tr.cur.Delivery += uint64(len(a.Deliveries))
+			if r.store.alarm() == "" {
+				require.NoError(t, r.save(ctx))
+			}
+		}
+		require.Contains(t, r.store.alarm(), "never requested")
+	}
+}
+
+// P-10: payouts leave 0.1 STEEM on the bridge key for a pause vote, but confirming returns
+// doesn't, and strangers trigger that too: 1 wSTEEM each, at the cost of BNB's gas.
+func TestAudit2_P10_ReturnsUseUpThePauseReserve(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	ctx := context.Background()
+	f.view(hubABI, "returnState", func([]any) []any { return []any{ReturnState{Amount: new(big.Int)}} })
+	f.estimate, f.balance = 900_000, new(big.Int).Div(bridgeKeyReserve, big.NewInt(20)) // 0.005 STEEM left
+	require.ErrorIs(t, r.hub.PayOut(ctx, addr(9), 1), errReserve)
+	r.tokens = map[uint32]TokenRow{0: {}}
+	tr := newTrack()
+	for n := range uint64(95) {
+		tr.returns[n+1] = ret(int64(n)+1, 1) //nolint:gosec // test
+	}
+	r.tracks = []*track{tr}
+	require.NoError(t, r.confirmReturns(ctx))
+	require.Len(t, f.sent, 1, "it goes on spending; and a pass confirms ten returns, in the order they came")
+	require.Len(t, r.done, batchSize)
+}

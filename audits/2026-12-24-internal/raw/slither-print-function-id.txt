@@ -1,0 +1,530 @@
+'forge clean' running (wd: /sl/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /sl/contracts/evm-bridge)
+INFO:Printers:
+IERC1363:
++----------------------------------------------------+------------+
+| Name                                               | ID         |
++----------------------------------------------------+------------+
+| supportsInterface(bytes4)                          | 0x01ffc9a7 |
+| totalSupply()                                      | 0x18160ddd |
+| balanceOf(address)                                 | 0x70a08231 |
+| transfer(address,uint256)                          | 0xa9059cbb |
+| allowance(address,address)                         | 0xdd62ed3e |
+| approve(address,uint256)                           | 0x095ea7b3 |
+| transferFrom(address,address,uint256)              | 0x23b872dd |
+| transferAndCall(address,uint256)                   | 0x1296ee62 |
+| transferAndCall(address,uint256,bytes)             | 0x4000aea0 |
+| transferFromAndCall(address,address,uint256)       | 0xd8fbe994 |
+| transferFromAndCall(address,address,uint256,bytes) | 0xc1d34b89 |
+| approveAndCall(address,uint256)                    | 0x3177029f |
+| approveAndCall(address,uint256,bytes)              | 0xcae9ca51 |
++----------------------------------------------------+------------+
+
+IERC1967:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+IERC721Errors:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+IERC1155Errors:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+ERC1967Utils:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+IBeacon:
++------------------+------------+
+| Name             | ID         |
++------------------+------------+
+| implementation() | 0x5c60da1b |
++------------------+------------+
+
+SafeERC20:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+Address:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+Bytes:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+Errors:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+LowLevelCall:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+Panic:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+ShortStrings:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+StorageSlot:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+Strings:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+ECDSA:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+MessageHashUtils:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+Math:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+SafeCast:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+SignedMath:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+BridgeMinter:
++----------------------------------------------------------------------------------------------------------------------------------------------------+------------+
+| Name                                                                                                                                               | ID         |
++----------------------------------------------------------------------------------------------------------------------------------------------------+------------+
+| onUpgrade()                                                                                                                                        | 0x1824a46b |
+| init((uint64,address[],uint16[]),address,address,address,uint64,(uint64,address,uint8,string,string,uint256,uint256,uint256)[],uint256[4])         | 0x21021a79 |
+| bridgePart()                                                                                                                                       | 0xf5ed047a |
+| returnTokens(uint32,uint256,address)                                                                                                               | 0x0d4b8143 |
+| depositTokens(uint32,uint256,address)                                                                                                              | 0xddcf4e4f |
+| deliver(uint256,uint32,address,uint256,(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[])                                               | 0xf021251e |
+| updateValidatorSet((uint64,address[],uint16[]),(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[])                                       | 0x97429624 |
+| applySet()                                                                                                                                         | 0x2b45a299 |
+| addToken(uint256,uint32,(uint64,address,uint8,string,string,uint256,uint256,uint256),(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[]) | 0x8b2feaa9 |
+| queueSetting(uint256,uint8,address,uint256,(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[])                                           | 0xe127ea39 |
+| queueUpgrade(uint256,address,address,(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[])                                                 | 0x5f50fc57 |
+| applyUpgrade()                                                                                                                                     | 0x8777b393 |
+| applySetting(uint256)                                                                                                                              | 0x93180dfb |
+| addMessenger(uint256,address,(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[])                                                         | 0xcf0730c1 |
+| removeMessenger(uint256,address,(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[])                                                      | 0x3d4a7363 |
+| pause(uint256,(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[])                                                                        | 0x869e734d |
+| unpause(uint256,uint256,(uint64,address[],uint16[]),(uint16,uint8,bytes32,bytes32)[])                                                              | 0x7db56dba |
+| lastPause()                                                                                                                                        | 0x7faf6a79 |
+| tokenOf(uint32)                                                                                                                                    | 0x93fd05e7 |
+| assetIds()                                                                                                                                         | 0xd6acaa4e |
+| assetInfo(uint32)                                                                                                                                  | 0x71987b2c |
+| isMessenger(address)                                                                                                                               | 0x8ed83054 |
+| messengers()                                                                                                                                       | 0x6f2ac45b |
+| messengerCount()                                                                                                                                   | 0xc6d239a5 |
+| delivered(uint256)                                                                                                                                 | 0x4b5e4108 |
+| deliveryCount()                                                                                                                                    | 0x5b77b6a6 |
+| returnCount()                                                                                                                                      | 0x782ea7f4 |
+| deliveriesFrom(uint256,uint256)                                                                                                                    | 0x8ba7eca6 |
+| returnsFrom(uint256,uint256)                                                                                                                       | 0xa062284f |
+| snapshot(uint256,uint256,uint256,uint256[])                                                                                                        | 0x72cd2865 |
+| netMinted(uint32)                                                                                                                                  | 0x57e57cd5 |
+| vault()                                                                                                                                            | 0xfbfa77cf |
+| svmHub()                                                                                                                                           | 0xa3db179b |
+| svmCustody()                                                                                                                                       | 0x1b2a7b3e |
+| svmChainId()                                                                                                                                       | 0xa2b3170c |
+| raiseDelay()                                                                                                                                       | 0xbf4ac3ed |
+| unpauseDelay()                                                                                                                                     | 0xf6e45563 |
+| upgradeDelay()                                                                                                                                     | 0x7e48d4ea |
+| setDelay()                                                                                                                                         | 0x56224ea7 |
+| domainSeparator()                                                                                                                                  | 0xf698da25 |
+| setNonce()                                                                                                                                         | 0x9099df1b |
+| setBlock()                                                                                                                                         | 0xfe5afe51 |
+| setCarrier()                                                                                                                                       | 0x4feca1b8 |
+| setHash()                                                                                                                                          | 0x7869a72f |
+| nextSet()                                                                                                                                          | 0xcb631699 |
+| paused()                                                                                                                                           | 0x5c975abb |
+| pausedAt()                                                                                                                                         | 0x2e55d0f2 |
+| lifted()                                                                                                                                           | 0xf8ed06c3 |
+| nextUpgrade()                                                                                                                                      | 0x315e49ea |
+| assets(uint32)                                                                                                                                     | 0xf8a80dc8 |
+| carried(uint256)                                                                                                                                   | 0xb2483cd8 |
+| queued(uint256)                                                                                                                                    | 0x9f0c3101 |
+| lastNonce(bytes32)                                                                                                                                 | 0xca7db830 |
++----------------------------------------------------------------------------------------------------------------------------------------------------+------------+
+
+BridgeProxy:
++--------------------------------------------+------------+
+| Name                                       | ID         |
++--------------------------------------------+------------+
+| fallback()                                 | 0x552079dc |
+| constructor(address,address,address,bytes) | 0x33303a1b |
+| upgradeCode(address)                       | 0xef2d7c3b |
+| mayUpgrade(address)                        | 0x0796fe14 |
+| acceptsCode(address)                       | 0x7f9eb6fb |
+| currentCode()                              | 0x2ff028ec |
+| receive()                                  | 0xa3e76c0f |
++--------------------------------------------+------------+
+
+BridgeVault:
++-------------------------------------------+------------+
+| Name                                      | ID         |
++-------------------------------------------+------------+
+| onUpgrade()                               | 0x1824a46b |
+| init(address)                             | 0x19ab453c |
+| bridgePart()                              | 0xf5ed047a |
+| lock(address,address,uint256)             | 0x7750c9f0 |
+| release(address,address,uint256)          | 0x8bfb07c9 |
+| createWrapped(uint32,string,string,uint8) | 0xde15e395 |
+| controller()                              | 0xf77c4791 |
+| locked(address)                           | 0xcbf9fe5f |
++-------------------------------------------+------------+
+
+SvmBridgeCustody:
++-------------------------------------------------------------+------------+
+| Name                                                        | ID         |
++-------------------------------------------------------------+------------+
+| onUpgrade()                                                 | 0x1824a46b |
+| init(address,address,uint256,address[],uint256[],uint256[]) | 0x4e0e4091 |
+| bridgePart()                                                | 0xf5ed047a |
+| addAsset(uint32,address,bool,uint256,uint256)               | 0x087b348c |
+| lock(uint32,address,uint256,uint256,uint256)                | 0x907c63d7 |
+| release(uint32,address,uint256)                             | 0xf9c64bbd |
+| claim(address)                                              | 0x1e83409a |
+| addFees()                                                   | 0x19d6150d |
+| payFee(uint32,address,uint256)                              | 0xe454cf06 |
+| setCap(uint32,uint256)                                      | 0x4ccb54de |
+| setDailyLimit(uint32,uint256)                               | 0xee2cbef5 |
+| cancelRaises()                                              | 0x1dae3aa5 |
+| setController(address)                                      | 0x92eefe9b |
+| assets()                                                    | 0x71a97305 |
+| capOf(uint32)                                               | 0x7221143f |
+| dailyLimitOf(uint32)                                        | 0x52c423ef |
+| limits(uint32)                                              | 0xb1cb832c |
+| netReleased(uint32)                                         | 0x15cac119 |
+| gov()                                                       | 0x12d43a51 |
+| raiseDelay()                                                | 0xbf4ac3ed |
+| controller()                                                | 0xf77c4791 |
+| lastId()                                                    | 0xc1292cc3 |
+| unclaimed(address)                                          | 0x505bd3da |
+| kindOf(uint32)                                              | 0x0f18c851 |
+| tokenOf(uint32)                                             | 0x93fd05e7 |
+| locked(uint32)                                              | 0xc764a960 |
+| fees(uint32)                                                | 0xef7b7690 |
++-------------------------------------------------------------+------------+
+
+IHubSetsOnly:
++--------+------------+
+| Name   | ID         |
++--------+------------+
+| sets() | 0x5930df9f |
++--------+------------+
+
+SvmBridgeFees:
++---------------------------------------------+------------+
+| Name                                        | ID         |
++---------------------------------------------+------------+
+| onUpgrade()                                 | 0x1824a46b |
+| init(address,address,uint256,uint256)       | 0x77cff22d |
+| bridgePart()                                | 0xf5ed047a |
+| setPayee(address)                           | 0x410459ad |
+| setTreasury(address)                        | 0xf0f44260 |
+| reportFee(uint256)                          | 0x583061b7 |
+| charge(uint256,uint256)                     | 0x2cc5af88 |
+| deliveredBy(address,uint32,uint256,uint256) | 0x8e9d6a19 |
+| take(address,uint32)                        | 0x0136a398 |
+| setBridgeFee(uint256)                       | 0x998cdf83 |
+| quote(uint256)                              | 0xed1bd76c |
+| bridgeFeeOn(uint256)                        | 0x48d3f30b |
+| payeeOf(address)                            | 0xfe7e05d5 |
+| claimable(address,uint32[])                 | 0x2d25091b |
+| hub()                                       | 0x365a86fc |
+| treasury()                                  | 0x61d027b3 |
+| bridgeFeeBps()                              | 0x4f6aa42b |
+| messengerFee()                              | 0x22d2d7a6 |
+| owed(address,uint32)                        | 0x2dbeb818 |
+| validatorPool(uint32)                       | 0x1e1c0997 |
+| reports(address)                            | 0x252210e3 |
++---------------------------------------------+------------+
+
+SvmBridgeHub:
++--------------------------------------------------------------------------------------------------------+------------+
+| Name                                                                                                   | ID         |
++--------------------------------------------------------------------------------------------------------+------------+
+| onUpgrade()                                                                                            | 0x1824a46b |
+| init((address,address,address,address,address,address,address,uint64,address,uint256,uint256,uint256)) | 0xea677fcc |
+| bridgePart()                                                                                           | 0xf5ed047a |
+| bridgeOut(uint32,address,uint256,uint256)                                                              | 0x3da00622 |
+| raiseMessengerFee(uint256)                                                                             | 0x333ef6cd |
+| payOut(address,uint256)                                                                                | 0x0221038a |
+| start()                                                                                                | 0xbe9a6555 |
+| signWithdrawals(uint256[],(uint16,uint8,bytes32,bytes32)[])                                            | 0x533d7aa9 |
+| signSet(bytes32,(uint16,uint8,bytes32,bytes32))                                                        | 0xd6de4a13 |
+| signAction(uint256,(uint16,uint8,bytes32,bytes32))                                                     | 0x30b709be |
+| applyVote(uint256)                                                                                     | 0x9dc57f89 |
+| describeRpc(string,string)                                                                             | 0xbd6ebefb |
+| confirmReturns((address,uint256,uint32,address,address,uint256)[])                                     | 0x130e28e2 |
+| confirmDeliveries((uint256,address)[])                                                                 | 0xf00902b4 |
+| confirmActions((uint256,address)[])                                                                    | 0x7269c2ec |
+| confirmSetUpdate(bytes32,address)                                                                      | 0x7f3bf69b |
+| startSetUpdate()                                                                                       | 0xab41c86e |
+| registerMessenger()                                                                                    | 0x03fd6faf |
+| leaveMessenger()                                                                                       | 0xf3734fb0 |
+| dropMessenger(address)                                                                                 | 0x648e3ad3 |
+| claimFees(address,uint32)                                                                              | 0xdd860d67 |
+| retire()                                                                                               | 0xa4874d77 |
+| withdrawalDigest(uint256)                                                                              | 0x6a6b6391 |
+| setDigest(bytes32)                                                                                     | 0xed9fdc05 |
+| actionDigest(uint256)                                                                                  | 0xf9a5a5ae |
+| withdrawal(uint256)                                                                                    | 0x835fc6ca |
+| returnState(address,uint256)                                                                           | 0xc7b3f551 |
+| signaturesOf(bytes32)                                                                                  | 0xf6217ab2 |
+| hasVoted(bytes32,address)                                                                              | 0xaadc3b72 |
+| messengers()                                                                                           | 0x6f2ac45b |
+| custody()                                                                                              | 0xdda79b75 |
+| sets()                                                                                                 | 0x5930df9f |
+| rpcs()                                                                                                 | 0xd77e4c79 |
+| tokens()                                                                                               | 0x9d63848a |
+| feeBook()                                                                                              | 0xabd1bb69 |
+| votes()                                                                                                | 0xe168c3ec |
+| gov()                                                                                                  | 0x12d43a51 |
+| remoteChainId()                                                                                        | 0xe9518196 |
+| unpauseDelay()                                                                                         | 0xf6e45563 |
+| setInterval()                                                                                          | 0x61f87ca8 |
+| minter()                                                                                               | 0x07546172 |
+| paused()                                                                                               | 0x5c975abb |
+| retired()                                                                                              | 0x2eb38ae0 |
+| pausedAt()                                                                                             | 0x2e55d0f2 |
+| messengerMinBalance()                                                                                  | 0xe6afb895 |
++--------------------------------------------------------------------------------------------------------+------------+
+
+SvmBridgeRpcs:
++--------------------------------------+------------+
+| Name                                 | ID         |
++--------------------------------------+------------+
+| onUpgrade()                          | 0x1824a46b |
+| init(address,(string,string,bool)[]) | 0x9f94d95e |
+| bridgePart()                         | 0xf5ed047a |
+| describe(string,string)              | 0x635ac299 |
+| setActive(bytes32,bool)              | 0x6485d678 |
+| canSet(bytes32,bool)                 | 0x0320441e |
+| list()                               | 0x0f560cd7 |
+| get(bytes32)                         | 0x8eaa6ac0 |
+| providersWithout(bytes32)            | 0xd5c65618 |
+| MIN_PROVIDERS()                      | 0x000eb066 |
+| hub()                                | 0x365a86fc |
++--------------------------------------+------------+
+
+SvmBridgeSets:
++--------------------------------------------------+------------+
+| Name                                             | ID         |
++--------------------------------------------------+------------+
+| onUpgrade()                                      | 0x1824a46b |
+| init(address,uint256)                            | 0x399ae724 |
+| bridgePart()                                     | 0xf5ed047a |
+| registerBridgeKey(address,uint8,bytes32,bytes32) | 0x66e09edd |
+| start()                                          | 0xbe9a6555 |
+| propose()                                        | 0xc198f8ba |
+| activate(bytes32)                                | 0x59db6e85 |
+| getSet(bytes32)                                  | 0xbe187cc3 |
+| nonceOf(bytes32)                                 | 0x59f3ec16 |
+| lastChange()                                     | 0xfab3f57b |
+| structHash(bytes32)                              | 0x376a27d4 |
+| activeWeight(address)                            | 0xecd37d45 |
+| canSign(address)                                 | 0x7ef30520 |
+| count(bytes32,address[])                         | 0x0ad9faa3 |
+| operatorOf(address)                              | 0x636f35d3 |
+| bonded(address)                                  | 0xf19e2a21 |
+| updateNeeded()                                   | 0x83bbff7d |
+| stakesNow()                                      | 0x260b363e |
+| hub()                                            | 0x365a86fc |
+| jailGraceBlocks()                                | 0x77d6071b |
+| domainSeparator()                                | 0xf698da25 |
+| activeHash()                                     | 0xbd6a17a8 |
+| pendingHash()                                    | 0x628449fd |
+| activatedAt()                                    | 0x597be6d1 |
+| weightIn(bytes32,address)                        | 0xe08e3c40 |
+| keyOf(address)                                   | 0xfa073d76 |
+| operatorOfKey(address)                           | 0x13817912 |
+| keyNonce(address)                                | 0xfd68f702 |
++--------------------------------------------------+------------+
+
+IHubSets:
++--------+------------+
+| Name   | ID         |
++--------+------------+
+| sets() | 0x5930df9f |
++--------+------------+
+
+IActiveWeight:
++-----------------------+------------+
+| Name                  | ID         |
++-----------------------+------------+
+| activeWeight(address) | 0xecd37d45 |
++-----------------------+------------+
+
+SvmBridgeTokens:
++---------------------------------------------------------------------------------------------------------------------------------+------------+
+| Name                                                                                                                            | ID         |
++---------------------------------------------------------------------------------------------------------------------------------+------------+
+| onUpgrade()                                                                                                                     | 0x1824a46b |
+| init(address,address,uint64,address,(uint64,address,uint8,string,string,uint256,uint256,uint256)[],(bytes32,uint256)[],uint256) | 0x7173c0db |
+| bridgePart()                                                                                                                    | 0xf5ed047a |
+| describe((uint64,address,uint8,string,string,uint256,uint256,uint256))                                                          | 0xf32f9fc0 |
+| list(uint32)                                                                                                                    | 0x7d3cff74 |
+| setOpen(uint32,bool)                                                                                                            | 0x877c9b84 |
+| setMinAmount(uint32,uint256)                                                                                                    | 0x304bce8c |
+| setMinUsd(uint256)                                                                                                              | 0x457aa181 |
+| setPriceFeed(uint32,bytes32)                                                                                                    | 0xdc498524 |
+| setPriceRate(uint32,uint256)                                                                                                    | 0x2342a127 |
+| checkOut(uint32,address,uint256,address)                                                                                        | 0x62980a69 |
+| minimumOf(uint32)                                                                                                               | 0x0c1bd75a |
+| priceNow(bytes32)                                                                                                               | 0x4b7141cc |
+| isListed(uint256)                                                                                                               | 0xfcce4883 |
+| canList(uint256,bytes32)                                                                                                        | 0x6aa813b7 |
+| isOpen(uint32)                                                                                                                  | 0xb436a46a |
+| count()                                                                                                                         | 0x06661abd |
+| token(uint32)                                                                                                                   | 0x9b9248fe |
+| listed()                                                                                                                        | 0x1747a57b |
+| wrappedAt(uint32)                                                                                                               | 0x4706ea6e |
+| hub()                                                                                                                           | 0x365a86fc |
+| custody()                                                                                                                       | 0xdda79b75 |
+| remoteChainId()                                                                                                                 | 0xe9518196 |
+| remoteVault()                                                                                                                   | 0xcc9e5e6b |
+| minUsd()                                                                                                                        | 0x51b80e41 |
+| priceRule(uint32)                                                                                                               | 0xffc77378 |
++---------------------------------------------------------------------------------------------------------------------------------+------------+
+
+IHubState:
++------------+------------+
+| Name       | ID         |
++------------+------------+
+| paused()   | 0x5c975abb |
+| pausedAt() | 0x2e55d0f2 |
+| retired()  | 0x2eb38ae0 |
+| feeBook()  | 0xabd1bb69 |
+| minter()   | 0x07546172 |
++------------+------------+
+
+SvmBridgeVotes:
++---------------------------------------------------------------+------------+
+| Name                                                          | ID         |
++---------------------------------------------------------------+------------+
+| onUpgrade()                                                   | 0x1824a46b |
+| init(address,address,address,address,address,uint256,uint256) | 0x0fd07ea4 |
+| bridgePart()                                                  | 0xf5ed047a |
+| propose(uint8,address,uint256)                                | 0x7704d822 |
+| proposeMessenger(uint8,address,address)                       | 0xf4b1dd23 |
+| pass(uint256)                                                 | 0xd67c9961 |
+| take(uint256)                                                 | 0x4fd9efc4 |
+| carry(uint256)                                                | 0x044964ea |
+| count()                                                       | 0x06661abd |
+| action(uint256)                                               | 0xaf130628 |
+| nonceOf(uint256)                                              | 0x6ccbae5f |
+| structHash(uint256)                                           | 0x456cbba7 |
+| toSign(uint256)                                               | 0xca380c43 |
+| isOpen(uint256)                                               | 0x4d6861a6 |
+| hub()                                                         | 0x365a86fc |
+| custody()                                                     | 0xdda79b75 |
+| sets()                                                        | 0x5930df9f |
+| rpcs()                                                        | 0xd77e4c79 |
+| tokens()                                                      | 0x9d63848a |
+| raiseDelay()                                                  | 0xbf4ac3ed |
+| upgradeDelay()                                                | 0x7e48d4ea |
+| pauseNonce()                                                  | 0xcf3f2df7 |
+| lifted()                                                      | 0xf8ed06c3 |
++---------------------------------------------------------------+------------+
+
+WrappedToken:
++---------------------------------------------------------------+------------+
+| Name                                                          | ID         |
++---------------------------------------------------------------+------------+
+| permit(address,address,uint256,uint256,uint8,bytes32,bytes32) | 0xd505accf |
+| nonces(address)                                               | 0x7ecebe00 |
+| DOMAIN_SEPARATOR()                                            | 0x3644e515 |
+| eip712Domain()                                                | 0x84b0196e |
+| name()                                                        | 0x06fdde03 |
+| symbol()                                                      | 0x95d89b41 |
+| totalSupply()                                                 | 0x18160ddd |
+| balanceOf(address)                                            | 0x70a08231 |
+| transfer(address,uint256)                                     | 0xa9059cbb |
+| allowance(address,address)                                    | 0xdd62ed3e |
+| approve(address,uint256)                                      | 0x095ea7b3 |
+| transferFrom(address,address,uint256)                         | 0x23b872dd |
+| constructor(string,string,uint8)                              | 0x5181b956 |
+| decimals()                                                    | 0x313ce567 |
+| mint(address,uint256)                                         | 0x40c10f19 |
+| burn(address,uint256)                                         | 0x9dc29fac |
+| setMinter(address)                                            | 0xfca3b5aa |
+| minter()                                                      | 0x07546172 |
++---------------------------------------------------------------+------------+
+
+IStaking:
++----------------------------------------------------+------------+
+| Name                                               | ID         |
++----------------------------------------------------+------------+
+| validator(address)                                 | 0x223b3b7a |
+| validators(string,(bytes,uint64,uint64,bool,bool)) | 0x186b2167 |
++----------------------------------------------------+------------+
+
+Apportion:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+BridgeTypes:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+RollingNet:
++------+----+
+| Name | ID |
++------+----+
++------+----+
+
+INFO:Slither:. analyzed (54 contracts)

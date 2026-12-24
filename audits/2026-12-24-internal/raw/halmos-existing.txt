@@ -1,0 +1,43 @@
+[PASS] check_onlyMinterChangesSupply(address) (paths: 39, time: 1.86s, bounds: []) | WrappedHalmos loop=4 6s
+[PASS] check_mintExact(address,address,uint256) (paths: 5, time: 0.15s, bounds: []) | WrappedHalmos loop=4 4s
+[PASS] check_burnExact(address,address,uint256) (paths: 8, time: 0.28s, bounds: []) | WrappedHalmos loop=4 5s
+[PASS] check_onlyControllerActs(address,address) (paths: 32, time: 0.95s, bounds: []) | VaultHalmos loop=26 5s
+[PASS] check_onlyControllerActs(address,uint32,uint256) (paths: 497, time: 62.36s, bounds: []) | CustodyHalmos loop=26 67s
+[PASS] check_claim(address,address,uint32,uint256) (paths: 8, time: 0.50s, bounds: []) | CustodyHalmos loop=26 5s
+[PASS] check_govOnlySetsController(uint32,uint256) (paths: 166, time: 11.14s, bounds: []) | CustodyHalmos loop=26 15s
+[PASS] check_releaseSteem(uint32,uint32,uint256,uint256) (paths: 138, time: 9.18s, bounds: []) | CustodyHalmos loop=26 14s
+[PASS] check_lockSteem(address,uint256,uint256,uint256,uint256) (paths: 37, time: 1.16s, bounds: []) | CustodyHalmos loop=26 5s
+[PASS] check_payFee(uint256,uint256,uint32) (paths: 10, time: 0.35s, bounds: []) | CustodyHalmos loop=26 6s
+[PASS] check_setCapNeverEarly(uint32,uint256,uint64) (paths: 28, time: 1.09s, bounds: []) | CustodyHalmos loop=26 6s
+[PASS] check_setDailyLimitNeverEarly(uint32,uint256,uint64) (paths: 27, time: 1.07s, bounds: []) | CustodyHalmos loop=26 6s
+[PASS] check_setCapTouchesNothingElse(uint32,uint32,uint256,uint64) (paths: 99, time: 8.27s, bounds: []) | CustodyHalmos loop=26 13s
+[PASS] check_setDailyLimitTouchesNothingElse(uint32,uint32,uint256,uint64) (paths: 100, time: 7.93s, bounds: []) | CustodyHalmos loop=26 12s
+[PASS] check_addAssetKeepsTheOthers(uint32,uint32,address,bool,uint256,uint256) (paths: 122, time: 5.12s, bounds: []) | CustodyHalmos loop=26 10s
+[PASS] check_tokenFee(uint128,uint128,uint128,uint256,uint256) (paths: 17, time: 1.20s, bounds: []) | CustodyFlowHalmos loop=26 5s
+[PASS] check_tokenLockReleaseRelease(uint128,uint128,uint128,uint128,uint128) (paths: 21, time: 2.22s, bounds: []) | CustodyFlowHalmos loop=26 6s
+[PASS] check_tokenLimitNextDay(uint128,uint128,uint128,uint128,uint128) (paths: 16, time: 1.55s, bounds: []) | CustodyFlowHalmos loop=26 6s
+[PASS] check_cancelRaises(uint128,uint128,uint256,uint256,uint32,uint32) (paths: 62, time: 10.86s, bounds: []) | CustodyFlowHalmos loop=26 16s
+[PASS] check_countsFor24hourSteps(int128) (paths: 2, time: 6.66s, bounds: []) | RollingHalmos loop=32 16s
+[PASS] check_hourNumbers(uint32,uint24) (paths: 9, time: 402.37s, bounds: []) | RollingHalmos loop=32 410s
+[PASS] check_twoAdds(int128,int128,uint8) (paths: 56, time: 407.59s, bounds: []) | RollingHalmos loop=32 418s
+[PASS] check_pauseNeeds6700_1sig(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 55, time: 6.91s, bounds: []) | MinterHalmos loop=35 21s
+[PASS] check_pauseNeeds6700_2sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 220, time: 18.88s, bounds: []) | MinterHalmos loop=35 31s
+[PASS] check_pauseNeeds6700_3sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 1226, time: 186.43s, bounds: []) | MinterHalmos loop=35 201s
+[PASS] check_noSignatureNoEffect(address[3],uint16[3],uint256) (paths: 14, time: 1.75s, bounds: []) | MinterHalmos loop=35 10s
+[PASS] check_deliverNeeds7500_2sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256,uint256) (paths: 187, time: 67.18s, bounds: []) | MinterHalmos loop=35 94s
+[PASS] check_wrongSetRefused(address[3],uint16[3],address[3],uint16[3],uint64,(uint16,uint8,bytes32,bytes32)[3]) (paths: 232, time: 23.28s, bounds: []) | MinterHalmos loop=35 38s
+[PASS] check_newSetIsWellFormed(address[3],uint16[3],address[3],uint16[3],uint64,(uint16,uint8,bytes32,bytes32)[3]) (paths: 1244, time: 409.60s, bounds: []) | MinterHalmos loop=35 418s
+[PASS] check_strangersCantDeliver(address,address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256,uint256) (paths: 122, time: 18.07s, bounds: []) | MinterHalmos loop=35 27s
+--- run again with up to 900 s each, after solvers left over from stopped checks had taken the memory in the first run
+[PASS] check_weights1(address,uint96) (paths: 5, time: 0.06s, bounds: []) | ApportionHalmos loop=12 4s
+[PASS] check_weights2(address,address,uint8,uint8) (paths: 748, time: 334.41s, bounds: []) | ApportionHalmos loop=12 337s
+            1 WARNING  check_weights2(address,address,uint8,uint8): paths have not been fully 
+            1          explored due to the loop unrolling bound: 12                           
+[NO ANSWER] check_weights2wide (exit 124; 124 or 137 near 900 s = out of time, 137 before that = out of memory) | ApportionHalmos loop=12 903s
+[NO ANSWER] check_weights3 (exit 137; 124 or 137 near 900 s = out of time, 137 before that = out of memory) | ApportionHalmos loop=12 905s
+[PASS] check_strangersCantPause(address,address[3],uint16[3],address[3],(uint16,uint8,bytes32,bytes32)[3],uint256) (paths: 2215, time: 94.94s, bounds: []) | MinterHalmos loop=35 99s
+[PASS] check_deliverNeeds7500_3sigs(address[3],uint16[3],(uint16,uint8,bytes32,bytes32)[3],uint256,uint256) (paths: 1042, time: 77.11s, bounds: []) | MinterHalmos loop=35 82s
+[PASS] check_windowIsAtLeast24h(int128,uint32,uint32) (paths: 60, time: 472.23s, bounds: []) | RollingHalmos loop=32 476s
+--- the same with more loop rounds
+[NO ANSWER] check_weights2 (exit 124; 124 or 137 near 900 s = out of time, 137 before that = out of memory) | ApportionHalmos loop=40 905s
+ALLDONE

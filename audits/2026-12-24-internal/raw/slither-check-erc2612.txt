@@ -1,0 +1,40 @@
+# Check WrappedToken
+
+## Check functions
+[✓] permit(address,address,uint256,uint256,uint8,bytes32,bytes32) is present
+	[✓] permit(address,address,uint256,uint256,uint8,bytes32,bytes32) -> () (correct return type)
+[✓] nonces(address) is present
+	[✓] nonces(address) -> (uint256) (correct return type)
+	[✓] nonces(address) is view
+[✓] DOMAIN_SEPARATOR() is present
+	[✓] DOMAIN_SEPARATOR() -> (bytes32) (correct return type)
+	[✓] DOMAIN_SEPARATOR() is view
+[✓] totalSupply() is present
+	[✓] totalSupply() -> (uint256) (correct return type)
+	[✓] totalSupply() is view
+[✓] balanceOf(address) is present
+	[✓] balanceOf(address) -> (uint256) (correct return type)
+	[✓] balanceOf(address) is view
+[✓] transfer(address,uint256) is present
+	[✓] transfer(address,uint256) -> (bool) (correct return type)
+	[✓] Transfer(address,address,uint256) is emitted
+[✓] transferFrom(address,address,uint256) is present
+	[✓] transferFrom(address,address,uint256) -> (bool) (correct return type)
+	[✓] Transfer(address,address,uint256) is emitted
+[✓] approve(address,uint256) is present
+	[✓] approve(address,uint256) -> (bool) (correct return type)
+	[✓] Approval(address,address,uint256) is emitted
+[✓] allowance(address,address) is present
+	[✓] allowance(address,address) -> (uint256) (correct return type)
+	[✓] allowance(address,address) is view
+[✓] name() is present
+	[✓] name() -> (string) (correct return type)
+	[✓] name() is view
+[✓] symbol() is present
+	[✓] symbol() -> (string) (correct return type)
+	[✓] symbol() is view
+[✓] decimals() is present
+	[✓] decimals() -> (uint8) (correct return type)
+	[✓] decimals() is view
+
+

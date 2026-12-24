@@ -1,0 +1,177 @@
+package evmbridge
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/stretchr/testify/require"
+)
+
+// Second look at the findings of 23 December 2026. "Open" in a name means that
+// the test shows a problem that is still there.
+
+// M-6: stake that comes and goes within the block of startSetUpdate. The set has
+// the numbers from the middle; both states an oracle can read have the others.
+func TestAudit2M6OpenSandwichedStakeIsRefused(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	ops := []common.Address{addr(1), addr(2), addr(3), addr(4)}
+	amounts := []int64{2500, 2500, 2500, 2000}
+	stakes := func(extra int64) (list []Stake, raw []*big.Int) {
+		for i, op := range ops {
+			a := big.NewInt(amounts[i])
+			if i == 0 {
+				a.Add(a, big.NewInt(extra))
+			}
+			list, raw = append(list, Stake{op, a}), append(raw, a)
+		}
+		return
+	}
+	_, honest := stakes(0)
+	f.constant(setsABI, "stakesNow", ops, honest) // the same before, after and now
+	f.view(setsABI, "keyOf", func(in []any) []any { return in })
+
+	made := func(extra int64) SetData {
+		list, _ := stakes(extra)
+		signers, weights, err := Weights(list)
+		require.NoError(t, err)
+		return SetData{Nonce: 2, Height: 50, Signers: signers, Weights: weights}
+	}
+	require.NoError(t, r.checkSet(context.Background(), made(0)))
+	require.NoError(t, r.checkSet(context.Background(), made(50)), "0.5% is inside the tolerance")
+	require.Error(t, r.checkSet(context.Background(), made(100)), "1% of the stake, for one block")
+}
+
+// slowChain delays receipts like a chain with blocks does.
+type slowChain struct {
+	f     *fakeNode
+	block time.Duration
+	mu    sync.Mutex
+	sent  time.Time
+}
+
+func (s *slowChain) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	raw, _ := io.ReadAll(r.Body)
+	s.mu.Lock()
+	if bytes.Contains(raw, []byte("eth_sendRawTransaction")) {
+		s.sent = time.Now()
+	}
+	wait := bytes.Contains(raw, []byte("eth_getTransactionReceipt")) && time.Since(s.sent) < s.block
+	s.mu.Unlock()
+	if wait {
+		var q rpcRequest
+		_ = json.Unmarshal(raw, &q)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": nil})
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	s.f.ServeHTTP(w, r)
+}
+
+// M-13: returns from BNB pay no fee, and each payout waits for its block before the
+// next one starts. Up to ten in one pass, and nothing else runs meanwhile: no
+// look at BNB, no alarm, no pause vote. With 6-second blocks that is a minute.
+func TestAudit2M13OpenPayoutsHoldUpTheAlarm(t *testing.T) {
+	f, _ := newFake(t)
+	const block = 650 * time.Millisecond // instead of 6 s
+	srv := httptest.NewServer(&slowChain{f: f, block: block})
+	t.Cleanup(srv.Close)
+	r := testRunner(t, srv.URL)
+	f.estimate = 200_000
+	f.view(hubABI, "returnState", func([]any) []any {
+		return []any{ReturnState{To: addr(3), FinalizedAt: 1, FinalizedBy: r.hub.Self, Amount: big.NewInt(1)}}
+	})
+	r.view.Active = SetData{Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}}
+	tr := newTrack()
+	for i := range uint64(40) { // 40 returns of 1 STEEM to oneself
+		tr.returns[i+1] = ret(1, 1)
+	}
+	r.tracks = []*track{tr}
+	from := time.Now()
+	require.NoError(t, r.payReturns(context.Background()))
+	took := time.Since(from)
+	require.Len(t, f.sent, batchSize)
+	require.Greater(t, took, batchSize*block, "one block each")
+	t.Logf("%d payouts took %s with blocks of %s; %d more wait", batchSize, took.Round(time.Millisecond), block, len(tr.returns))
+}
+
+// M-12: up to 30 seconds behind counts as in time. A node that stays 29 seconds
+// behind for three readings (10 seconds) still accuses BNB.
+func TestAudit2M12OpenSlightlyBehind(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	f.view(hubABI, "withdrawal", func([]any) []any { // requested 28 seconds ago: the node doesn't have that block
+		return []any{Withdrawal{Amount: new(big.Int), BridgeFee: new(big.Int), Fee: new(big.Int)}}
+	})
+	d := Delivery{Id: big.NewInt(5), To: addr(2), Messenger: addr(3), BlockNumber: 1, Amount: big.NewInt(1)}
+	r.age = 29 * time.Second
+	tr := newTrack()
+	for range readings {
+		require.Empty(t, r.store.alarm())
+		require.NoError(t, r.checkHealth(context.Background(), tr, &agreed{Recent: []Delivery{d}}))
+	}
+	require.Contains(t, r.store.alarm(), "never requested")
+}
+
+// H-4: BNB shows a validator set SteemVM never made, in use or waiting. After
+// three readings that's an alarm. No test covered the step from seeing it to
+// the alarm.
+func TestAudit2H4UnknownSetRaisesTheAlarm(t *testing.T) {
+	set := SetData{Nonce: 1, Signers: []common.Address{addr(1)}, Weights: []uint16{TotalWeight}}
+	mine, thief := SetHash(set.set()), common.Hash{2}
+	for name, s := range map[string]remoteState{
+		"in use":  {SetHash: thief},
+		"waiting": {SetHash: mine, Next: nextSet{Hash: thief, Nonce: 2, ReadyAt: 1_800_000_000}},
+		"fine":    {SetHash: mine},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, url := newFake(t)
+			r := testRunner(t, url)
+			f.view(setsABI, "getSet", func(in []any) []any {
+				if in[0].([32]byte) == mine {
+					return []any{set}
+				}
+				return []any{SetData{}}
+			})
+			a := &agreed{States: []*remoteState{&s, &s}}
+			for range readings {
+				require.Empty(t, r.store.alarm())
+				require.NoError(t, r.checkHealth(context.Background(), newTrack(), a))
+			}
+			if name == "fine" {
+				require.Empty(t, r.store.alarm())
+			} else {
+				require.Contains(t, r.store.alarm(), "never made")
+			}
+		})
+	}
+}
+
+// L-15: a pause goes out with one provider down. TestOneProviderCantStopAPause
+// doesn't see that step fail, because its question never uses the connection.
+func TestAudit2L15ProviderDown(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	set := SetData{Nonce: 1, Signers: []common.Address{r.hub.Self}, Weights: []uint16{TotalWeight}}
+	pauseReady(f, set)
+	r.hub.sets[SetHash(set.set())] = set
+	l := testLoop(t, r, url, "http://127.0.0.1:1")
+	require.NoError(t, l.tryJob(MessengerInfo{Status: messengerListed}, job{key: "pause", urgent: true,
+		needed: func(ctx context.Context, c *ethclient.Client) (bool, common.Address, error) {
+			_, err := c.ChainID(ctx)
+			return err == nil, common.Address{}, err
+		},
+		pack: func() ([]byte, error) { return []byte{1, 2, 3, 4}, nil }}))
+	require.NotEmpty(t, f.sent)
+}

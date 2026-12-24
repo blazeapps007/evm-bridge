@@ -3,8 +3,8 @@
 Smart contracts for the bridge between [SteemVM](https://github.com/blazeapps007/SteemVirtualMachine-EVM) (EVM chain ID 81630)
 and BNB Chain (56). SteemVM's validators sign every transfer, with weights that follow their stake.
 
-**Not ready for mainnet.** An [internal audit](audits/2026-12-23-internal/README.md) (23 December 2026, run by AI, not independent) found 4 High and 14
-Medium problems. All 4 High and 12 Medium ones are [fixed](audits/2026-12-23-internal/FIXES.md); nobody independent has checked that yet. So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
+**Not ready for mainnet.** The [second internal audit](audits/2026-12-24-internal/README.md) (24 December 2026, run by AI, not independent) found no way to steal funds, but **5 High and 13 Medium problems that aren't fixed yet**,
+most of them about the bridge being stopped or its alarm failing. The High findings of the [first audit](audits/2026-12-23-internal/README.md) are [fixed](audits/2026-12-23-internal/FIXES.md). So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 
 | Contract | Chain | Job |
 |---|---|---|
@@ -20,7 +20,7 @@ Medium problems. All 4 High and 12 Medium ones are [fixed](audits/2026-12-23-int
 | `WrappedToken` | Both | A bridged token, such as wSTEEM |
 | `BridgeProxy` | Both | The fixed address in front of each contract above, except `WrappedToken` |
 
-A **messenger** is a validator that carries signed messages from SteemVM to BNB Chain. The audit report still calls it a relayer.
+A **messenger** is a validator that carries signed messages from SteemVM to BNB Chain. The first audit report still calls it a relayer.
 
 ## Fees
 
@@ -41,7 +41,7 @@ Validators can replace a contract's code by vote. Its address, funds and open tr
 - Storage may only grow at the end. `./check-storage.sh` compares it with the last release.
 - wSTEEM and the other tokens can't be upgraded.
 
-**The upgrades, the fees and the minimum were written after the audit,** so nobody has audited them.
+The [second audit](audits/2026-12-24-internal/reviews/3-upgrades.md) covers the upgrades. It wasn't independent.
 
 ## No maximum
 

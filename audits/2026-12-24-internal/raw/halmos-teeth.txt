@@ -1,0 +1,51 @@
+ 1 FAIL   ProxyHalmos.check_upgradeCodeIsExact | BridgeProxy.sol: `if (!mayUpgrade(msg.sender)) revert NotUpgrader();` -> `(removed)`
+ 2 FAIL   ProxyHalmos.check_strangersCantChangeTheCode_behind | SvmBridgeFees.sol: `_payee[msg.sender] = payee;` -> `_payee[msg.sender] = payee; assembly { sstore(0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382b`
+ 3 FAIL   ProxyHalmos.check_mayUpgradeIsExact | BridgeProxy.sol: `|| who == _gov` -> `(removed)`
+ 4 FAIL   ProxyHalmos.check_upgradeCodeIsExact | BridgeProxy.sol: `if (!acceptsCode(next)) revert BadCode();` -> `(removed)`
+ 5 FAIL   ProxyHalmos.check_upgradeKeepsEverySlot | Upgradable.sol: `function onUpgrade() external virtual {}` -> `function onUpgrade() external virtual { assembly { sstore(5, 1) } }`
+ 6 FAIL   InitHalmos.check_initOnlyOnce_small | SvmBridgeFees.sol: `uint256 messengerFee_) external initializer` -> `uint256 messengerFee_) external`
+ 7 FAIL   InitHalmos.check_initOnlyOnce_large | BridgeMinter.sol: `) external initializer` -> `) external`
+ 8 FAIL   InitHalmos.check_codeItselfNeverSetUp | Upgradable.sol: `_disableInitializers();` -> `(removed)`
+ 9 FAIL   InitHalmos.check_nothingResetsIt_fees | SvmBridgeFees.sol: `_payee[msg.sender] = payee;` -> `_payee[msg.sender] = payee; _disableInitializers();`
+10 FAIL   QueueHalmos.check_applyUpgradeNeverEarly | BridgeMinter.sol: `if (n.readyAt == 0 || block.timestamp < n.readyAt) revert NotReady(); delete nextUpgrade;` -> `if (n.readyAt == 0) revert NotReady(); delete nextUpgrade;`
+11 FAIL   QueueHalmos.check_queueUpgradeWaits | BridgeMinter.sol: `if (BridgeTypes.timeOf(nonce) <= pausedAt) revert Expired(); _action` -> `_action`
+12 FAIL   QueueHalmos.check_pauseDeletesBoth | BridgeMinter.sol: `delete nextUpgrade; paused = true;` -> `paused = true;`
+13 FAIL   QueueHalmos.check_pauseDeletesBoth | BridgeMinter.sol: `delete nextSet; delete nextUpgrade; paused` -> `delete nextUpgrade; paused`
+14 FAIL   QueueHalmos.check_pauseDeletesBoth | BridgeMinter.sol: `PAUSE_LIFETIME = 2 days` -> `PAUSE_LIFETIME = 3 days`
+15 FAIL   QueueHalmos.check_applySetNeverEarly | BridgeMinter.sol: `if (n.readyAt == 0 || block.timestamp < n.readyAt) revert NotReady(); delete nextSet;` -> `if (n.readyAt == 0) revert NotReady(); delete nextSet;`
+16 FAIL   QueueHalmos.check_firstQueuedSetStays | BridgeMinter.sol: `if (nextSet.readyAt != 0) revert AlreadyQueued();` -> `(removed)`
+17 FAIL   QueueHalmos.check_queueSetting | BridgeMinter.sol: `if (BridgeTypes.timeOf(nonce) <= pausedAt) revert Expired(); queued` -> `queued`
+18 FAIL   QueueHalmos.check_queueSetting | BridgeMinter.sol: `if (nonce <= lastNonce[group])` -> `if (nonce < lastNonce[group])`
+19 FAIL   QueueHalmos.check_queueSetting | BridgeMinter.sol: `ACTION_LIFETIME = 14 days` -> `ACTION_LIFETIME = 15 days`
+20 FAIL   QueueHalmos.check_applyRaiseNeverEarly | BridgeMinter.sol: `pausedAt >= q.queuedAt` -> `pausedAt > q.queuedAt`
+21 FAIL   QueueHalmos.check_unpause | BridgeMinter.sol: `if (pauseNonce < lastPause() ||` -> `if (`
+22 FAIL   QueueHalmos.check_unpause | BridgeMinter.sol: `block.timestamp >= pausedAt + unpauseDelay` -> `block.timestamp + 1 >= pausedAt + unpauseDelay`
+23 FAIL   QueueHalmos.check_strangersCantTouchTheQueue | BridgeMinter.sol: `function applySet() external onlyMessenger` -> `function applySet() external`
+24 FAIL   VotesHalmos.check_localUpgradeNeverEarly | SvmBridgeVotes.sol: `a.passedAt + upgradeDelay` -> `a.passedAt + upgradeDelay - 1`
+25 FAIL   VotesHalmos.check_pauseEndsUpgradesAndRaises | SvmBridgeVotes.sol: `a.createdAt <= IHubState(hub).pausedAt()` -> `a.createdAt < IHubState(hub).pausedAt()`
+26 FAIL   VotesHalmos.check_cancelStopsTheOlderUpgrade | SvmBridgeVotes.sol: `_latest[_group(kind, target, value)] = number;` -> `(removed)`
+27 FAIL   VotesHalmos.check_carriedStopsTheOlder | SvmBridgeVotes.sol: `if (number > _latest[group]) _latest[group] = number;` -> `group;`
+28 FAIL   VotesHalmos.check_takeRules | SvmBridgeVotes.sol: `a.passedAt + raiseDelay` -> `a.passedAt`
+29 FAIL   VotesHalmos.check_signingWindow | SvmBridgeVotes.sol: `PAUSE_VOTE_LIFETIME = 1 days` -> `PAUSE_VOTE_LIFETIME = 2 days`
+30 FAIL   VotesHalmos.check_passOnce | SvmBridgeVotes.sol: `if (a.passedAt != 0) return false;` -> `(removed)`
+31 FAIL   VotesHalmos.check_noncesIncrease | lib/BridgeTypes.sol: `(time << 32) | number` -> `(time << 31) | number`
+32 FAIL   FeesHalmos.check_partsAddUp | SvmBridgeFees.sol: `bridgeFee - toTreasury - toValidators` -> `bridgeFee - toTreasury`
+33 FAIL   FeesHalmos.check_splitNeverGivesMore | SvmBridgeFees.sol: `left -= part;` -> `left -= part / 2;`
+34 FAIL   FeesHalmos.check_takeOnce | SvmBridgeFees.sol: `owed[account][asset] = 0;` -> `(removed)`
+35 FAIL   FeesHalmos.check_chargeFloor | SvmBridgeFees.sol: `if (forMessenger < messengerFee)` -> `if (forMessenger <= messengerFee)`
+36 FAIL   FeesHalmos.check_quoteAddsUp | SvmBridgeFees.sol: `return (amount - bridgeFee,` -> `return (amount,`
+37 FAIL   FeesHalmos.check_middle | SvmBridgeFees.sol: `below * 2 >= total` -> `below >= total`
+38 FAIL   FeesHalmos.check_onlyHubBooks | SvmBridgeFees.sol: `function setBridgeFee(uint256 bps) external onlyHub` -> `function setBridgeFee(uint256 bps) external`
+39 FAIL   FeesInCustodyHalmos.check_everyFeeIsThere | SvmBridgeFees.sol: `_credit(treasury, asset, toTreasury);` -> `_credit(treasury, asset, toTreasury + 1);`
+40 FAIL   MinimumHalmos.check_worthConcretePrices | SvmBridgeTokens.sol: `Math.ceilDiv(minUsd * 1e18 * 10 ** _rows[asset].info.decimals, price * p.rate)` -> `(minUsd * 1e18 * 10 ** _rows[asset].info.decimals) / (price * p.rate)`
+41 FAIL   MinimumHalmos.check_minimumNeverReverts | SvmBridgeTokens.sol: `if (rate > BridgeTypes.MAX_AMOUNT ||` -> `if (`
+42 FAIL   MinimumHalmos.check_staleRule | SvmBridgeTokens.sol: `block.timestamp - at > PRICE_LIFETIME` -> `block.timestamp - at >= PRICE_LIFETIME`
+43 FAIL   MinimumHalmos.check_noPriceFixedMinimum | SvmBridgeTokens.sol: `PRICE_LIFETIME = 1 days` -> `PRICE_LIFETIME = 2 days`
+44 FAIL   MinimumHalmos.check_checkOut | SvmBridgeTokens.sol: `if (amount < least)` -> `if (amount + 1 < least)`
+45 FAIL   NoneHalmos.check_noneNeverBlocks | SvmBridgeCustody.sol: `int256(dailyLimitOf(asset))` -> `int256(int128(uint128(dailyLimitOf(asset))))`
+46 FAIL   NoneHalmos.check_noneIsMaxAmount | SvmBridgeCustody.sol: `if (locked[asset] + amount > capOf(asset)) revert CapExceeded();` -> `(removed)`
+47 FAIL   NoneHalmos.check_noneAfterALimit | SvmBridgeCustody.sol: `at += raiseDelay; (l.nextDailyLimit` -> `at += raiseDelay - 1; (l.nextDailyLimit`
+48 FAIL   NoneHalmos.check_refusedThenClaimed | SvmBridgeCustody.sol: `if (amount == 0) revert BadAmount();` -> `(removed)`
+49 FAIL   NoneHalmos.check_claimCantBeReentered | SvmBridgeCustody.sol: `unclaimed[msg.sender] = 0;` -> `(removed)`
+50 FAIL   NoneHalmos.check_failedClaimKeepsIt | SvmBridgeCustody.sol: `if (!_send(to, amount, gasleft())) revert TransferFailed();` -> `_send(to, amount, gasleft());`
+ALLDONE

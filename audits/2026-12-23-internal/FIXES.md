@@ -4,11 +4,14 @@
 
 > The fixes were written and checked by the same AI that did the audit. Nobody independent has looked at them yet.
 
+> **Checked again in the [second audit](../2026-12-24-internal/README.md) of 24 December 2026.** All four High findings are fixed. M-1, M-12 and M-13 are only partly fixed, and M-5, M-6, M-7
+> and M-10 came back in another shape, so the table below was too positive. The entries say where. [State of all 47](../2026-12-24-internal/reviews/9-old-findings-and-mutation.md#all-47-old-findings-today).
+
 | Severity | Found | Fixed | Partly fixed | Not changed |
 |---|---|---|---|---|
 | High | 4 | 4 | 0 | 0 |
-| Medium | 14 | 12 | 1 (M-9) | 1 (M-8) |
-| Low | 15 | 14 | 0 | 1 (L-10) |
+| Medium | 14 | 9, of which M-5, M-6, M-7 and M-10 in another shape | 4 (M-1, M-9, M-12, M-13) | 1 (M-8) |
+| Low | 15 | 13 | 1 (L-7) | 1 (L-10) |
 
 **Since the report, relayers are called messengers.** A bridge fee and a required messenger fee were added too, in a new contract, `SvmBridgeFees`. That is new code: the
 audit never saw it.
@@ -30,7 +33,7 @@ SteemVM repository.
 | ID | What changed |
 |---|---|
 | H-1 | A payout gives the recipient 100,000 gas and no more, and ignores what it answers. If that fails, the STEEM stays in custody until the recipient calls `claim(to)`; the return counts as paid, so nobody tries again. The oracle also has a gas ceiling, stops after three failed payouts of one return (then once a day), and keeps 0.1 STEEM for pause votes |
-| H-2 | Votes moved to a new contract, `SvmBridgeVotes`. What validators sign contains the time of the proposal, and BNB checks that instead of counting numbers, so junk votes there have no effect. Ten proposals per validator, then one every 2.4 hours; pausing and unpausing are always possible |
+| H-2 | Votes moved to a new contract, `SvmBridgeVotes`. What validators sign contains the time of the proposal, and BNB checks that instead of counting numbers, so junk votes there have no effect. Ten proposals per validator, then one every 2.4 hours; pausing and unpausing are always possible, except lifting a pause that only BNB knows (I-29) |
 | H-3 | An unpause names the pause it lifts. An older unpause vote no longer blocks a new one, so pausing twice can always be undone |
 | H-4 | A new validator set waits on BNB before it counts (6 hours suggested), and a pause deletes it. Any key in the current set may carry a pause, so thieves can't stop it by emptying the messenger list. Oracles raise the alarm when BNB shows a set SteemVM never made. A messenger removed by thieves can leave and join again |
 
@@ -38,19 +41,19 @@ SteemVM repository.
 
 | ID | State | What changed |
 |---|---|---|
-| M-1 | Fixed | An unpause ends every earlier pause vote. The oracle compares the pause state of both chains and votes again if needed |
+| M-1 | Partly | An unpause ends every earlier pause vote. The oracle compares the pause state of both chains and votes again if needed. **Second audit:** an old pause vote can come back in a rare order of events (L-45) |
 | M-2 | Fixed | A vote is proposed first and signed afterwards, so nobody has to guess its number |
 | M-3 | Fixed | The RPC list holds only addresses in use. Recording one doesn't change it |
 | M-4 | Fixed | Messenger changes earn nothing and count towards the ten proposals |
-| M-5 | Fixed | Set updates work while paused |
-| M-6 | Fixed | Oracles sign a set if no weight differs by more than 50 points from their own result |
-| M-7 | Fixed | A pause ends every raise proposed before it, on both chains, and none starts during a pause |
+| M-5 | Fixed, but see M-15 | Set updates work while paused. **Second audit:** a thief can delete the new set again and again |
+| M-6 | Fixed, but see H-6 | Oracles sign a set if no weight differs by more than 50 points from their own result. **Second audit:** stake or a key changed within one block still blocks an update |
+| M-7 | Fixed, but see M-27 | A pause ends every raise proposed before it, on both chains, and none starts during a pause. **Second audit:** votes that aren't raises or upgrades survive a pause |
 | M-8 | **Not changed** | A lowered daily limit still holds larger transfers until it's raised again. Paying in parts, or letting them through, would weaken the limit. The operator command now counts such transfers and warns |
 | M-9 | **Partly** | Zero amounts are refused. A thief with 75% of the keys can still use up a number with the smallest amount, until the pause. The locked funds stay in custody, for a chain upgrade to return |
-| M-10 | Fixed | The new contract must have been deployed to replace this one, with the same vault, hub, custody and chain. A waiting migration can be cancelled by a vote. The operator command refuses a wrong address too |
+| M-10 | Changed, see M-17 | The new contract must have been deployed to replace this one, with the same vault, hub, custody and chain. A waiting migration can be cancelled by a vote. The operator command refuses a wrong address too. **Second audit:** there are no migrations any more, but a faulty upgrade can't be repaired |
 | M-11 | Fixed | BNB refuses a vote dated more than an hour in the future, so numbers can't be pushed out of reach |
-| M-12 | Fixed | The oracle checks how old its node's latest block is, and an alarm needs three readings in a row |
-| M-13 | Fixed | The alarm check comes first, reads go in batches, and proposals are limited. Every transfer now has to pay a fee (L-11) |
+| M-12 | Partly | The oracle checks how old its node's latest block is, and an alarm needs three readings in a row. **Second audit:** a node up to 30 seconds behind can still set it off (L-44) |
+| M-13 | Partly | The alarm check comes first, reads go in batches, and proposals are limited. Every transfer now has to pay a fee (L-11). **Second audit:** many small returns still delay the alarm (L-33, H-8) |
 | M-14 | Fixed | The old contract refuses set updates once the migration is over |
 
 ## Low
@@ -62,7 +65,7 @@ SteemVM repository.
 | L-3 | Fixed | Amounts above 2^128 - 1 are refused |
 | L-4, L-5 | Fixed | On BNB a signed pause works for 2 days, anything else for 14 |
 | L-6 | Fixed | At most 50 tokens. A test migrates all of them in one transaction |
-| L-7 | Fixed | The oracle's gas margin is lower and capped at the limit per transaction. Storage was not repacked: test this again before the bridge has 70 or more validators |
+| L-7 | Partly | The oracle's gas margin is lower and capped at the limit per transaction. Storage was not repacked: test this again before the bridge has 70 or more validators. **Second audit:** the limit is at about 90 validators (M-18) |
 | L-8 | Fixed | A messenger may carry its own removal |
 | L-9 | Fixed | Only the operator address can change where fees go |
 | L-10 | **Not changed** | A transfer of exactly the full daily limit still needs a day without other transfers |
@@ -74,9 +77,9 @@ SteemVM repository.
 
 ## Informational
 
-- **Fixed:** I-9 (constructors check their settings), I-13 (after a migration a waiting set is signed again; messenger votes get more signatures if
+- **Fixed:** I-9 (constructors check their settings, but not the waiting times: L-46), I-13 (after a migration a waiting set is signed again; messenger votes get more signatures if
   BNB still needs them), and the comment in I-14.
-- **Better:** I-2. The hub now has 3,026 bytes free. `BridgeMinter` is the tight one, with 888. I-7: a minimum above the daily limit is refused; a limit of 0 isn't.
+- **Better:** I-2. Since the contracts are upgradable, the hub is the tight one with 2,472 bytes free; `BridgeMinter` has 3,384. I-7: a minimum above the daily limit is refused; a limit of 0 isn't.
 - **Checked again:** I-1, see below.
 - **Not changed:** I-3 to I-6, I-8, I-10 to I-12, and the library check in I-14.
 

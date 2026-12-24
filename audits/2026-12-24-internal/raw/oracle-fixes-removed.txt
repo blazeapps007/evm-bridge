@@ -1,0 +1,15 @@
+H-1 no gas ceiling for payouts | FAILED: TestPayoutGasIsBounded
+H-1 no reserve on the bridge key | FAILED: TestPayoutGasIsBounded
+H-1 failed payouts are repeated | FAILED: TestFailedPayoutsStop
+H-4 no alarm for an unknown set in use | FAILED: TestAudit2H4UnknownSetRaisesTheAlarm
+H-4 no alarm for an unknown set that waits | FAILED: TestAudit2H4UnknownSetRaisesTheAlarm
+H-4 only messengers carry a pause | FAILED: TestMemberCarriesAPause
+M-6 no tolerance | FAILED: TestAudit2M6OpenSandwichedStakeIsRefused TestCheckWeights
+M-12 one reading is enough | FAILED: TestAlarmNeedsThreeReadings TestSuspicions
+M-12 a node that is behind may accuse | FAILED: TestAlarmNeedsThreeReadings
+M-12 a node far behind is used | FAILED: TestStaleNodeDoesNothing
+M-13 one read per vote | FAILED: TestReadsAreBatched
+L-7 no limit on gas | FAILED: TestGasLimit
+L-15 both providers must agree on a pause | FAILED: TestOneProviderCantStopAPause
+L-15 a pause waits for two answers | FAILED: TestAudit2L15ProviderDown
+L-15 a pause counts against the budget | FAILED: TestOneProviderCantStopAPause

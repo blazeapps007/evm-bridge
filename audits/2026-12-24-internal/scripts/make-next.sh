@@ -1,0 +1,14 @@
+# Generates the "next release" sources used by UpgradeRehearsal.t.sol from the unchanged contracts.
+cd "$(dirname "$0")/../contracts/evm-bridge"; N=test/audit/next; mkdir -p $N
+imp='s#from "\./#from "../../../src/#'
+sed -E -e "$imp" -e 's/^contract SvmBridgeHub is/contract HubNext is/' \
+ -e 's/^(    mapping\(address operator => MessengerInfo\) internal _messengers;)/\1\n\n    uint256 public nextFormatFrom; \/\/ transfers from this one on are signed with their time\n    bytes32 internal constant DELIVER_NEXT = keccak256("Deliver(uint256 id,uint32 asset,address to,uint256 amount,uint64 createdAt)");\n\n    function onUpgrade() external override reinitializer(2) {\n        nextFormatFrom = custody.lastId() + 1;\n    }/' \
+ -e 's/^(        return _remoteDigest\(BridgeTypes.hashDeliver\(id, w.asset, w.to, w.amount\)\);)/        if (nextFormatFrom != 0 \&\& id >= nextFormatFrom) {\n            return _remoteDigest(keccak256(abi.encode(DELIVER_NEXT, id, w.asset, w.to, w.amount, w.createdAt)));\n        }\n\1/' src/SvmBridgeHub.sol > $N/HubNext.sol
+sed -E -e "$imp" -e 's/^contract BridgeMinter is/contract MinterNext is/' \
+ -e 's/^(    mapping\(bytes32 group => uint256\) public lastNonce;)/\1\n\n    uint256 public maxAge;\n    mapping(uint256 id => uint64) public requestedAt;\n    bytes32 internal constant DELIVER_NEXT = keccak256("Deliver(uint256 id,uint32 asset,address to,uint256 amount,uint64 createdAt)");\n\n    function onUpgrade() external override reinitializer(2) {\n        maxAge = 365 days;\n    }\n\n    function deliverNext(uint256 id, uint32 asset, address to, uint256 amount, uint64 createdAt, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)\n        external\n        onlyMessenger\n        nonReentrant\n    {\n        if (block.timestamp > createdAt + maxAge) revert Expired();\n        requestedAt[id] = createdAt;\n        _deliver(id, asset, to, amount, keccak256(abi.encode(DELIVER_NEXT, id, asset, to, amount, createdAt)), set, sigs);\n    }/' \
+ src/BridgeMinter.sol | awk '
+ /^    function deliver\($/ {indel=1}
+ indel && /external onlyMessenger nonReentrant \{/ { print; print "        _deliver(id, asset, to, amount, BridgeTypes.hashDeliver(id, asset, to, amount), set, sigs);\n    }\n\n    function _deliver(uint256 id, uint32 asset, address to, uint256 amount, bytes32 h, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs) private {"; indel=0; next }
+ {gsub(/_verify\(BridgeTypes.hashDeliver\(id, asset, to, amount\), set, sigs, BridgeTypes.THRESHOLD\);/,"_verify(h, set, sigs, BridgeTypes.THRESHOLD);"); print}' > $N/MinterNext.sol
+# A release with one more kind of token, written in the wrong place. check-storage.sh accepts it.
+sed -E -e "$imp" -e 's/^contract SvmBridgeCustody is/contract CustodyWrongEnum is/' -e 's/^        Steem,$/        Frozen,\n        Steem,/' src/SvmBridgeCustody.sol > $N/CustodyWrongEnum.sol

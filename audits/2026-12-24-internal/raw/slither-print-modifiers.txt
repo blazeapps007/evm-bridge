@@ -1,0 +1,890 @@
+'forge clean' running (wd: /sl/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /sl/contracts/evm-bridge)
+INFO:Printers:
+Contract IERC1363
++---------------------+-----------+
+| Function            | Modifiers |
++---------------------+-----------+
+| supportsInterface   | []        |
+| totalSupply         | []        |
+| balanceOf           | []        |
+| transfer            | []        |
+| allowance           | []        |
+| approve             | []        |
+| transferFrom        | []        |
+| transferAndCall     | []        |
+| transferAndCall     | []        |
+| transferFromAndCall | []        |
+| transferFromAndCall | []        |
+| approveAndCall      | []        |
+| approveAndCall      | []        |
++---------------------+-----------+
+INFO:Printers:
+Contract IERC1967
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
++----------+-----------+
+INFO:Printers:
+Contract IERC721Errors
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
++----------+-----------+
+INFO:Printers:
+Contract IERC1155Errors
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
++----------+-----------+
+INFO:Printers:
+Contract ERC1967Utils
++-------------------------------------+-----------+
+| Function                            | Modifiers |
++-------------------------------------+-----------+
+| getImplementation                   | []        |
+| _setImplementation                  | []        |
+| upgradeToAndCall                    | []        |
+| getAdmin                            | []        |
+| _setAdmin                           | []        |
+| changeAdmin                         | []        |
+| getBeacon                           | []        |
+| _setBeacon                          | []        |
+| upgradeBeaconToAndCall              | []        |
+| _checkNonPayable                    | []        |
+| slitherConstructorConstantVariables | []        |
++-------------------------------------+-----------+
+INFO:Printers:
+Contract IBeacon
++----------------+-----------+
+| Function       | Modifiers |
++----------------+-----------+
+| implementation | []        |
++----------------+-----------+
+INFO:Printers:
+Contract SafeERC20
++----------------------------+-----------+
+| Function                   | Modifiers |
++----------------------------+-----------+
+| safeTransfer               | []        |
+| safeTransferFrom           | []        |
+| trySafeTransfer            | []        |
+| trySafeTransferFrom        | []        |
+| safeIncreaseAllowance      | []        |
+| safeDecreaseAllowance      | []        |
+| forceApprove               | []        |
+| transferAndCallRelaxed     | []        |
+| transferFromAndCallRelaxed | []        |
+| approveAndCallRelaxed      | []        |
+| tryGetDecimals             | []        |
+| _safeTransfer              | []        |
+| _safeTransferFrom          | []        |
+| _safeApprove               | []        |
++----------------------------+-----------+
+INFO:Printers:
+Contract Address
++----------------------------+-----------+
+| Function                   | Modifiers |
++----------------------------+-----------+
+| sendValue                  | []        |
+| functionCall               | []        |
+| functionCallWithValue      | []        |
+| functionStaticCall         | []        |
+| functionDelegateCall       | []        |
+| verifyCallResultFromTarget | []        |
+| verifyCallResult           | []        |
++----------------------------+-----------+
+INFO:Printers:
+Contract Bytes
++------------------------+-----------+
+| Function               | Modifiers |
++------------------------+-----------+
+| indexOf                | []        |
+| indexOf                | []        |
+| lastIndexOf            | []        |
+| lastIndexOf            | []        |
+| slice                  | []        |
+| slice                  | []        |
+| splice                 | []        |
+| splice                 | []        |
+| replace                | []        |
+| replace                | []        |
+| concat                 | []        |
+| toNibbles              | []        |
+| equal                  | []        |
+| reverseBytes32         | []        |
+| reverseBytes16         | []        |
+| reverseBytes8          | []        |
+| reverseBytes4          | []        |
+| reverseBytes2          | []        |
+| clz                    | []        |
+| _unsafeReadBytesOffset | []        |
++------------------------+-----------+
+INFO:Printers:
+Contract Errors
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
++----------+-----------+
+INFO:Printers:
+Contract LowLevelCall
++---------------------------+-----------+
+| Function                  | Modifiers |
++---------------------------+-----------+
+| callNoReturn              | []        |
+| callNoReturn              | []        |
+| callReturn64Bytes         | []        |
+| callReturn64Bytes         | []        |
+| staticcallNoReturn        | []        |
+| staticcallReturn64Bytes   | []        |
+| delegatecallNoReturn      | []        |
+| delegatecallReturn64Bytes | []        |
+| returnDataSize            | []        |
+| returnData                | []        |
+| bubbleRevert              | []        |
+| bubbleRevert              | []        |
++---------------------------+-----------+
+INFO:Printers:
+Contract Panic
++-------------------------------------+-----------+
+| Function                            | Modifiers |
++-------------------------------------+-----------+
+| panic                               | []        |
+| slitherConstructorConstantVariables | []        |
++-------------------------------------+-----------+
+INFO:Printers:
+Contract ShortStrings
++-------------------------------------+-----------+
+| Function                            | Modifiers |
++-------------------------------------+-----------+
+| toShortString                       | []        |
+| toString                            | []        |
+| byteLength                          | []        |
+| toShortStringWithFallback           | []        |
+| toStringWithFallback                | []        |
+| byteLengthWithFallback              | []        |
+| slitherConstructorConstantVariables | []        |
++-------------------------------------+-----------+
+INFO:Printers:
+Contract StorageSlot
++----------------+-----------+
+| Function       | Modifiers |
++----------------+-----------+
+| getAddressSlot | []        |
+| getBooleanSlot | []        |
+| getBytes32Slot | []        |
+| getUint256Slot | []        |
+| getInt256Slot  | []        |
+| getStringSlot  | []        |
+| getStringSlot  | []        |
+| getBytesSlot   | []        |
+| getBytesSlot   | []        |
++----------------+-----------+
+INFO:Printers:
+Contract Strings
++-------------------------------------+-----------+
+| Function                            | Modifiers |
++-------------------------------------+-----------+
+| toString                            | []        |
+| toStringSigned                      | []        |
+| toHexString                         | []        |
+| toHexString                         | []        |
+| toHexString                         | []        |
+| toChecksumHexString                 | []        |
+| toHexString                         | []        |
+| equal                               | []        |
+| parseUint                           | []        |
+| parseUint                           | []        |
+| tryParseUint                        | []        |
+| tryParseUint                        | []        |
+| _tryParseUintUncheckedBounds        | []        |
+| parseInt                            | []        |
+| parseInt                            | []        |
+| tryParseInt                         | []        |
+| tryParseInt                         | []        |
+| _tryParseIntUncheckedBounds         | []        |
+| parseHexUint                        | []        |
+| parseHexUint                        | []        |
+| tryParseHexUint                     | []        |
+| tryParseHexUint                     | []        |
+| _tryParseHexUintUncheckedBounds     | []        |
+| parseAddress                        | []        |
+| parseAddress                        | []        |
+| tryParseAddress                     | []        |
+| tryParseAddress                     | []        |
+| _tryParseChr                        | []        |
+| escapeJSON                          | []        |
+| _unsafeReadBytesOffset              | []        |
+| _unsafeWriteBytesOffset             | []        |
+| slitherConstructorConstantVariables | []        |
++-------------------------------------+-----------+
+INFO:Printers:
+Contract ECDSA
++--------------------+-----------+
+| Function           | Modifiers |
++--------------------+-----------+
+| tryRecover         | []        |
+| tryRecoverCalldata | []        |
+| recover            | []        |
+| recoverCalldata    | []        |
+| tryRecover         | []        |
+| recover            | []        |
+| tryRecover         | []        |
+| recover            | []        |
+| parse              | []        |
+| parseCalldata      | []        |
+| _throwError        | []        |
++--------------------+-----------+
+INFO:Printers:
+Contract MessageHashUtils
++---------------------------------+-----------+
+| Function                        | Modifiers |
++---------------------------------+-----------+
+| toEthSignedMessageHash          | []        |
+| toEthSignedMessageHash          | []        |
+| toDataWithIntendedValidatorHash | []        |
+| toDataWithIntendedValidatorHash | []        |
+| toTypedDataHash                 | []        |
+| toDomainSeparator               | []        |
+| toDomainSeparator               | []        |
+| toDomainTypeHash                | []        |
++---------------------------------+-----------+
+INFO:Printers:
+Contract Math
++------------------+-----------+
+| Function         | Modifiers |
++------------------+-----------+
+| add512           | []        |
+| mul512           | []        |
+| tryAdd           | []        |
+| trySub           | []        |
+| tryMul           | []        |
+| tryDiv           | []        |
+| tryMod           | []        |
+| saturatingAdd    | []        |
+| saturatingSub    | []        |
+| saturatingMul    | []        |
+| ternary          | []        |
+| max              | []        |
+| min              | []        |
+| average          | []        |
+| ceilDiv          | []        |
+| mulDiv           | []        |
+| mulDiv           | []        |
+| mulShr           | []        |
+| mulShr           | []        |
+| invMod           | []        |
+| invModPrime      | []        |
+| modExp           | []        |
+| tryModExp        | []        |
+| modExp           | []        |
+| tryModExp        | []        |
+| _zeroBytes       | []        |
+| sqrt             | []        |
+| sqrt             | []        |
+| log2             | []        |
+| log2             | []        |
+| log10            | []        |
+| log10            | []        |
+| log256           | []        |
+| log256           | []        |
+| unsignedRoundsUp | []        |
+| clz              | []        |
++------------------+-----------+
+INFO:Printers:
+Contract SafeCast
++-----------+-----------+
+| Function  | Modifiers |
++-----------+-----------+
+| toUint248 | []        |
+| toUint240 | []        |
+| toUint232 | []        |
+| toUint224 | []        |
+| toUint216 | []        |
+| toUint208 | []        |
+| toUint200 | []        |
+| toUint192 | []        |
+| toUint184 | []        |
+| toUint176 | []        |
+| toUint168 | []        |
+| toUint160 | []        |
+| toUint152 | []        |
+| toUint144 | []        |
+| toUint136 | []        |
+| toUint128 | []        |
+| toUint120 | []        |
+| toUint112 | []        |
+| toUint104 | []        |
+| toUint96  | []        |
+| toUint88  | []        |
+| toUint80  | []        |
+| toUint72  | []        |
+| toUint64  | []        |
+| toUint56  | []        |
+| toUint48  | []        |
+| toUint40  | []        |
+| toUint32  | []        |
+| toUint24  | []        |
+| toUint16  | []        |
+| toUint8   | []        |
+| toUint256 | []        |
+| toInt248  | []        |
+| toInt240  | []        |
+| toInt232  | []        |
+| toInt224  | []        |
+| toInt216  | []        |
+| toInt208  | []        |
+| toInt200  | []        |
+| toInt192  | []        |
+| toInt184  | []        |
+| toInt176  | []        |
+| toInt168  | []        |
+| toInt160  | []        |
+| toInt152  | []        |
+| toInt144  | []        |
+| toInt136  | []        |
+| toInt128  | []        |
+| toInt120  | []        |
+| toInt112  | []        |
+| toInt104  | []        |
+| toInt96   | []        |
+| toInt88   | []        |
+| toInt80   | []        |
+| toInt72   | []        |
+| toInt64   | []        |
+| toInt56   | []        |
+| toInt48   | []        |
+| toInt40   | []        |
+| toInt32   | []        |
+| toInt24   | []        |
+| toInt16   | []        |
+| toInt8    | []        |
+| toInt256  | []        |
+| toUint    | []        |
++-----------+-----------+
+INFO:Printers:
+Contract SignedMath
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
+| ternary  | []        |
+| max      | []        |
+| min      | []        |
+| average  | []        |
+| abs      | []        |
++----------+-----------+
+INFO:Printers:
+Contract BridgeMinter
++-------------------------------------+-----------------------------------+
+| Function                            | Modifiers                         |
++-------------------------------------+-----------------------------------+
+| constructor                         | []                                |
+| _nonReentrantBeforeView             | []                                |
+| _nonReentrantBefore                 | []                                |
+| _nonReentrantAfter                  | []                                |
+| _reentrancyGuardEntered             | []                                |
+| _reentrancyGuardStorageSlot         | []                                |
+| constructor                         | []                                |
+| bridgePart                          | []                                |
+| onUpgrade                           | []                                |
+| _checkInitializing                  | []                                |
+| _disableInitializers                | []                                |
+| _getInitializedVersion              | []                                |
+| _isInitializing                     | []                                |
+| _initializableStorageSlot           | []                                |
+| _getInitializableStorage            | []                                |
+| init                                | ['initializer']                   |
+| bridgePart                          | []                                |
+| returnTokens                        | ['nonReentrant']                  |
+| depositTokens                       | ['nonReentrant']                  |
+| deliver                             | ['nonReentrant', 'onlyMessenger'] |
+| updateValidatorSet                  | ['onlyMessenger']                 |
+| applySet                            | ['onlyMessenger']                 |
+| addToken                            | ['nonReentrant', 'onlyMessenger'] |
+| queueSetting                        | ['onlyMessenger']                 |
+| queueUpgrade                        | ['onlyMessenger']                 |
+| applyUpgrade                        | ['onlyMessenger']                 |
+| applySetting                        | ['onlyMessenger']                 |
+| addMessenger                        | []                                |
+| removeMessenger                     | []                                |
+| pause                               | []                                |
+| unpause                             | ['onlyMessenger']                 |
+| lastPause                           | []                                |
+| tokenOf                             | []                                |
+| assetIds                            | []                                |
+| assetInfo                           | []                                |
+| isMessenger                         | []                                |
+| messengers                          | []                                |
+| messengerCount                      | []                                |
+| delivered                           | []                                |
+| deliveryCount                       | []                                |
+| returnCount                         | []                                |
+| deliveriesFrom                      | []                                |
+| returnsFrom                         | []                                |
+| snapshot                            | []                                |
+| netMinted                           | []                                |
+| _span                               | []                                |
+| _asset                              | []                                |
+| _toSvm                              | []                                |
+| _addToken                           | []                                |
+| _store                              | []                                |
+| _addMessenger                       | []                                |
+| _applySetting                       | []                                |
+| _group                              | []                                |
+| _action                             | []                                |
+| _verify                             | []                                |
+| _checkSet                           | []                                |
+| slitherConstructorConstantVariables | []                                |
++-------------------------------------+-----------------------------------+
+INFO:Printers:
+Contract BridgeProxy
++-----------------+-----------+
+| Function        | Modifiers |
++-----------------+-----------+
+| _delegate       | []        |
+| _implementation | []        |
+| _fallback       | []        |
+| fallback        | []        |
+| constructor     | []        |
+| upgradeCode     | []        |
+| mayUpgrade      | []        |
+| acceptsCode     | []        |
+| currentCode     | []        |
+| receive         | []        |
+| _implementation | []        |
++-----------------+-----------+
+INFO:Printers:
+Contract BridgeVault
++-----------------------------+------------------------------------+
+| Function                    | Modifiers                          |
++-----------------------------+------------------------------------+
+| constructor                 | []                                 |
+| _nonReentrantBeforeView     | []                                 |
+| _nonReentrantBefore         | []                                 |
+| _nonReentrantAfter          | []                                 |
+| _reentrancyGuardEntered     | []                                 |
+| _reentrancyGuardStorageSlot | []                                 |
+| constructor                 | []                                 |
+| bridgePart                  | []                                 |
+| onUpgrade                   | []                                 |
+| _checkInitializing          | []                                 |
+| _disableInitializers        | []                                 |
+| _getInitializedVersion      | []                                 |
+| _isInitializing             | []                                 |
+| _initializableStorageSlot   | []                                 |
+| _getInitializableStorage    | []                                 |
+| init                        | ['initializer']                    |
+| bridgePart                  | []                                 |
+| lock                        | ['nonReentrant', 'onlyController'] |
+| release                     | ['nonReentrant', 'onlyController'] |
+| createWrapped               | ['onlyController']                 |
++-----------------------------+------------------------------------+
+INFO:Printers:
+Contract SvmBridgeCustody
++-------------------------------------+------------------------------------+
+| Function                            | Modifiers                          |
++-------------------------------------+------------------------------------+
+| constructor                         | []                                 |
+| _nonReentrantBeforeView             | []                                 |
+| _nonReentrantBefore                 | []                                 |
+| _nonReentrantAfter                  | []                                 |
+| _reentrancyGuardEntered             | []                                 |
+| _reentrancyGuardStorageSlot         | []                                 |
+| constructor                         | []                                 |
+| bridgePart                          | []                                 |
+| onUpgrade                           | []                                 |
+| _checkInitializing                  | []                                 |
+| _disableInitializers                | []                                 |
+| _getInitializedVersion              | []                                 |
+| _isInitializing                     | []                                 |
+| _initializableStorageSlot           | []                                 |
+| _getInitializableStorage            | []                                 |
+| init                                | ['initializer']                    |
+| bridgePart                          | []                                 |
+| addAsset                            | ['onlyController']                 |
+| lock                                | ['nonReentrant', 'onlyController'] |
+| release                             | ['nonReentrant', 'onlyController'] |
+| claim                               | ['nonReentrant']                   |
+| addFees                             | ['onlyController']                 |
+| payFee                              | ['nonReentrant', 'onlyController'] |
+| setCap                              | ['onlyController']                 |
+| setDailyLimit                       | ['onlyController']                 |
+| cancelRaises                        | ['onlyController']                 |
+| setController                       | []                                 |
+| assets                              | []                                 |
+| capOf                               | []                                 |
+| dailyLimitOf                        | []                                 |
+| limits                              | []                                 |
+| netReleased                         | []                                 |
+| _known                              | []                                 |
+| _add                                | []                                 |
+| _send                               | []                                 |
+| slitherConstructorConstantVariables | []                                 |
++-------------------------------------+------------------------------------+
+INFO:Printers:
+Contract IHubSetsOnly
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
+| sets     | []        |
++----------+-----------+
+INFO:Printers:
+Contract SvmBridgeFees
++-------------------------------------+-----------------+
+| Function                            | Modifiers       |
++-------------------------------------+-----------------+
+| constructor                         | []              |
+| bridgePart                          | []              |
+| onUpgrade                           | []              |
+| _checkInitializing                  | []              |
+| _disableInitializers                | []              |
+| _getInitializedVersion              | []              |
+| _isInitializing                     | []              |
+| _initializableStorageSlot           | []              |
+| _getInitializableStorage            | []              |
+| init                                | ['initializer'] |
+| bridgePart                          | []              |
+| setPayee                            | []              |
+| setTreasury                         | []              |
+| reportFee                           | []              |
+| charge                              | []              |
+| deliveredBy                         | ['onlyHub']     |
+| take                                | ['onlyHub']     |
+| setBridgeFee                        | ['onlyHub']     |
+| quote                               | []              |
+| bridgeFeeOn                         | []              |
+| payeeOf                             | []              |
+| claimable                           | []              |
+| _credit                             | []              |
+| _split                              | []              |
+| _middle                             | []              |
+| slitherConstructorConstantVariables | []              |
++-------------------------------------+-----------------+
+INFO:Printers:
+Contract SvmBridgeHub
++-----------------------------+---------------------------------------+
+| Function                    | Modifiers                             |
++-----------------------------+---------------------------------------+
+| constructor                 | []                                    |
+| _nonReentrantBeforeView     | []                                    |
+| _nonReentrantBefore         | []                                    |
+| _nonReentrantAfter          | []                                    |
+| _reentrancyGuardEntered     | []                                    |
+| _reentrancyGuardStorageSlot | []                                    |
+| constructor                 | []                                    |
+| bridgePart                  | []                                    |
+| onUpgrade                   | []                                    |
+| _checkInitializing          | []                                    |
+| _disableInitializers        | []                                    |
+| _getInitializedVersion      | []                                    |
+| _isInitializing             | []                                    |
+| _initializableStorageSlot   | []                                    |
+| _getInitializableStorage    | []                                    |
+| init                        | ['initializer']                       |
+| bridgePart                  | []                                    |
+| bridgeOut                   | ['live', 'nonReentrant', 'notPaused'] |
+| raiseMessengerFee           | ['live', 'nonReentrant', 'notPaused'] |
+| payOut                      | ['live', 'nonReentrant', 'notPaused'] |
+| start                       | []                                    |
+| signWithdrawals             | ['live']                              |
+| signSet                     | ['live']                              |
+| signAction                  | ['live']                              |
+| applyVote                   | ['live']                              |
+| describeRpc                 | ['live']                              |
+| confirmReturns              | ['live']                              |
+| confirmDeliveries           | ['live']                              |
+| confirmActions              | ['live']                              |
+| confirmSetUpdate            | ['live']                              |
+| startSetUpdate              | ['live']                              |
+| registerMessenger           | ['live']                              |
+| leaveMessenger              | ['live']                              |
+| dropMessenger               | ['live']                              |
+| claimFees                   | ['live', 'nonReentrant', 'notPaused'] |
+| retire                      | []                                    |
+| withdrawalDigest            | []                                    |
+| setDigest                   | []                                    |
+| actionDigest                | []                                    |
+| withdrawal                  | []                                    |
+| returnState                 | []                                    |
+| signaturesOf                | []                                    |
+| hasVoted                    | []                                    |
+| messengers                  | []                                    |
+| _remoteDigest               | []                                    |
+| _isMember                   | []                                    |
+| _count                      | []                                    |
+| _vote                       | []                                    |
+| _confirm                    | []                                    |
+| _sign                       | []                                    |
+| _startRemoval               | []                                    |
+| _messengerCarried           | []                                    |
++-----------------------------+---------------------------------------+
+INFO:Printers:
+Contract SvmBridgeRpcs
++-------------------------------------+-----------------+
+| Function                            | Modifiers       |
++-------------------------------------+-----------------+
+| constructor                         | []              |
+| bridgePart                          | []              |
+| onUpgrade                           | []              |
+| _checkInitializing                  | []              |
+| _disableInitializers                | []              |
+| _getInitializedVersion              | []              |
+| _isInitializing                     | []              |
+| _initializableStorageSlot           | []              |
+| _getInitializableStorage            | []              |
+| init                                | ['initializer'] |
+| bridgePart                          | []              |
+| describe                            | ['onlyHub']     |
+| setActive                           | ['onlyHub']     |
+| canSet                              | []              |
+| list                                | []              |
+| get                                 | []              |
+| providersWithout                    | []              |
+| _store                              | []              |
+| slitherConstructorConstantVariables | []              |
++-------------------------------------+-----------------+
+INFO:Printers:
+Contract SvmBridgeSets
++-------------------------------------+-----------------+
+| Function                            | Modifiers       |
++-------------------------------------+-----------------+
+| constructor                         | []              |
+| bridgePart                          | []              |
+| onUpgrade                           | []              |
+| _checkInitializing                  | []              |
+| _disableInitializers                | []              |
+| _getInitializedVersion              | []              |
+| _isInitializing                     | []              |
+| _initializableStorageSlot           | []              |
+| _getInitializableStorage            | []              |
+| init                                | ['initializer'] |
+| bridgePart                          | []              |
+| registerBridgeKey                   | []              |
+| start                               | ['onlyHub']     |
+| propose                             | ['onlyHub']     |
+| activate                            | ['onlyHub']     |
+| getSet                              | []              |
+| nonceOf                             | []              |
+| lastChange                          | []              |
+| structHash                          | []              |
+| activeWeight                        | []              |
+| canSign                             | []              |
+| count                               | []              |
+| operatorOf                          | []              |
+| bonded                              | []              |
+| updateNeeded                        | []              |
+| stakesNow                           | []              |
+| _signerOf                           | []              |
+| _build                              | []              |
+| _store                              | []              |
+| _activate                           | []              |
+| _differs                            | []              |
+| _parse                              | []              |
+| slitherConstructorConstantVariables | []              |
++-------------------------------------+-----------------+
+INFO:Printers:
+Contract IHubSets
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
+| sets     | []        |
++----------+-----------+
+INFO:Printers:
+Contract IActiveWeight
++--------------+-----------+
+| Function     | Modifiers |
++--------------+-----------+
+| activeWeight | []        |
++--------------+-----------+
+INFO:Printers:
+Contract SvmBridgeTokens
++-------------------------------------+-----------------+
+| Function                            | Modifiers       |
++-------------------------------------+-----------------+
+| constructor                         | []              |
+| bridgePart                          | []              |
+| onUpgrade                           | []              |
+| _checkInitializing                  | []              |
+| _disableInitializers                | []              |
+| _getInitializedVersion              | []              |
+| _isInitializing                     | []              |
+| _initializableStorageSlot           | []              |
+| _getInitializableStorage            | []              |
+| init                                | ['initializer'] |
+| bridgePart                          | []              |
+| describe                            | []              |
+| list                                | ['onlyHub']     |
+| setOpen                             | ['onlyHub']     |
+| setMinAmount                        | ['onlyHub']     |
+| setMinUsd                           | ['onlyHub']     |
+| setPriceFeed                        | ['onlyHub']     |
+| setPriceRate                        | ['onlyHub']     |
+| checkOut                            | []              |
+| minimumOf                           | []              |
+| priceNow                            | []              |
+| isListed                            | []              |
+| canList                             | []              |
+| isOpen                              | []              |
+| count                               | []              |
+| token                               | []              |
+| listed                              | []              |
+| wrappedAt                           | []              |
+| _pair                               | []              |
+| _describe                           | []              |
+| _list                               | []              |
+| slitherConstructorConstantVariables | []              |
++-------------------------------------+-----------------+
+INFO:Printers:
+Contract IHubState
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
+| paused   | []        |
+| pausedAt | []        |
+| retired  | []        |
+| feeBook  | []        |
+| minter   | []        |
++----------+-----------+
+INFO:Printers:
+Contract SvmBridgeVotes
++-------------------------------------+-----------------+
+| Function                            | Modifiers       |
++-------------------------------------+-----------------+
+| constructor                         | []              |
+| bridgePart                          | []              |
+| onUpgrade                           | []              |
+| _checkInitializing                  | []              |
+| _disableInitializers                | []              |
+| _getInitializedVersion              | []              |
+| _isInitializing                     | []              |
+| _initializableStorageSlot           | []              |
+| _getInitializableStorage            | []              |
+| init                                | ['initializer'] |
+| bridgePart                          | []              |
+| propose                             | []              |
+| proposeMessenger                    | ['onlyHub']     |
+| pass                                | ['onlyHub']     |
+| take                                | ['onlyHub']     |
+| carry                               | ['onlyHub']     |
+| count                               | []              |
+| action                              | []              |
+| nonceOf                             | []              |
+| structHash                          | []              |
+| toSign                              | []              |
+| isOpen                              | []              |
+| _action                             | []              |
+| _nonce                              | []              |
+| _late                               | []              |
+| _counts                             | []              |
+| _group                              | []              |
+| _isRaise                            | []              |
+| _spend                              | []              |
+| _create                             | []              |
+| _check                              | []              |
+| slitherConstructorConstantVariables | []              |
++-------------------------------------+-----------------+
+INFO:Printers:
+Contract WrappedToken
++-----------------------+----------------+
+| Function              | Modifiers      |
++-----------------------+----------------+
+| constructor           | []             |
+| permit                | []             |
+| nonces                | []             |
+| DOMAIN_SEPARATOR      | []             |
+| nonces                | []             |
+| _useNonce             | []             |
+| _useCheckedNonce      | []             |
+| constructor           | []             |
+| _domainSeparatorV4    | []             |
+| _buildDomainSeparator | []             |
+| _hashTypedDataV4      | []             |
+| eip712Domain          | []             |
+| _EIP712Name           | []             |
+| _EIP712Version        | []             |
+| eip712Domain          | []             |
+| permit                | []             |
+| nonces                | []             |
+| DOMAIN_SEPARATOR      | []             |
+| constructor           | []             |
+| name                  | []             |
+| symbol                | []             |
+| decimals              | []             |
+| totalSupply           | []             |
+| balanceOf             | []             |
+| transfer              | []             |
+| allowance             | []             |
+| approve               | []             |
+| transferFrom          | []             |
+| _transfer             | []             |
+| _update               | []             |
+| _mint                 | []             |
+| _burn                 | []             |
+| _approve              | []             |
+| _approve              | []             |
+| _spendAllowance       | []             |
+| name                  | []             |
+| symbol                | []             |
+| decimals              | []             |
+| totalSupply           | []             |
+| balanceOf             | []             |
+| transfer              | []             |
+| allowance             | []             |
+| approve               | []             |
+| transferFrom          | []             |
+| _msgSender            | []             |
+| _msgData              | []             |
+| _contextSuffixLength  | []             |
+| constructor           | []             |
+| _label                | []             |
+| decimals              | []             |
+| mint                  | ['onlyMinter'] |
+| burn                  | ['onlyMinter'] |
+| setMinter             | ['onlyMinter'] |
++-----------------------+----------------+
+INFO:Printers:
+Contract IStaking
++------------+-----------+
+| Function   | Modifiers |
++------------+-----------+
+| validator  | []        |
+| validators | []        |
++------------+-----------+
+INFO:Printers:
+Contract Apportion
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
+| weights  | []        |
++----------+-----------+
+INFO:Printers:
+Contract BridgeTypes
++-------------------------------------+-----------+
+| Function                            | Modifiers |
++-------------------------------------+-----------+
+| domain                              | []        |
+| minterDomain                        | []        |
+| hubDomain                           | []        |
+| digest                              | []        |
+| hashDeliver                         | []        |
+| hashAction                          | []        |
+| tokenHash                           | []        |
+| hashSetStruct                       | []        |
+| setHash                             | []        |
+| recover                             | []        |
+| nonceAt                             | []        |
+| timeOf                              | []        |
+| codeIn                              | []        |
+| assetTarget                         | []        |
+| slitherConstructorConstantVariables | []        |
++-------------------------------------+-----------+
+INFO:Printers:
+Contract RollingNet
++----------+-----------+
+| Function | Modifiers |
++----------+-----------+
+| add      | []        |
+| sum      | []        |
++----------+-----------+
+INFO:Slither:. analyzed (54 contracts)

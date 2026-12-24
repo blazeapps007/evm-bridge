@@ -1,0 +1,343 @@
+'forge clean' running (wd: /sl/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /sl/contracts/evm-bridge)
+INFO:Printers:
+
+Contract [1m[93mBridgeMinter[0m is ReentrancyGuard is Upgradable is Initializable (src/BridgeMinter.sol#21-713)
++-----------------+------------------------------------------+----------------+
+| Variables       | Types                                    | Inherited From |
++-----------------+------------------------------------------+----------------+
+| [1m[94mvault[0m           | [92mBridgeVault[0m                              |                |
+| [1m[94msvmHub[0m          | [92maddress[0m                                  |                |
+| [1m[94msvmCustody[0m      | [92maddress[0m                                  |                |
+| [1m[94msvmChainId[0m      | [92muint64[0m                                   |                |
+| [1m[94mraiseDelay[0m      | [92muint256[0m                                  |                |
+| [1m[94munpauseDelay[0m    | [92muint256[0m                                  |                |
+| [1m[94mupgradeDelay[0m    | [92muint256[0m                                  |                |
+| [1m[94msetDelay[0m        | [92muint256[0m                                  |                |
+| [1m[94mdomainSeparator[0m | [92mbytes32[0m                                  |                |
+| [1m[94msetNonce[0m        | [92muint64[0m                                   |                |
+| [1m[94msetBlock[0m        | [92muint64[0m                                   |                |
+| [1m[94msetCarrier[0m      | [92maddress[0m                                  |                |
+| [1m[94msetHash[0m         | [92mbytes32[0m                                  |                |
+| [1m[94mnextSet[0m         | [92mBridgeMinter.NextSet[0m                     |                |
+| [1m[94mpaused[0m          | [92mbool[0m                                     |                |
+| [1m[94mpausedAt[0m        | [92muint64[0m                                   |                |
+| [1m[94mlifted[0m          | [92muint256[0m                                  |                |
+| [1m[94mnextUpgrade[0m     | [92mBridgeMinter.NextUpgrade[0m                 |                |
+| [1m[94m_messengers[0m     | [92maddress[][0m                                |                |
+| [1m[94m_messengerIndex[0m | [92mmapping(address => uint256)[0m              |                |
+| [1m[94m_assetIds[0m       | [92muint32[][0m                                 |                |
+| [1m[94massets[0m          | [92mmapping(uint32 => BridgeMinter.Asset)[0m    |                |
+| [1m[94m_known[0m          | [92mmapping(address => bool)[0m                 |                |
+| [1m[94m_knownSvm[0m       | [92mmapping(address => bool)[0m                 |                |
+| [1m[94m_net[0m            | [92mmapping(uint32 => RollingNet.Window)[0m     |                |
+| [1m[94m_deliveryIndex[0m  | [92mmapping(uint256 => uint256)[0m              |                |
+| [1m[94m_deliveries[0m     | [92mBridgeMinter.Delivery[][0m                  |                |
+| [1m[94m_returns[0m        | [92mBridgeMinter.Return[][0m                    |                |
+| [1m[94mcarried[0m         | [92mmapping(uint256 => BridgeMinter.Carried)[0m |                |
+| [1m[94mqueued[0m          | [92mmapping(uint256 => BridgeMinter.Queued)[0m  |                |
+| [1m[94mlastNonce[0m       | [92mmapping(bytes32 => uint256)[0m              |                |
++-----------------+------------------------------------------+----------------+
++--------------------------------------------------------------------------------------------------+-----------------------------+----------------+
+| Functions                                                                                        | Modifiers                   | Inherited From |
++--------------------------------------------------------------------------------------------------+-----------------------------+----------------+
+| [1m[91minit[0m(BridgeTypes.ValidatorSet,BridgeVault,address,address,uint64,BridgeTypes.Token[],uint256[4]) | [92minitializer[0m                 |                |
+| [1m[91mreturnTokens[0m(uint32,uint256,address)                                                             | [92mnonReentrant[0m                |                |
+| [1m[91mdepositTokens[0m(uint32,uint256,address)                                                            | [92mnonReentrant[0m                |                |
+| [1m[91mdeliver[0m(uint256,uint32,address,uint256,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])               | [92monlyMessenger, nonReentrant[0m |                |
+| [1m[91mupdateValidatorSet[0m(BridgeTypes.ValidatorSet,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])          | [92monlyMessenger[0m               |                |
+| [1m[91mapplySet[0m()                                                                                       | [92monlyMessenger[0m               |                |
+| [1m[91maddToken[0m(uint256,uint32,BridgeTypes.Token,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])            | [92monlyMessenger, nonReentrant[0m |                |
+| [1m[91mqueueSetting[0m(uint256,uint8,address,uint256,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])           | [92monlyMessenger[0m               |                |
+| [1m[91mqueueUpgrade[0m(uint256,address,address,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])                 | [92monlyMessenger[0m               |                |
+| [1m[91mapplyUpgrade[0m()                                                                                   | [92monlyMessenger[0m               |                |
+| [1m[91mapplySetting[0m(uint256)                                                                            | [92monlyMessenger[0m               |                |
+| [1m[91maddMessenger[0m(uint256,address,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])                         |                             |                |
+| [1m[91mremoveMessenger[0m(uint256,address,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])                      |                             |                |
+| [1m[91mpause[0m(uint256,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])                                        |                             |                |
+| [1m[91munpause[0m(uint256,uint256,BridgeTypes.ValidatorSet,BridgeTypes.Sig[])                              | [92monlyMessenger[0m               |                |
+| [1m[91monUpgrade[0m()                                                                                      |                             | [95mUpgradable[0m     |
++--------------------------------------------------------------------------------------------------+-----------------------------+----------------+
+
+
+Contract [1m[93mBridgeProxy[0m is Proxy (src/BridgeProxy.sol#17-64)
++--------------------------------------------+-----------+----------------+
+| Functions                                  | Modifiers | Inherited From |
++--------------------------------------------+-----------+----------------+
+| [1m[95mconstructor[0m(address,address,address,bytes) |           |                |
+| [1m[91mupgradeCode[0m(address)                       |           |                |
+| [1m[95mreceive[0m()                                  | [92mpayable[0m   |                |
+| [1m[95mfallback[0m()                                 | [92mpayable[0m   | [95mProxy[0m          |
++--------------------------------------------+-----------+----------------+
+
+
+Contract [1m[93mBridgeVault[0m is ReentrancyGuard is Upgradable is Initializable (src/BridgeVault.sol#13-63)
++------------+-----------------------------+----------------+
+| Variables  | Types                       | Inherited From |
++------------+-----------------------------+----------------+
+| [1m[94mcontroller[0m | [92maddress[0m                     |                |
+| [1m[94mlocked[0m     | [92mmapping(address => uint256)[0m |                |
++------------+-----------------------------+----------------+
++-------------------------------------------+------------------------------+----------------+
+| Functions                                 | Modifiers                    | Inherited From |
++-------------------------------------------+------------------------------+----------------+
+| [1m[91minit[0m(address)                             | [92minitializer[0m                  |                |
+| [1m[91mlock[0m(address,address,uint256)             | [92monlyController, nonReentrant[0m |                |
+| [1m[91mrelease[0m(address,address,uint256)          | [92monlyController, nonReentrant[0m |                |
+| [1m[91mcreateWrapped[0m(uint32,string,string,uint8) | [92monlyController[0m               |                |
+| [1m[91monUpgrade[0m()                               |                              | [95mUpgradable[0m     |
++-------------------------------------------+------------------------------+----------------+
+
+
+Contract [1m[93mSvmBridgeCustody[0m is ReentrancyGuard is Upgradable is Initializable (src/SvmBridgeCustody.sol#17-286)
++------------+-----------------------------------------------+----------------+
+| Variables  | Types                                         | Inherited From |
++------------+-----------------------------------------------+----------------+
+| [1m[94mgov[0m        | [92maddress[0m                                       |                |
+| [1m[94mraiseDelay[0m | [92muint256[0m                                       |                |
+| [1m[94mcontroller[0m | [92maddress[0m                                       |                |
+| [1m[94mlastId[0m     | [92muint256[0m                                       |                |
+| [1m[94m_assets[0m    | [92muint32[][0m                                      |                |
+| [1m[94munclaimed[0m  | [92mmapping(address => uint256)[0m                   |                |
+| [1m[94mkindOf[0m     | [92mmapping(uint32 => SvmBridgeCustody.AssetKind)[0m |                |
+| [1m[94mtokenOf[0m    | [92mmapping(uint32 => address)[0m                    |                |
+| [1m[94mlocked[0m     | [92mmapping(uint32 => uint256)[0m                    |                |
+| [1m[94mfees[0m       | [92mmapping(uint32 => uint256)[0m                    |                |
+| [1m[94m_limits[0m    | [92mmapping(uint32 => SvmBridgeCustody.Limits)[0m    |                |
+| [1m[94m_net[0m       | [92mmapping(uint32 => RollingNet.Window)[0m          |                |
++------------+-----------------------------------------------+----------------+
++-------------------------------------------------------------+---------------------------------------+----------------+
+| Functions                                                   | Modifiers                             | Inherited From |
++-------------------------------------------------------------+---------------------------------------+----------------+
+| [1m[91minit[0m(address,address,uint256,address[],uint256[],uint256[]) | [92minitializer[0m                           |                |
+| [1m[91maddAsset[0m(uint32,address,bool,uint256,uint256)               | [92monlyController[0m                        |                |
+| [1m[91mlock[0m(uint32,address,uint256,uint256,uint256)                | [92monlyController, nonReentrant, payable[0m |                |
+| [1m[91mrelease[0m(uint32,address,uint256)                             | [92monlyController, nonReentrant[0m          |                |
+| [1m[91mclaim[0m(address)                                              | [92mnonReentrant[0m                          |                |
+| [1m[91maddFees[0m()                                                   | [92monlyController, payable[0m               |                |
+| [1m[91mpayFee[0m(uint32,address,uint256)                              | [92monlyController, nonReentrant[0m          |                |
+| [1m[91msetCap[0m(uint32,uint256)                                      | [92monlyController[0m                        |                |
+| [1m[91msetDailyLimit[0m(uint32,uint256)                               | [92monlyController[0m                        |                |
+| [1m[91mcancelRaises[0m()                                              | [92monlyController[0m                        |                |
+| [1m[91msetController[0m(address)                                      |                                       |                |
+| [1m[91monUpgrade[0m()                                                 |                                       | [95mUpgradable[0m     |
++-------------------------------------------------------------+---------------------------------------+----------------+
+
+
+Contract [1m[93mSvmBridgeFees[0m is Upgradable is Initializable (src/SvmBridgeFees.sol#20-215)
++---------------+------------------------------------------------+----------------+
+| Variables     | Types                                          | Inherited From |
++---------------+------------------------------------------------+----------------+
+| [1m[94mhub[0m           | [92maddress[0m                                        |                |
+| [1m[94mtreasury[0m      | [92maddress[0m                                        |                |
+| [1m[94mbridgeFeeBps[0m  | [92muint256[0m                                        |                |
+| [1m[94mmessengerFee[0m  | [92muint256[0m                                        |                |
+| [1m[94mowed[0m          | [92mmapping(address => mapping(uint32 => uint256))[0m |                |
+| [1m[94mvalidatorPool[0m | [92mmapping(uint32 => uint256)[0m                     |                |
+| [1m[94m_payee[0m        | [92mmapping(address => address)[0m                    |                |
+| [1m[94mreports[0m       | [92mmapping(address => SvmBridgeFees.Report)[0m       |                |
++---------------+------------------------------------------------+----------------+
++---------------------------------------------+-------------+----------------+
+| Functions                                   | Modifiers   | Inherited From |
++---------------------------------------------+-------------+----------------+
+| [1m[91minit[0m(address,address,uint256,uint256)       | [92minitializer[0m |                |
+| [1m[91msetPayee[0m(address)                           |             |                |
+| [1m[91msetTreasury[0m(address)                        |             |                |
+| [1m[91mreportFee[0m(uint256)                          |             |                |
+| [1m[91mdeliveredBy[0m(address,uint32,uint256,uint256) | [92monlyHub[0m     |                |
+| [1m[91mtake[0m(address,uint32)                        | [92monlyHub[0m     |                |
+| [1m[91msetBridgeFee[0m(uint256)                       | [92monlyHub[0m     |                |
+| [1m[91monUpgrade[0m()                                 |             | [95mUpgradable[0m     |
++---------------------------------------------+-------------+----------------+
+
+
+Contract [1m[93mSvmBridgeHub[0m is ReentrancyGuard is Upgradable is Initializable (src/SvmBridgeHub.sol#21-593)
++---------------------+------------------------------------------------------------------+----------------+
+| Variables           | Types                                                            | Inherited From |
++---------------------+------------------------------------------------------------------+----------------+
+| [1m[94mcustody[0m             | [92mSvmBridgeCustody[0m                                                 |                |
+| [1m[94msets[0m                | [92mSvmBridgeSets[0m                                                    |                |
+| [1m[94mrpcs[0m                | [92mSvmBridgeRpcs[0m                                                    |                |
+| [1m[94mtokens[0m              | [92mSvmBridgeTokens[0m                                                  |                |
+| [1m[94mfeeBook[0m             | [92mSvmBridgeFees[0m                                                    |                |
+| [1m[94mvotes[0m               | [92mSvmBridgeVotes[0m                                                   |                |
+| [1m[94mgov[0m                 | [92maddress[0m                                                          |                |
+| [1m[94mremoteChainId[0m       | [92muint64[0m                                                           |                |
+| [1m[94munpauseDelay[0m        | [92muint256[0m                                                          |                |
+| [1m[94msetInterval[0m         | [92muint256[0m                                                          |                |
+| [1m[94mminter[0m              | [92maddress[0m                                                          |                |
+| [1m[94mpaused[0m              | [92mbool[0m                                                             |                |
+| [1m[94mretired[0m             | [92mbool[0m                                                             |                |
+| [1m[94mpausedAt[0m            | [92muint64[0m                                                           |                |
+| [1m[94mmessengerMinBalance[0m | [92muint256[0m                                                          |                |
+| [1m[94m_withdrawals[0m        | [92mmapping(uint256 => SvmBridgeHub.Withdrawal)[0m                      |                |
+| [1m[94m_returns[0m            | [92mmapping(address => mapping(uint256 => SvmBridgeHub.ReturnState))[0m |                |
+| [1m[94m_tally[0m              | [92mmapping(bytes32 => SvmBridgeHub.Tally)[0m                           |                |
+| [1m[94m_sigs[0m               | [92mmapping(bytes32 => mapping(address => BridgeTypes.Sig))[0m          |                |
+| [1m[94m_setSigned[0m          | [92mmapping(bytes32 => bool)[0m                                         |                |
+| [1m[94m_messengerList[0m      | [92maddress[][0m                                                        |                |
+| [1m[94m_messengers[0m         | [92mmapping(address => SvmBridgeHub.MessengerInfo)[0m                   |                |
++---------------------+------------------------------------------------------------------+----------------+
++-----------------------------------------------+----------------------------------------+----------------+
+| Functions                                     | Modifiers                              | Inherited From |
++-----------------------------------------------+----------------------------------------+----------------+
+| [1m[91minit[0m(SvmBridgeHub.Config)                     | [92minitializer[0m                            |                |
+| [1m[91mbridgeOut[0m(uint32,address,uint256,uint256)     | [92mlive, notPaused, nonReentrant, payable[0m |                |
+| [1m[91mraiseMessengerFee[0m(uint256)                    | [92mlive, notPaused, nonReentrant, payable[0m |                |
+| [1m[91mpayOut[0m(address,uint256)                       | [92mlive, notPaused, nonReentrant[0m          |                |
+| [1m[91mstart[0m()                                       |                                        |                |
+| [1m[91msignWithdrawals[0m(uint256[],BridgeTypes.Sig[])  | [92mlive[0m                                   |                |
+| [1m[91msignSet[0m(bytes32,BridgeTypes.Sig)              | [92mlive[0m                                   |                |
+| [1m[91msignAction[0m(uint256,BridgeTypes.Sig)           | [92mlive[0m                                   |                |
+| [1m[91mapplyVote[0m(uint256)                            | [92mlive[0m                                   |                |
+| [1m[91mdescribeRpc[0m(string,string)                    | [92mlive[0m                                   |                |
+| [1m[91mconfirmReturns[0m(SvmBridgeHub.ReturnFact[])     | [92mlive[0m                                   |                |
+| [1m[91mconfirmDeliveries[0m(SvmBridgeHub.CarriedFact[]) | [92mlive[0m                                   |                |
+| [1m[91mconfirmActions[0m(SvmBridgeHub.CarriedFact[])    | [92mlive[0m                                   |                |
+| [1m[91mconfirmSetUpdate[0m(bytes32,address)             | [92mlive[0m                                   |                |
+| [1m[91mstartSetUpdate[0m()                              | [92mlive[0m                                   |                |
+| [1m[91mregisterMessenger[0m()                           | [92mlive[0m                                   |                |
+| [1m[91mleaveMessenger[0m()                              | [92mlive[0m                                   |                |
+| [1m[91mdropMessenger[0m(address)                        | [92mlive[0m                                   |                |
+| [1m[91mclaimFees[0m(address,uint32)                     | [92mlive, notPaused, nonReentrant[0m          |                |
+| [1m[91mretire[0m()                                      |                                        |                |
+| [1m[91monUpgrade[0m()                                   |                                        | [95mUpgradable[0m     |
++-----------------------------------------------+----------------------------------------+----------------+
+
+
+Contract [1m[93mSvmBridgeRpcs[0m is Upgradable is Initializable (src/SvmBridgeRpcs.sol#8-114)
++-----------+---------------------------------------+----------------+
+| Variables | Types                                 | Inherited From |
++-----------+---------------------------------------+----------------+
+| [1m[94mhub[0m       | [92maddress[0m                               |                |
+| [1m[94m_active[0m   | [92mbytes32[][0m                             |                |
+| [1m[94m_rpcs[0m     | [92mmapping(bytes32 => SvmBridgeRpcs.Rpc)[0m |                |
++-----------+---------------------------------------+----------------+
++-----------------------------------+-------------+----------------+
+| Functions                         | Modifiers   | Inherited From |
++-----------------------------------+-------------+----------------+
+| [1m[91minit[0m(address,SvmBridgeRpcs.Rpc[]) | [92minitializer[0m |                |
+| [1m[91mdescribe[0m(string,string)           | [92monlyHub[0m     |                |
+| [1m[91msetActive[0m(bytes32,bool)           | [92monlyHub[0m     |                |
+| [1m[91monUpgrade[0m()                       |             | [95mUpgradable[0m     |
++-----------------------------------+-------------+----------------+
+
+
+Contract [1m[93mSvmBridgeSets[0m is Upgradable is Initializable (src/SvmBridgeSets.sol#12-285)
++-----------------+------------------------------------------------+----------------+
+| Variables       | Types                                          | Inherited From |
++-----------------+------------------------------------------------+----------------+
+| [1m[94mhub[0m             | [92maddress[0m                                        |                |
+| [1m[94mjailGraceBlocks[0m | [92muint256[0m                                        |                |
+| [1m[94mdomainSeparator[0m | [92mbytes32[0m                                        |                |
+| [1m[94mactiveHash[0m      | [92mbytes32[0m                                        |                |
+| [1m[94mpendingHash[0m     | [92mbytes32[0m                                        |                |
+| [1m[94mactivatedAt[0m     | [92muint64[0m                                         |                |
+| [1m[94m_sets[0m           | [92mmapping(bytes32 => SvmBridgeSets.SetData)[0m      |                |
+| [1m[94mweightIn[0m        | [92mmapping(bytes32 => mapping(address => uint16))[0m |                |
+| [1m[94mkeyOf[0m           | [92mmapping(address => address)[0m                    |                |
+| [1m[94moperatorOfKey[0m   | [92mmapping(address => address)[0m                    |                |
+| [1m[94mkeyNonce[0m        | [92mmapping(address => uint256)[0m                    |                |
++-----------------+------------------------------------------------+----------------+
++--------------------------------------------------+-------------+----------------+
+| Functions                                        | Modifiers   | Inherited From |
++--------------------------------------------------+-------------+----------------+
+| [1m[91minit[0m(address,uint256)                            | [92minitializer[0m |                |
+| [1m[91mregisterBridgeKey[0m(address,uint8,bytes32,bytes32) |             |                |
+| [1m[91mstart[0m()                                          | [92monlyHub[0m     |                |
+| [1m[91mpropose[0m()                                        | [92monlyHub[0m     |                |
+| [1m[91mactivate[0m(bytes32)                                | [92monlyHub[0m     |                |
+| [1m[91monUpgrade[0m()                                      |             | [95mUpgradable[0m     |
++--------------------------------------------------+-------------+----------------+
+
+
+Contract [1m[93mSvmBridgeTokens[0m is Upgradable is Initializable (src/SvmBridgeTokens.sol#28-298)
++----------------+----------------------------------------------+----------------+
+| Variables      | Types                                        | Inherited From |
++----------------+----------------------------------------------+----------------+
+| [1m[94mhub[0m            | [92maddress[0m                                      |                |
+| [1m[94mcustody[0m        | [92mSvmBridgeCustody[0m                             |                |
+| [1m[94mremoteChainId[0m  | [92muint64[0m                                       |                |
+| [1m[94mremoteVault[0m    | [92maddress[0m                                      |                |
+| [1m[94m_rows[0m          | [92mSvmBridgeTokens.Row[][0m                        |                |
+| [1m[94m_listed[0m        | [92muint32[][0m                                     |                |
+| [1m[94m_pairs[0m         | [92mmapping(bytes32 => bool)[0m                     |                |
+| [1m[94m_isRemoteToken[0m | [92mmapping(address => bool)[0m                     |                |
+| [1m[94m_isWrapped[0m     | [92mmapping(address => bool)[0m                     |                |
+| [1m[94mminUsd[0m         | [92muint256[0m                                      |                |
+| [1m[94mpriceRule[0m      | [92mmapping(uint32 => SvmBridgeTokens.PriceRule)[0m |                |
++----------------+----------------------------------------------+----------------+
++-------------------------------------------------------------------------------------------------------+-------------+----------------+
+| Functions                                                                                             | Modifiers   | Inherited From |
++-------------------------------------------------------------------------------------------------------+-------------+----------------+
+| [1m[91minit[0m(address,SvmBridgeCustody,uint64,address,BridgeTypes.Token[],SvmBridgeTokens.PriceRule[],uint256) | [92minitializer[0m |                |
+| [1m[91mdescribe[0m(BridgeTypes.Token)                                                                           |             |                |
+| [1m[91mlist[0m(uint32)                                                                                          | [92monlyHub[0m     |                |
+| [1m[91msetOpen[0m(uint32,bool)                                                                                  | [92monlyHub[0m     |                |
+| [1m[91msetMinAmount[0m(uint32,uint256)                                                                          | [92monlyHub[0m     |                |
+| [1m[91msetMinUsd[0m(uint256)                                                                                    | [92monlyHub[0m     |                |
+| [1m[91msetPriceFeed[0m(uint32,bytes32)                                                                          | [92monlyHub[0m     |                |
+| [1m[91msetPriceRate[0m(uint32,uint256)                                                                          | [92monlyHub[0m     |                |
+| [1m[91monUpgrade[0m()                                                                                           |             | [95mUpgradable[0m     |
++-------------------------------------------------------------------------------------------------------+-------------+----------------+
+
+
+Contract [1m[93mSvmBridgeVotes[0m is Upgradable is Initializable (src/SvmBridgeVotes.sol#25-312)
++--------------+-----------------------------+----------------+
+| Variables    | Types                       | Inherited From |
++--------------+-----------------------------+----------------+
+| [1m[94mhub[0m          | [92maddress[0m                     |                |
+| [1m[94mcustody[0m      | [92mSvmBridgeCustody[0m            |                |
+| [1m[94msets[0m         | [92mSvmBridgeSets[0m               |                |
+| [1m[94mrpcs[0m         | [92mSvmBridgeRpcs[0m               |                |
+| [1m[94mtokens[0m       | [92mSvmBridgeTokens[0m             |                |
+| [1m[94mraiseDelay[0m   | [92muint256[0m                     |                |
+| [1m[94mupgradeDelay[0m | [92muint256[0m                     |                |
+| [1m[94mpauseNonce[0m   | [92muint256[0m                     |                |
+| [1m[94mlifted[0m       | [92muint256[0m                     |                |
+| [1m[94m_actions[0m     | [92mSvmBridgeVotes.Action[][0m     |                |
+| [1m[94m_openAction[0m  | [92mmapping(bytes32 => uint256)[0m |                |
+| [1m[94m_latest[0m      | [92mmapping(bytes32 => uint256)[0m |                |
+| [1m[94m_busyUntil[0m   | [92mmapping(address => uint256)[0m |                |
++--------------+-----------------------------+----------------+
++--------------------------------------------------------------------------------------------+-------------+----------------+
+| Functions                                                                                  | Modifiers   | Inherited From |
++--------------------------------------------------------------------------------------------+-------------+----------------+
+| [1m[91minit[0m(address,SvmBridgeCustody,SvmBridgeSets,SvmBridgeRpcs,SvmBridgeTokens,uint256,uint256) | [92minitializer[0m |                |
+| [1m[91mpropose[0m(uint8,address,uint256)                                                             |             |                |
+| [1m[91mproposeMessenger[0m(uint8,address,address)                                                    | [92monlyHub[0m     |                |
+| [1m[91mpass[0m(uint256)                                                                              | [92monlyHub[0m     |                |
+| [1m[91mtake[0m(uint256)                                                                              | [92monlyHub[0m     |                |
+| [1m[91mcarry[0m(uint256)                                                                             | [92monlyHub[0m     |                |
+| [1m[91monUpgrade[0m()                                                                                |             | [95mUpgradable[0m     |
++--------------------------------------------------------------------------------------------+-------------+----------------+
+
+
+Contract [1m[93mWrappedToken[0m is ERC20Permit is Nonces is EIP712 is ERC20 is Context (src/WrappedToken.sol#9-58)
++------------------+-------------------------------------------------+----------------+
+| Variables        | Types                                           | Inherited From |
++------------------+-------------------------------------------------+----------------+
+| [1m[94m_balances[0m        | [92mmapping(address => uint256)[0m                     | [95mERC20[0m          |
+| [1m[94m_allowances[0m      | [92mmapping(address => mapping(address => uint256))[0m | [95mERC20[0m          |
+| [1m[94m_totalSupply[0m     | [92muint256[0m                                         | [95mERC20[0m          |
+| [1m[94m_name[0m            | [92mstring[0m                                          | [95mERC20[0m          |
+| [1m[94m_symbol[0m          | [92mstring[0m                                          | [95mERC20[0m          |
+| [1m[94m_nameFallback[0m    | [92mstring[0m                                          | [95mEIP712[0m         |
+| [1m[94m_versionFallback[0m | [92mstring[0m                                          | [95mEIP712[0m         |
+| [1m[94m_nonces[0m          | [92mmapping(address => uint256)[0m                     | [95mNonces[0m         |
+| [1m[94mminter[0m           | [92maddress[0m                                         |                |
++------------------+-------------------------------------------------+----------------+
++---------------------------------------------------------------+------------+----------------+
+| Functions                                                     | Modifiers  | Inherited From |
++---------------------------------------------------------------+------------+----------------+
+| [1m[95mconstructor[0m(string,string,uint8)                              |            |                |
+| [1m[91mmint[0m(address,uint256)                                         | [92monlyMinter[0m |                |
+| [1m[91mburn[0m(address,uint256)                                         | [92monlyMinter[0m |                |
+| [1m[91msetMinter[0m(address)                                            | [92monlyMinter[0m |                |
+| [1m[91mtransfer[0m(address,uint256)                                     |            | [95mERC20[0m          |
+| [1m[91mapprove[0m(address,uint256)                                      |            | [95mERC20[0m          |
+| [1m[91mtransferFrom[0m(address,address,uint256)                         |            | [95mERC20[0m          |
+| [1m[91mpermit[0m(address,address,uint256,uint256,uint8,bytes32,bytes32) |            | [95mERC20Permit[0m    |
++---------------------------------------------------------------+------------+----------------+
+INFO:Slither:. analyzed (54 contracts)

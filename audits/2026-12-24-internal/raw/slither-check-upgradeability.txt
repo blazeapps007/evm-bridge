@@ -1,0 +1,18 @@
+=== SvmBridgeHub behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run
+=== SvmBridgeCustody behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run
+=== SvmBridgeVotes behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run
+=== SvmBridgeSets behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run
+=== SvmBridgeRpcs behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run
+=== SvmBridgeTokens behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run
+=== SvmBridgeFees behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run
+=== BridgeMinter behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run
+=== BridgeVault behind BridgeProxy
+INFO:Slither:0 findings, 12 detectors run

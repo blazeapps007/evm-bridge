@@ -1,0 +1,890 @@
+'forge clean' running (wd: /sl/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /sl/contracts/evm-bridge)
+INFO:Printers:
+Contract IERC1363
++---------------------+-------------------+
+| Function            | require or assert |
++---------------------+-------------------+
+| supportsInterface   |                   |
+| totalSupply         |                   |
+| balanceOf           |                   |
+| transfer            |                   |
+| allowance           |                   |
+| approve             |                   |
+| transferFrom        |                   |
+| transferAndCall     |                   |
+| transferAndCall     |                   |
+| transferFromAndCall |                   |
+| transferFromAndCall |                   |
+| approveAndCall      |                   |
+| approveAndCall      |                   |
++---------------------+-------------------+
+INFO:Printers:
+Contract IERC1967
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
++----------+-------------------+
+INFO:Printers:
+Contract IERC721Errors
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
++----------+-------------------+
+INFO:Printers:
+Contract IERC1155Errors
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
++----------+-------------------+
+INFO:Printers:
+Contract ERC1967Utils
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| getImplementation                   |                   |
+| _setImplementation                  |                   |
+| upgradeToAndCall                    |                   |
+| getAdmin                            |                   |
+| _setAdmin                           |                   |
+| changeAdmin                         |                   |
+| getBeacon                           |                   |
+| _setBeacon                          |                   |
+| upgradeBeaconToAndCall              |                   |
+| _checkNonPayable                    |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract IBeacon
++----------------+-------------------+
+| Function       | require or assert |
++----------------+-------------------+
+| implementation |                   |
++----------------+-------------------+
+INFO:Printers:
+Contract SafeERC20
++----------------------------+-------------------+
+| Function                   | require or assert |
++----------------------------+-------------------+
+| safeTransfer               |                   |
+| safeTransferFrom           |                   |
+| trySafeTransfer            |                   |
+| trySafeTransferFrom        |                   |
+| safeIncreaseAllowance      |                   |
+| safeDecreaseAllowance      |                   |
+| forceApprove               |                   |
+| transferAndCallRelaxed     |                   |
+| transferFromAndCallRelaxed |                   |
+| approveAndCallRelaxed      |                   |
+| tryGetDecimals             |                   |
+| _safeTransfer              |                   |
+| _safeTransferFrom          |                   |
+| _safeApprove               |                   |
++----------------------------+-------------------+
+INFO:Printers:
+Contract Address
++----------------------------+-------------------+
+| Function                   | require or assert |
++----------------------------+-------------------+
+| sendValue                  |                   |
+| functionCall               |                   |
+| functionCallWithValue      |                   |
+| functionStaticCall         |                   |
+| functionDelegateCall       |                   |
+| verifyCallResultFromTarget |                   |
+| verifyCallResult           |                   |
++----------------------------+-------------------+
+INFO:Printers:
+Contract Bytes
++------------------------+-------------------+
+| Function               | require or assert |
++------------------------+-------------------+
+| indexOf                |                   |
+| indexOf                |                   |
+| lastIndexOf            |                   |
+| lastIndexOf            |                   |
+| slice                  |                   |
+| slice                  |                   |
+| splice                 |                   |
+| splice                 |                   |
+| replace                |                   |
+| replace                |                   |
+| concat                 |                   |
+| toNibbles              |                   |
+| equal                  |                   |
+| reverseBytes32         |                   |
+| reverseBytes16         |                   |
+| reverseBytes8          |                   |
+| reverseBytes4          |                   |
+| reverseBytes2          |                   |
+| clz                    |                   |
+| _unsafeReadBytesOffset |                   |
++------------------------+-------------------+
+INFO:Printers:
+Contract Errors
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
++----------+-------------------+
+INFO:Printers:
+Contract LowLevelCall
++---------------------------+-------------------+
+| Function                  | require or assert |
++---------------------------+-------------------+
+| callNoReturn              |                   |
+| callNoReturn              |                   |
+| callReturn64Bytes         |                   |
+| callReturn64Bytes         |                   |
+| staticcallNoReturn        |                   |
+| staticcallReturn64Bytes   |                   |
+| delegatecallNoReturn      |                   |
+| delegatecallReturn64Bytes |                   |
+| returnDataSize            |                   |
+| returnData                |                   |
+| bubbleRevert              |                   |
+| bubbleRevert              |                   |
++---------------------------+-------------------+
+INFO:Printers:
+Contract Panic
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| panic                               |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract ShortStrings
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| toShortString                       |                   |
+| toString                            |                   |
+| byteLength                          |                   |
+| toShortStringWithFallback           |                   |
+| toStringWithFallback                |                   |
+| byteLengthWithFallback              |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract StorageSlot
++----------------+-------------------+
+| Function       | require or assert |
++----------------+-------------------+
+| getAddressSlot |                   |
+| getBooleanSlot |                   |
+| getBytes32Slot |                   |
+| getUint256Slot |                   |
+| getInt256Slot  |                   |
+| getStringSlot  |                   |
+| getStringSlot  |                   |
+| getBytesSlot   |                   |
+| getBytesSlot   |                   |
++----------------+-------------------+
+INFO:Printers:
+Contract Strings
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| toString                            |                   |
+| toStringSigned                      |                   |
+| toHexString                         |                   |
+| toHexString                         |                   |
+| toHexString                         |                   |
+| toChecksumHexString                 |                   |
+| toHexString                         |                   |
+| equal                               |                   |
+| parseUint                           |                   |
+| parseUint                           |                   |
+| tryParseUint                        |                   |
+| tryParseUint                        |                   |
+| _tryParseUintUncheckedBounds        |                   |
+| parseInt                            |                   |
+| parseInt                            |                   |
+| tryParseInt                         |                   |
+| tryParseInt                         |                   |
+| _tryParseIntUncheckedBounds         |                   |
+| parseHexUint                        |                   |
+| parseHexUint                        |                   |
+| tryParseHexUint                     |                   |
+| tryParseHexUint                     |                   |
+| _tryParseHexUintUncheckedBounds     |                   |
+| parseAddress                        |                   |
+| parseAddress                        |                   |
+| tryParseAddress                     |                   |
+| tryParseAddress                     |                   |
+| _tryParseChr                        |                   |
+| escapeJSON                          |                   |
+| _unsafeReadBytesOffset              |                   |
+| _unsafeWriteBytesOffset             |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract ECDSA
++--------------------+-------------------+
+| Function           | require or assert |
++--------------------+-------------------+
+| tryRecover         |                   |
+| tryRecoverCalldata |                   |
+| recover            |                   |
+| recoverCalldata    |                   |
+| tryRecover         |                   |
+| recover            |                   |
+| tryRecover         |                   |
+| recover            |                   |
+| parse              |                   |
+| parseCalldata      |                   |
+| _throwError        |                   |
++--------------------+-------------------+
+INFO:Printers:
+Contract MessageHashUtils
++---------------------------------+-------------------+
+| Function                        | require or assert |
++---------------------------------+-------------------+
+| toEthSignedMessageHash          |                   |
+| toEthSignedMessageHash          |                   |
+| toDataWithIntendedValidatorHash |                   |
+| toDataWithIntendedValidatorHash |                   |
+| toTypedDataHash                 |                   |
+| toDomainSeparator               |                   |
+| toDomainSeparator               |                   |
+| toDomainTypeHash                |                   |
++---------------------------------+-------------------+
+INFO:Printers:
+Contract Math
++------------------+-------------------+
+| Function         | require or assert |
++------------------+-------------------+
+| add512           |                   |
+| mul512           |                   |
+| tryAdd           |                   |
+| trySub           |                   |
+| tryMul           |                   |
+| tryDiv           |                   |
+| tryMod           |                   |
+| saturatingAdd    |                   |
+| saturatingSub    |                   |
+| saturatingMul    |                   |
+| ternary          |                   |
+| max              |                   |
+| min              |                   |
+| average          |                   |
+| ceilDiv          |                   |
+| mulDiv           |                   |
+| mulDiv           |                   |
+| mulShr           |                   |
+| mulShr           |                   |
+| invMod           |                   |
+| invModPrime      |                   |
+| modExp           |                   |
+| tryModExp        |                   |
+| modExp           |                   |
+| tryModExp        |                   |
+| _zeroBytes       |                   |
+| sqrt             |                   |
+| sqrt             |                   |
+| log2             |                   |
+| log2             |                   |
+| log10            |                   |
+| log10            |                   |
+| log256           |                   |
+| log256           |                   |
+| unsignedRoundsUp |                   |
+| clz              |                   |
++------------------+-------------------+
+INFO:Printers:
+Contract SafeCast
++-----------+-------------------+
+| Function  | require or assert |
++-----------+-------------------+
+| toUint248 |                   |
+| toUint240 |                   |
+| toUint232 |                   |
+| toUint224 |                   |
+| toUint216 |                   |
+| toUint208 |                   |
+| toUint200 |                   |
+| toUint192 |                   |
+| toUint184 |                   |
+| toUint176 |                   |
+| toUint168 |                   |
+| toUint160 |                   |
+| toUint152 |                   |
+| toUint144 |                   |
+| toUint136 |                   |
+| toUint128 |                   |
+| toUint120 |                   |
+| toUint112 |                   |
+| toUint104 |                   |
+| toUint96  |                   |
+| toUint88  |                   |
+| toUint80  |                   |
+| toUint72  |                   |
+| toUint64  |                   |
+| toUint56  |                   |
+| toUint48  |                   |
+| toUint40  |                   |
+| toUint32  |                   |
+| toUint24  |                   |
+| toUint16  |                   |
+| toUint8   |                   |
+| toUint256 |                   |
+| toInt248  |                   |
+| toInt240  |                   |
+| toInt232  |                   |
+| toInt224  |                   |
+| toInt216  |                   |
+| toInt208  |                   |
+| toInt200  |                   |
+| toInt192  |                   |
+| toInt184  |                   |
+| toInt176  |                   |
+| toInt168  |                   |
+| toInt160  |                   |
+| toInt152  |                   |
+| toInt144  |                   |
+| toInt136  |                   |
+| toInt128  |                   |
+| toInt120  |                   |
+| toInt112  |                   |
+| toInt104  |                   |
+| toInt96   |                   |
+| toInt88   |                   |
+| toInt80   |                   |
+| toInt72   |                   |
+| toInt64   |                   |
+| toInt56   |                   |
+| toInt48   |                   |
+| toInt40   |                   |
+| toInt32   |                   |
+| toInt24   |                   |
+| toInt16   |                   |
+| toInt8    |                   |
+| toInt256  |                   |
+| toUint    |                   |
++-----------+-------------------+
+INFO:Printers:
+Contract SignedMath
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
+| ternary  |                   |
+| max      |                   |
+| min      |                   |
+| average  |                   |
+| abs      |                   |
++----------+-------------------+
+INFO:Printers:
+Contract BridgeMinter
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| constructor                         |                   |
+| _nonReentrantBeforeView             |                   |
+| _nonReentrantBefore                 |                   |
+| _nonReentrantAfter                  |                   |
+| _reentrancyGuardEntered             |                   |
+| _reentrancyGuardStorageSlot         |                   |
+| constructor                         |                   |
+| bridgePart                          |                   |
+| onUpgrade                           |                   |
+| _checkInitializing                  |                   |
+| _disableInitializers                |                   |
+| _getInitializedVersion              |                   |
+| _isInitializing                     |                   |
+| _initializableStorageSlot           |                   |
+| _getInitializableStorage            |                   |
+| init                                |                   |
+| bridgePart                          |                   |
+| returnTokens                        |                   |
+| depositTokens                       |                   |
+| deliver                             |                   |
+| updateValidatorSet                  |                   |
+| applySet                            |                   |
+| addToken                            |                   |
+| queueSetting                        |                   |
+| queueUpgrade                        |                   |
+| applyUpgrade                        |                   |
+| applySetting                        |                   |
+| addMessenger                        |                   |
+| removeMessenger                     |                   |
+| pause                               |                   |
+| unpause                             |                   |
+| lastPause                           |                   |
+| tokenOf                             |                   |
+| assetIds                            |                   |
+| assetInfo                           |                   |
+| isMessenger                         |                   |
+| messengers                          |                   |
+| messengerCount                      |                   |
+| delivered                           |                   |
+| deliveryCount                       |                   |
+| returnCount                         |                   |
+| deliveriesFrom                      |                   |
+| returnsFrom                         |                   |
+| snapshot                            |                   |
+| netMinted                           |                   |
+| _span                               |                   |
+| _asset                              |                   |
+| _toSvm                              |                   |
+| _addToken                           |                   |
+| _store                              |                   |
+| _addMessenger                       |                   |
+| _applySetting                       |                   |
+| _group                              |                   |
+| _action                             |                   |
+| _verify                             |                   |
+| _checkSet                           |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract BridgeProxy
++-----------------+-------------------+
+| Function        | require or assert |
++-----------------+-------------------+
+| _delegate       |                   |
+| _implementation |                   |
+| _fallback       |                   |
+| fallback        |                   |
+| constructor     |                   |
+| upgradeCode     |                   |
+| mayUpgrade      |                   |
+| acceptsCode     |                   |
+| currentCode     |                   |
+| receive         |                   |
+| _implementation |                   |
++-----------------+-------------------+
+INFO:Printers:
+Contract BridgeVault
++-----------------------------+-------------------+
+| Function                    | require or assert |
++-----------------------------+-------------------+
+| constructor                 |                   |
+| _nonReentrantBeforeView     |                   |
+| _nonReentrantBefore         |                   |
+| _nonReentrantAfter          |                   |
+| _reentrancyGuardEntered     |                   |
+| _reentrancyGuardStorageSlot |                   |
+| constructor                 |                   |
+| bridgePart                  |                   |
+| onUpgrade                   |                   |
+| _checkInitializing          |                   |
+| _disableInitializers        |                   |
+| _getInitializedVersion      |                   |
+| _isInitializing             |                   |
+| _initializableStorageSlot   |                   |
+| _getInitializableStorage    |                   |
+| init                        |                   |
+| bridgePart                  |                   |
+| lock                        |                   |
+| release                     |                   |
+| createWrapped               |                   |
++-----------------------------+-------------------+
+INFO:Printers:
+Contract SvmBridgeCustody
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| constructor                         |                   |
+| _nonReentrantBeforeView             |                   |
+| _nonReentrantBefore                 |                   |
+| _nonReentrantAfter                  |                   |
+| _reentrancyGuardEntered             |                   |
+| _reentrancyGuardStorageSlot         |                   |
+| constructor                         |                   |
+| bridgePart                          |                   |
+| onUpgrade                           |                   |
+| _checkInitializing                  |                   |
+| _disableInitializers                |                   |
+| _getInitializedVersion              |                   |
+| _isInitializing                     |                   |
+| _initializableStorageSlot           |                   |
+| _getInitializableStorage            |                   |
+| init                                |                   |
+| bridgePart                          |                   |
+| addAsset                            |                   |
+| lock                                |                   |
+| release                             |                   |
+| claim                               |                   |
+| addFees                             |                   |
+| payFee                              |                   |
+| setCap                              |                   |
+| setDailyLimit                       |                   |
+| cancelRaises                        |                   |
+| setController                       |                   |
+| assets                              |                   |
+| capOf                               |                   |
+| dailyLimitOf                        |                   |
+| limits                              |                   |
+| netReleased                         |                   |
+| _known                              |                   |
+| _add                                |                   |
+| _send                               |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract IHubSetsOnly
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
+| sets     |                   |
++----------+-------------------+
+INFO:Printers:
+Contract SvmBridgeFees
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| constructor                         |                   |
+| bridgePart                          |                   |
+| onUpgrade                           |                   |
+| _checkInitializing                  |                   |
+| _disableInitializers                |                   |
+| _getInitializedVersion              |                   |
+| _isInitializing                     |                   |
+| _initializableStorageSlot           |                   |
+| _getInitializableStorage            |                   |
+| init                                |                   |
+| bridgePart                          |                   |
+| setPayee                            |                   |
+| setTreasury                         |                   |
+| reportFee                           |                   |
+| charge                              |                   |
+| deliveredBy                         |                   |
+| take                                |                   |
+| setBridgeFee                        |                   |
+| quote                               |                   |
+| bridgeFeeOn                         |                   |
+| payeeOf                             |                   |
+| claimable                           |                   |
+| _credit                             |                   |
+| _split                              |                   |
+| _middle                             |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract SvmBridgeHub
++-----------------------------+-------------------+
+| Function                    | require or assert |
++-----------------------------+-------------------+
+| constructor                 |                   |
+| _nonReentrantBeforeView     |                   |
+| _nonReentrantBefore         |                   |
+| _nonReentrantAfter          |                   |
+| _reentrancyGuardEntered     |                   |
+| _reentrancyGuardStorageSlot |                   |
+| constructor                 |                   |
+| bridgePart                  |                   |
+| onUpgrade                   |                   |
+| _checkInitializing          |                   |
+| _disableInitializers        |                   |
+| _getInitializedVersion      |                   |
+| _isInitializing             |                   |
+| _initializableStorageSlot   |                   |
+| _getInitializableStorage    |                   |
+| init                        |                   |
+| bridgePart                  |                   |
+| bridgeOut                   |                   |
+| raiseMessengerFee           |                   |
+| payOut                      |                   |
+| start                       |                   |
+| signWithdrawals             |                   |
+| signSet                     |                   |
+| signAction                  |                   |
+| applyVote                   |                   |
+| describeRpc                 |                   |
+| confirmReturns              |                   |
+| confirmDeliveries           |                   |
+| confirmActions              |                   |
+| confirmSetUpdate            |                   |
+| startSetUpdate              |                   |
+| registerMessenger           |                   |
+| leaveMessenger              |                   |
+| dropMessenger               |                   |
+| claimFees                   |                   |
+| retire                      |                   |
+| withdrawalDigest            |                   |
+| setDigest                   |                   |
+| actionDigest                |                   |
+| withdrawal                  |                   |
+| returnState                 |                   |
+| signaturesOf                |                   |
+| hasVoted                    |                   |
+| messengers                  |                   |
+| _remoteDigest               |                   |
+| _isMember                   |                   |
+| _count                      |                   |
+| _vote                       |                   |
+| _confirm                    |                   |
+| _sign                       |                   |
+| _startRemoval               |                   |
+| _messengerCarried           |                   |
++-----------------------------+-------------------+
+INFO:Printers:
+Contract SvmBridgeRpcs
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| constructor                         |                   |
+| bridgePart                          |                   |
+| onUpgrade                           |                   |
+| _checkInitializing                  |                   |
+| _disableInitializers                |                   |
+| _getInitializedVersion              |                   |
+| _isInitializing                     |                   |
+| _initializableStorageSlot           |                   |
+| _getInitializableStorage            |                   |
+| init                                |                   |
+| bridgePart                          |                   |
+| describe                            |                   |
+| setActive                           |                   |
+| canSet                              |                   |
+| list                                |                   |
+| get                                 |                   |
+| providersWithout                    |                   |
+| _store                              |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract SvmBridgeSets
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| constructor                         |                   |
+| bridgePart                          |                   |
+| onUpgrade                           |                   |
+| _checkInitializing                  |                   |
+| _disableInitializers                |                   |
+| _getInitializedVersion              |                   |
+| _isInitializing                     |                   |
+| _initializableStorageSlot           |                   |
+| _getInitializableStorage            |                   |
+| init                                |                   |
+| bridgePart                          |                   |
+| registerBridgeKey                   |                   |
+| start                               |                   |
+| propose                             |                   |
+| activate                            |                   |
+| getSet                              |                   |
+| nonceOf                             |                   |
+| lastChange                          |                   |
+| structHash                          |                   |
+| activeWeight                        |                   |
+| canSign                             |                   |
+| count                               |                   |
+| operatorOf                          |                   |
+| bonded                              |                   |
+| updateNeeded                        |                   |
+| stakesNow                           |                   |
+| _signerOf                           |                   |
+| _build                              |                   |
+| _store                              |                   |
+| _activate                           |                   |
+| _differs                            |                   |
+| _parse                              |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract IHubSets
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
+| sets     |                   |
++----------+-------------------+
+INFO:Printers:
+Contract IActiveWeight
++--------------+-------------------+
+| Function     | require or assert |
++--------------+-------------------+
+| activeWeight |                   |
++--------------+-------------------+
+INFO:Printers:
+Contract SvmBridgeTokens
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| constructor                         |                   |
+| bridgePart                          |                   |
+| onUpgrade                           |                   |
+| _checkInitializing                  |                   |
+| _disableInitializers                |                   |
+| _getInitializedVersion              |                   |
+| _isInitializing                     |                   |
+| _initializableStorageSlot           |                   |
+| _getInitializableStorage            |                   |
+| init                                |                   |
+| bridgePart                          |                   |
+| describe                            |                   |
+| list                                |                   |
+| setOpen                             |                   |
+| setMinAmount                        |                   |
+| setMinUsd                           |                   |
+| setPriceFeed                        |                   |
+| setPriceRate                        |                   |
+| checkOut                            |                   |
+| minimumOf                           |                   |
+| priceNow                            |                   |
+| isListed                            |                   |
+| canList                             |                   |
+| isOpen                              |                   |
+| count                               |                   |
+| token                               |                   |
+| listed                              |                   |
+| wrappedAt                           |                   |
+| _pair                               |                   |
+| _describe                           |                   |
+| _list                               |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract IHubState
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
+| paused   |                   |
+| pausedAt |                   |
+| retired  |                   |
+| feeBook  |                   |
+| minter   |                   |
++----------+-------------------+
+INFO:Printers:
+Contract SvmBridgeVotes
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| constructor                         |                   |
+| bridgePart                          |                   |
+| onUpgrade                           |                   |
+| _checkInitializing                  |                   |
+| _disableInitializers                |                   |
+| _getInitializedVersion              |                   |
+| _isInitializing                     |                   |
+| _initializableStorageSlot           |                   |
+| _getInitializableStorage            |                   |
+| init                                |                   |
+| bridgePart                          |                   |
+| propose                             |                   |
+| proposeMessenger                    |                   |
+| pass                                |                   |
+| take                                |                   |
+| carry                               |                   |
+| count                               |                   |
+| action                              |                   |
+| nonceOf                             |                   |
+| structHash                          |                   |
+| toSign                              |                   |
+| isOpen                              |                   |
+| _action                             |                   |
+| _nonce                              |                   |
+| _late                               |                   |
+| _counts                             |                   |
+| _group                              |                   |
+| _isRaise                            |                   |
+| _spend                              |                   |
+| _create                             |                   |
+| _check                              |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract WrappedToken
++-----------------------+-------------------+
+| Function              | require or assert |
++-----------------------+-------------------+
+| constructor           |                   |
+| permit                |                   |
+| nonces                |                   |
+| DOMAIN_SEPARATOR      |                   |
+| nonces                |                   |
+| _useNonce             |                   |
+| _useCheckedNonce      |                   |
+| constructor           |                   |
+| _domainSeparatorV4    |                   |
+| _buildDomainSeparator |                   |
+| _hashTypedDataV4      |                   |
+| eip712Domain          |                   |
+| _EIP712Name           |                   |
+| _EIP712Version        |                   |
+| eip712Domain          |                   |
+| permit                |                   |
+| nonces                |                   |
+| DOMAIN_SEPARATOR      |                   |
+| constructor           |                   |
+| name                  |                   |
+| symbol                |                   |
+| decimals              |                   |
+| totalSupply           |                   |
+| balanceOf             |                   |
+| transfer              |                   |
+| allowance             |                   |
+| approve               |                   |
+| transferFrom          |                   |
+| _transfer             |                   |
+| _update               |                   |
+| _mint                 |                   |
+| _burn                 |                   |
+| _approve              |                   |
+| _approve              |                   |
+| _spendAllowance       |                   |
+| name                  |                   |
+| symbol                |                   |
+| decimals              |                   |
+| totalSupply           |                   |
+| balanceOf             |                   |
+| transfer              |                   |
+| allowance             |                   |
+| approve               |                   |
+| transferFrom          |                   |
+| _msgSender            |                   |
+| _msgData              |                   |
+| _contextSuffixLength  |                   |
+| constructor           |                   |
+| _label                |                   |
+| decimals              |                   |
+| mint                  |                   |
+| burn                  |                   |
+| setMinter             |                   |
++-----------------------+-------------------+
+INFO:Printers:
+Contract IStaking
++------------+-------------------+
+| Function   | require or assert |
++------------+-------------------+
+| validator  |                   |
+| validators |                   |
++------------+-------------------+
+INFO:Printers:
+Contract Apportion
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
+| weights  |                   |
++----------+-------------------+
+INFO:Printers:
+Contract BridgeTypes
++-------------------------------------+-------------------+
+| Function                            | require or assert |
++-------------------------------------+-------------------+
+| domain                              |                   |
+| minterDomain                        |                   |
+| hubDomain                           |                   |
+| digest                              |                   |
+| hashDeliver                         |                   |
+| hashAction                          |                   |
+| tokenHash                           |                   |
+| hashSetStruct                       |                   |
+| setHash                             |                   |
+| recover                             |                   |
+| nonceAt                             |                   |
+| timeOf                              |                   |
+| codeIn                              |                   |
+| assetTarget                         |                   |
+| slitherConstructorConstantVariables |                   |
++-------------------------------------+-------------------+
+INFO:Printers:
+Contract RollingNet
++----------+-------------------+
+| Function | require or assert |
++----------+-------------------+
+| add      |                   |
+| sum      |                   |
++----------+-------------------+
+INFO:Slither:. analyzed (54 contracts)

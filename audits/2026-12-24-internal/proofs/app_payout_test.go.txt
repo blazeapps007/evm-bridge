@@ -1,0 +1,112 @@
+package app
+
+import (
+	"math/big"
+	"testing"
+
+	"cosmossdk.io/math"
+	abci "github.com/cometbft/cometbft/abci/types"
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
+	"github.com/cosmos/evm/x/vm"
+	"github.com/cosmos/evm/x/vm/statedb"
+	evmtypes "github.com/cosmos/evm/x/vm/types"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core"
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/stretchr/testify/require"
+)
+
+// O-7: what a bridge payout to a module account does in the real app.
+//   - SBD: refused at once, so the oracle's gas estimate fails every time.
+//   - STEEM: a trial run (what a gas estimate does) says it works; the real
+//     transaction fails when the state is written. So each try costs gas.
+func TestAudit2_O7_PayoutsToAModuleAccountFail(t *testing.T) {
+	a := realTestApp()
+	ctx, _ := a.NewContextLegacy(true, cmtproto.Header{Height: 1, ChainID: reversalChainID}).CacheContext()
+	require.NoError(t, a.EVMKeeper.SetParams(ctx, func() evmtypes.Params {
+		p := a.EVMKeeper.GetParams(ctx)
+		p.EvmDenom = "asteem"
+		p.ExtendedDenomOptions = &evmtypes.ExtendedDenomOptions{ExtendedDenom: "asteem"}
+		return p
+	}()))
+	vm.SetGlobalConfigVariables(evmtypes.EvmCoinInfo{Denom: "asteem", ExtendedDenom: "asteem", DisplayDenom: "steem", Decimals: 18})
+	require.NoError(t, a.registerSBD(ctx))
+	require.NoError(t, a.BankKeeper.SetParams(ctx, banktypes.DefaultParams()))
+
+	custody := common.HexToAddress("0x00000000000000000000000000000000000C0570")
+	module := common.BytesToAddress(authtypes.NewModuleAddress("fee_collector"))
+	user := common.HexToAddress("0x000000000000000000000000000000000000A11C")
+	coins := sdk.NewCoins(sdk.NewCoin("asteem", math.NewIntWithDecimal(5, 18)), sdk.NewCoin("asbd", math.NewIntWithDecimal(5, 18)))
+	require.NoError(t, a.BankKeeper.MintCoins(ctx, "steembridge", coins))
+	require.NoError(t, a.BankKeeper.SendCoinsFromModuleToAccount(ctx, "steembridge", custody.Bytes(), coins))
+
+	send := func(to common.Address, value *big.Int, data []byte, commit bool) (string, error) {
+		c, _ := ctx.CacheContext()
+		seq, err := a.AuthKeeper.GetSequence(c, custody.Bytes())
+		require.NoError(t, err)
+		res, err := a.EVMKeeper.ApplyMessage(c, statedb.New(c, a.EVMKeeper, statedb.NewEmptyTxConfig()), core.Message{
+			From: custody, To: &to, Nonce: seq, Value: value, GasLimit: 1_000_000, Data: data,
+			GasPrice: new(big.Int), GasTipCap: new(big.Int), GasFeeCap: new(big.Int),
+		}, nil, commit, false, true)
+		if err != nil {
+			return "", err
+		}
+		if res.VmError != "" {
+			return res.VmError + ": " + string(res.Ret), nil
+		}
+		return "", nil
+	}
+	transfer := func(to common.Address) []byte {
+		d := append(crypto.Keccak256([]byte("transfer(address,uint256)"))[:4], common.LeftPadBytes(to.Bytes(), 32)...)
+		return append(d, common.LeftPadBytes(big.NewInt(1e17).Bytes(), 32)...)
+	}
+
+	vmErr, err := send(SBDERC20Address, new(big.Int), transfer(user), true) // control
+	require.NoError(t, err)
+	require.Empty(t, vmErr)
+	vmErr, err = send(SBDERC20Address, new(big.Int), transfer(module), false)
+	t.Logf("SBD to a module account: vm error %q, error %v", vmErr, err)
+	require.True(t, vmErr != "" || err != nil)
+
+	vmErr, err = send(user, big.NewInt(1e18), nil, true) // control
+	require.NoError(t, err)
+	require.Empty(t, vmErr)
+	vmErr, err = send(module, big.NewInt(1e18), nil, false)
+	require.NoError(t, err)
+	require.Empty(t, vmErr, "the trial run sees no problem")
+	vmErr, err = send(module, big.NewInt(1e18), nil, true)
+	t.Logf("STEEM to a module account, for real: vm error %q, error %v", vmErr, err)
+	require.True(t, vmErr != "" || err != nil)
+
+	// The same from inside a contract, which is how the custody pays: a constructor that
+	// passes its STEEM on. A gas estimate succeeds here too.
+	pay := func(to common.Address, commit bool) (string, error) {
+		c, _ := ctx.CacheContext()
+		seq, err := a.AuthKeeper.GetSequence(c, custody.Bytes())
+		require.NoError(t, err)
+		code := append(append(common.FromHex("0x60006000600060003473"), to.Bytes()...), 0x5a, 0xf1, 0x15, 0x60, 0x25, 0x57, 0x00, 0x5b, 0xfe)
+		res, err := a.EVMKeeper.ApplyMessage(c, statedb.New(c, a.EVMKeeper, statedb.NewEmptyTxConfig()), core.Message{
+			From: custody, Nonce: seq, Value: big.NewInt(1e18), GasLimit: 1_000_000, Data: code,
+			GasPrice: new(big.Int), GasTipCap: new(big.Int), GasFeeCap: new(big.Int),
+		}, nil, commit, false, true)
+		if err != nil {
+			return "", err
+		}
+		return res.VmError, nil
+	}
+	vmErr, err = pay(user, true) // control
+	require.NoError(t, err)
+	require.Empty(t, vmErr)
+	vmErr, err = pay(module, false)
+	require.NoError(t, err)
+	require.Empty(t, vmErr, "the trial run sees no problem")
+	vmErr, err = pay(module, true)
+	t.Logf("STEEM from a contract to a module account, for real: vm error %q, error %v", vmErr, err)
+	require.ErrorContains(t, err, "failed to commit stateDB")
+
+	// The node's index leaves such a transaction out, so nobody ever gets a receipt.
+	require.False(t, evmtypes.TxSucessOrExpectedFailure(&abci.ExecTxResult{Code: 5, Log: err.Error()}))
+}

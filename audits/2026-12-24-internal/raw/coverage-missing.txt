@@ -1,0 +1,20 @@
+src/BridgeMinter.sol:486 line
+src/BridgeMinter.sol:487 line
+src/BridgeMinter.sol:510 line
+src/BridgeMinter.sol:511 line
+src/BridgeMinter.sol:618 branch 0
+src/BridgeMinter.sol:619 line
+src/BridgeProxy.sol:38 branch 0
+src/BridgeVault.sol:30 branch 0
+src/SvmBridgeFees.sol:147 line
+src/SvmBridgeHub.sol:169 branch 0
+src/SvmBridgeHub.sol:374 branch 0
+src/SvmBridgeHub.sol:507 line
+src/SvmBridgeHub.sol:508 line
+src/SvmBridgeHub.sol:557 branch 0
+src/SvmBridgeRpcs.sol:34 line
+src/SvmBridgeRpcs.sol:34 branch 0
+src/SvmBridgeTokens.sol:99 branch 0
+src/SvmBridgeTokens.sol:244 line
+src/lib/Apportion.sol:14 branch 0
+src/lib/Apportion.sol:32 branch 0

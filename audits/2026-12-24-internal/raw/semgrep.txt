@@ -1,0 +1,255 @@
+246 results, 0 errors
+81 missing-assignment WARNING
+48 state-variable-read-in-a-loop INFO
+47 unnecessary-checked-arithmetic-in-loop INFO
+40 use-nested-if INFO
+18 array-length-outside-loop INFO
+9 missing-array-lengths-check INFO
+2 non-payable-constructor INFO
+1 locked-eth-in-contract INFO
+array-length-outside-loop | src/BridgeMinter.sol | 438 | for (uint256 i; !allowed && i < set.signers.length; ++i) {
+array-length-outside-loop | src/BridgeMinter.sol | 521 | for (uint256 i; i < out.length; ++i) {
+array-length-outside-loop | src/BridgeMinter.sol | 530 | for (uint256 i; i < out.length; ++i) {
+array-length-outside-loop | src/BridgeMinter.sol | 552 | for (uint256 i; i < s.assets.length; ++i) {
+array-length-outside-loop | src/BridgeMinter.sol | 691 | if (sig.index < next || sig.index >= set.signers.length) revert BadSignatureOrder();
+array-length-outside-loop | src/SvmBridgeCustody.sol | 226 | for (uint256 i; i < _assets.length; ++i) {
+array-length-outside-loop | src/SvmBridgeFees.sol | 161 | for (uint256 i; i < s.operators.length; ++i) {
+array-length-outside-loop | src/SvmBridgeFees.sol | 186 | for (uint256 i; i < s.operators.length; ++i) {
+array-length-outside-loop | src/SvmBridgeFees.sol | 199 | for (uint256 i; i < s.signers.length; ++i) {
+array-length-outside-loop | src/SvmBridgeHub.sol | 501 | for (uint256 i; i < signers.length; ++i) {
+array-length-outside-loop | src/SvmBridgeHub.sol | 514 | for (uint256 i; i < list.length; ++i) {
+array-length-outside-loop | src/SvmBridgeRpcs.sol | 78 | for (uint256 i; i < out.length; ++i) {
+array-length-outside-loop | src/SvmBridgeSets.sol | 91 | for (uint256 i; i < ops.length; ++i) {
+array-length-outside-loop | src/SvmBridgeSets.sol | 180 | for (uint256 i; i < vals.length; ++i) {
+array-length-outside-loop | src/SvmBridgeSets.sol | 186 | for (uint256 i; i < current.length; ++i) {
+array-length-outside-loop | src/SvmBridgeSets.sol | 248 | for (uint256 i; i < signers.length; ++i) {
+array-length-outside-loop | src/SvmBridgeSets.sol | 263 | for (uint256 i; i < signers.length; ++i) {
+array-length-outside-loop | src/SvmBridgeTokens.sol | 238 | for (uint256 i; i < out.length; ++i) {
+non-payable-constructor | src/BridgeProxy.sol | 28 | constructor(address code, address upgrader, address gov, bytes memory init) {
+non-payable-constructor | src/WrappedToken.sol | 24 | constructor(string memory name_, string memory symbol_, uint8 decimals_)
+state-variable-read-in-a-loop | src/BridgeMinter.sol | 522 | out[i] = _deliveries[start + i];
+state-variable-read-in-a-loop | src/BridgeMinter.sol | 531 | out[i] = _returns[first - 1 + i];
+state-variable-read-in-a-loop | src/BridgeMinter.sol | 553 | uint32 id = _assetIds[i];
+state-variable-read-in-a-loop | src/BridgeMinter.sol | 554 | address token = assets[id].token;
+state-variable-read-in-a-loop | src/BridgeMinter.sol | 556 | AssetState(id, token, assets[id].home ? vault.locked(token) : WrappedToken(token).totalSupply());
+state-variable-read-in-a-loop | src/BridgeMinter.sol | 556 | AssetState(id, token, assets[id].home ? vault.locked(token) : WrappedToken(token).totalSupply());
+state-variable-read-in-a-loop | src/BridgeMinter.sol | 562 | Carried storage c = carried[nonces[i]];
+state-variable-read-in-a-loop | src/SvmBridgeCustody.sol | 226 | for (uint256 i; i < _assets.length; ++i) {
+state-variable-read-in-a-loop | src/SvmBridgeCustody.sol | 227 | uint32 a = _assets[i];
+state-variable-read-in-a-loop | src/SvmBridgeCustody.sol | 228 | Limits storage l = _limits[a];
+state-variable-read-in-a-loop | src/SvmBridgeFees.sol | 166 | amounts[i] = owed[account][assets[i]] + validatorPool[assets[i]] * weight / BridgeTypes.TOTAL_WEIGHT;
+state-variable-read-in-a-loop | src/SvmBridgeFees.sol | 166 | amounts[i] = owed[account][assets[i]] + validatorPool[assets[i]] * weight / BridgeTypes.TOTAL_WEIGHT;
+state-variable-read-in-a-loop | src/SvmBridgeFees.sol | 200 | Report memory r = reports[s.signers[i]];
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 258 | if (_withdrawals[ids[i]].amount == 0) revert Unknown();
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 344 | if (f.minter != minter || !tokens.isListed(f.asset) || f.number == 0 || f.amount == 0) {
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 344 | if (f.minter != minter || !tokens.isListed(f.asset) || f.number == 0 || f.amount == 0) {
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 347 | ReturnState storage r = _returns[f.minter][f.number];
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 350 | _returns[f.minter][f.number] =
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 361 | Withdrawal storage w = _withdrawals[f.number];
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 367 | feeBook.deliveredBy(f.messenger, w.asset, w.bridgeFee, w.fee);
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 377 | if (votes.action(f.number).carried) continue;
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 379 | (uint8 kind, address target) = votes.carry(f.number);
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 385 | (address token, bool home, uint256 cap, uint256 dailyLimit) = tokens.list(asset);
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 386 | custody.addAsset(asset, token, home, cap, dailyLimit);
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 502 | sigs[i] = _sigs[digest][signers[i]];
+state-variable-read-in-a-loop | src/SvmBridgeHub.sol | 515 | infos[i] = _messengers[list[i]];
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 34 | if (_rpcs[id].active) revert BadRpc();
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 35 | _rpcs[id].active = true;
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 36 | _active.push(id);
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 59 | if (_active[i] == id) {
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 60 | _active[i] = _active[last];
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 60 | _active[i] = _active[last];
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 79 | out[i] = _rpcs[_active[i]];
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 79 | out[i] = _rpcs[_active[i]];
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 93 | if (_active[i] == id) continue;
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 94 | bytes32 p = keccak256(bytes(_rpcs[_active[i]].provider));
+state-variable-read-in-a-loop | src/SvmBridgeRpcs.sol | 94 | bytes32 p = keccak256(bytes(_rpcs[_active[i]].provider));
+state-variable-read-in-a-loop | src/SvmBridgeSets.sol | 93 | if (keyOf[ops[i]] != address(0)) registered += stakes[i];
+state-variable-read-in-a-loop | src/SvmBridgeSets.sol | 148 | weight += weightIn[setHash][voters[i]];
+state-variable-read-in-a-loop | src/SvmBridgeSets.sol | 198 | || uint256(uint64(v.unbondingHeight)) + jailGraceBlocks <= block.number)
+state-variable-read-in-a-loop | src/SvmBridgeSets.sol | 249 | weightIn[h][signers[i]] = weights[i];
+state-variable-read-in-a-loop | src/SvmBridgeSets.sol | 264 | uint256 a = weightIn[activeHash][signers[i]];
+state-variable-read-in-a-loop | src/SvmBridgeSets.sol | 264 | uint256 a = weightIn[activeHash][signers[i]];
+state-variable-read-in-a-loop | src/SvmBridgeTokens.sol | 110 | priceRule[i] = rules[i];
+state-variable-read-in-a-loop | src/SvmBridgeTokens.sol | 239 | out[i] = Listed(_listed[i], _rows[_listed[i]], minimumOf(_listed[i]));
+state-variable-read-in-a-loop | src/SvmBridgeTokens.sol | 239 | out[i] = Listed(_listed[i], _rows[_listed[i]], minimumOf(_listed[i]));
+state-variable-read-in-a-loop | src/SvmBridgeTokens.sol | 239 | out[i] = Listed(_listed[i], _rows[_listed[i]], minimumOf(_listed[i]));
+state-variable-read-in-a-loop | src/SvmBridgeTokens.sol | 239 | out[i] = Listed(_listed[i], _rows[_listed[i]], minimumOf(_listed[i]));
+unnecessary-checked-arithmetic-in-loop | src/BridgeMinter.sol | 215 | for (uint32 i; i < first.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/BridgeMinter.sol | 438 | for (uint256 i; !allowed && i < set.signers.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/BridgeMinter.sol | 521 | for (uint256 i; i < out.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/BridgeMinter.sol | 530 | for (uint256 i; i < out.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/BridgeMinter.sol | 552 | for (uint256 i; i < s.assets.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/BridgeMinter.sol | 561 | for (uint256 i; i < nonces.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/BridgeMinter.sol | 689 | for (uint256 i; i < sigs.length && weight < need; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/BridgeMinter.sol | 706 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeCustody.sol | 89 | for (uint32 a; a < tokens.length; ++a) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeCustody.sol | 226 | for (uint256 i; i < _assets.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeFees.sol | 161 | for (uint256 i; i < s.operators.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeFees.sol | 165 | for (uint256 i; i < assets.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeFees.sol | 186 | for (uint256 i; i < s.operators.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeFees.sol | 199 | for (uint256 i; i < s.signers.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeFees.sol | 210 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeHub.sol | 257 | for (uint256 i; i < ids.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeHub.sol | 342 | for (uint256 i; i < facts.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeHub.sol | 359 | for (uint256 i; i < facts.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeHub.sol | 375 | for (uint256 i; i < facts.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeHub.sol | 501 | for (uint256 i; i < signers.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeHub.sol | 514 | for (uint256 i; i < list.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeRpcs.sol | 32 | for (uint256 i; i < initial.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeRpcs.sol | 58 | for (uint256 i; i < last; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeRpcs.sol | 78 | for (uint256 i; i < out.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeRpcs.sol | 92 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeRpcs.sol | 96 | for (uint256 k; k < count && !found; ++k) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 91 | for (uint256 i; i < ops.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 147 | for (uint256 i; i < voters.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 180 | for (uint256 i; i < vals.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 186 | for (uint256 i; i < current.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 188 | for (uint256 k; k < live && !found; ++k) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 229 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 234 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 235 | for (uint256 k; k < n; ++k) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 248 | for (uint256 i; i < signers.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 263 | for (uint256 i; i < signers.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeSets.sol | 275 | for (uint256 i = 2; i < 42; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeTokens.sol | 101 | for (uint32 i; i < first.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeTokens.sol | 201 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/SvmBridgeTokens.sol | 238 | for (uint256 i; i < out.length; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/lib/Apportion.sol | 15 | for (uint256 i = 1; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/lib/Apportion.sol | 29 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/lib/Apportion.sol | 37 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/lib/Apportion.sol | 45 | for (uint256 i = 1; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/lib/Apportion.sol | 51 | for (uint256 i; i < n; ++i) {
+unnecessary-checked-arithmetic-in-loop | src/lib/Apportion.sol | 55 | for (uint256 k = 1; k < n; ++k) {
+unnecessary-checked-arithmetic-in-loop | src/lib/RollingNet.sol | 17 | for (uint256 i; i <= 24; ++i) {
+use-nested-if | src/BridgeMinter.sol | 272 | if (!a.home && WrappedToken(a.token).totalSupply() + amount > a.cap) revert CapExceeded();
+use-nested-if | src/BridgeMinter.sol | 340 | if (kind != BridgeTypes.SET_TOKEN_OPEN && (kind < BridgeTypes.SET_CAP || kind > BridgeTypes.SET_MIN_AMOUNT)) {
+use-nested-if | src/BridgeMinter.sol | 345 | if (kind != BridgeTypes.SET_TOKEN_OPEN && value > BridgeTypes.MAX_AMOUNT) revert BadAmount();
+use-nested-if | src/BridgeMinter.sol | 370 | if (target != address(this) && target != address(vault)) revert BadTarget();
+use-nested-if | src/BridgeMinter.sol | 407 | if (!isMessenger(msg.sender) && msg.sender != messenger) revert OnlyMessenger();
+use-nested-if | src/BridgeMinter.sol | 420 | if (!isMessenger(msg.sender) && msg.sender != messenger) revert OnlyMessenger();
+use-nested-if | src/BridgeMinter.sol | 617 | if (_known[a.token] || (!a.home && _knownSvm[a.svmToken])) revert BadAsset();
+use-nested-if | src/SvmBridgeFees.sol | 100 | if (total >= REPORT_QUORUM && middle != messengerFee) {
+use-nested-if | src/SvmBridgeHub.sol | 237 | if (msg.sender != r.to && !_isMember(msg.sender)) revert NotValidator();
+use-nested-if | src/SvmBridgeHub.sol | 289 | if (!_isMember(msg.sender) && _messengers[msg.sender].status != MessengerStatus.Listed) revert NotValidator();
+use-nested-if | src/SvmBridgeHub.sol | 293 | if (
+use-nested-if | src/SvmBridgeHub.sol | 394 | if (!_isMember(msg.sender) && sets.weightIn(setHash, msg.sender) == 0) revert NotValidator();
+use-nested-if | src/SvmBridgeHub.sol | 399 | if (_count(t, sets.activeHash()) < BridgeTypes.THRESHOLD && _count(t, setHash) < BridgeTypes.THRESHOLD) return;
+use-nested-if | src/SvmBridgeHub.sol | 412 | if (!messenger && !_isMember(msg.sender)) revert NotValidator();
+use-nested-if | src/SvmBridgeHub.sol | 425 | if (r.status == MessengerStatus.None && r.lastVote == 0 && r.openVote == 0) _messengerList.push(op);
+use-nested-if | src/SvmBridgeHub.sol | 427 | if (r.status == MessengerStatus.None || (r.status == MessengerStatus.Pending && expired)) {
+use-nested-if | src/SvmBridgeHub.sol | 451 | if (
+use-nested-if | src/SvmBridgeHub.sol | 579 | if (r.status != MessengerStatus.Listed && r.status != MessengerStatus.Pending && !retry) revert NotMessenger();
+use-nested-if | src/SvmBridgeSets.sol | 75 | if (used != address(0) && used != operator) revert BadKey();
+use-nested-if | src/SvmBridgeSets.sol | 78 | if (key != operator && STAKING.validator(key).status != 0) revert BadKey();
+use-nested-if | src/SvmBridgeSets.sol | 195 | if (
+use-nested-if | src/SvmBridgeSets.sol | 277 | if (c >= 48 && c <= 57) c -= 48;
+use-nested-if | src/SvmBridgeSets.sol | 278 | else if (c >= 65 && c <= 70) c -= 55;
+use-nested-if | src/SvmBridgeSets.sol | 279 | else if (c >= 97 && c <= 102) c -= 87;
+use-nested-if | src/SvmBridgeTokens.sol | 125 | if (t.token == address(0) || _pairs[_pair(t)] || (t.chainId == block.chainid && _isWrapped[t.token])) {
+use-nested-if | src/SvmBridgeTokens.sol | 128 | if (t.chainId == remoteChainId && _isRemoteToken[t.token]) revert BadToken();
+use-nested-if | src/SvmBridgeTokens.sol | 175 | if (!r.open && r.info.chainId == block.chainid) revert Closed();
+use-nested-if | src/SvmBridgeTokens.sol | 263 | if (t.token != address(0) && IERC20Metadata(t.token).decimals() != t.decimals) revert BadToken();
+use-nested-if | src/SvmBridgeVotes.sol | 110 | if (same != 0 && isOpen(same)) revert AlreadyDone();
+use-nested-if | src/SvmBridgeVotes.sol | 144 | if (_isRaise(kind, target, value) && IHubState(hub).paused()) revert IsPaused();
+use-nested-if | src/SvmBridgeVotes.sol | 151 | } else if (
+use-nested-if | src/SvmBridgeVotes.sol | 195 | if (!_counts(number, a) || (a.passedAt == 0 && _late(a))) revert Expired();
+use-nested-if | src/SvmBridgeVotes.sol | 230 | if (ends && a.createdAt <= IHubState(hub).pausedAt()) return false;
+use-nested-if | src/SvmBridgeVotes.sol | 271 | if (!IHubState(hub).paused() && (value == pauseNonce || value <= lifted)) revert NotPaused();
+use-nested-if | src/SvmBridgeVotes.sol | 272 | } else if (kind >= BridgeTypes.SET_CAP && kind <= BridgeTypes.SET_MIN_AMOUNT) {
+use-nested-if | src/SvmBridgeVotes.sol | 274 | if (kind == BridgeTypes.SET_MIN_AMOUNT && value > custody.dailyLimitOf(uint32(uint160(target)))) {
+use-nested-if | src/SvmBridgeVotes.sol | 277 | if (_isRaise(kind, target, value) && IHubState(hub).paused()) revert IsPaused();
+use-nested-if | src/SvmBridgeVotes.sol | 285 | if (target != IHubState(hub).minter() && target != tokens.remoteVault()) revert BadAction();
+use-nested-if | src/SvmBridgeVotes.sol | 288 | if (
+use-nested-if | src/SvmBridgeVotes.sol | 297 | if (!tokens.isListed(uint160(target)) || (value != 0 && tokens.priceNow(bytes32(value)) == 0)) {
+locked-eth-in-contract | src/SvmBridgeCustody.sol | 17 | contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
+missing-array-lengths-check | src/SvmBridgeCustody.sol | 82 | address[] calldata tokens, // assets 0, 1, …; the first is STEEM
+missing-array-lengths-check | src/SvmBridgeCustody.sol | 83 | uint256[] calldata caps,
+missing-array-lengths-check | src/SvmBridgeCustody.sol | 84 | uint256[] calldata dailyLimits
+missing-array-lengths-check | src/SvmBridgeSets.sol | 221 | function _build(address[] memory ops, uint256[] memory stakes)
+missing-array-lengths-check | src/SvmBridgeSets.sol | 221 | function _build(address[] memory ops, uint256[] memory stakes)
+missing-array-lengths-check | src/SvmBridgeSets.sol | 244 | function _store(uint64 nonce, address[] memory ops, uint256[] memory stakes) private returns (bytes32 h) {
+missing-array-lengths-check | src/SvmBridgeSets.sol | 244 | function _store(uint64 nonce, address[] memory ops, uint256[] memory stakes) private returns (bytes32 h) {
+missing-array-lengths-check | src/lib/Apportion.sol | 12 | function weights(address[] memory signers, uint256[] memory stakes) internal pure returns (uint16[] memory out) {
+missing-array-lengths-check | src/lib/Apportion.sol | 12 | function weights(address[] memory signers, uint256[] memory stakes) internal pure returns (uint16[] memory out) {
+missing-assignment | src/BridgeMinter.sol | 167 | error OnlyMessenger();
+missing-assignment | src/BridgeMinter.sol | 168 | error AlreadyDelivered();
+missing-assignment | src/BridgeMinter.sol | 169 | error IsPaused();
+missing-assignment | src/BridgeMinter.sol | 170 | error NotPaused();
+missing-assignment | src/BridgeMinter.sol | 171 | error WrongSet();
+missing-assignment | src/BridgeMinter.sol | 172 | error BadSet();
+missing-assignment | src/BridgeMinter.sol | 173 | error BadSignatureOrder();
+missing-assignment | src/BridgeMinter.sol | 175 | error StaleNonce();
+missing-assignment | src/BridgeMinter.sol | 176 | error Expired();
+missing-assignment | src/BridgeMinter.sol | 177 | error AlreadyQueued();
+missing-assignment | src/BridgeMinter.sol | 178 | error BadKind();
+missing-assignment | src/BridgeMinter.sol | 179 | error BadAsset();
+missing-assignment | src/BridgeMinter.sol | 180 | error Closed();
+missing-assignment | src/BridgeMinter.sol | 181 | error BadAmount();
+missing-assignment | src/BridgeMinter.sol | 182 | error BadRecipient();
+missing-assignment | src/BridgeMinter.sol | 183 | error BadTarget();
+missing-assignment | src/BridgeMinter.sol | 184 | error CapExceeded();
+missing-assignment | src/BridgeMinter.sol | 185 | error DailyLimitExceeded();
+missing-assignment | src/BridgeMinter.sol | 186 | error NotReady();
+missing-assignment | src/BridgeProxy.sol | 22 | error NotUpgrader();
+missing-assignment | src/BridgeProxy.sol | 23 | error BadCode();
+missing-assignment | src/BridgeVault.sol | 20 | error OnlyController();
+missing-assignment | src/BridgeVault.sol | 21 | error BadController();
+missing-assignment | src/BridgeVault.sol | 22 | error BadAmount();
+missing-assignment | src/SvmBridgeCustody.sol | 64 | error OnlyController();
+missing-assignment | src/SvmBridgeCustody.sol | 65 | error OnlyGov();
+missing-assignment | src/SvmBridgeCustody.sol | 66 | error BadAsset();
+missing-assignment | src/SvmBridgeCustody.sol | 67 | error BadAmount();
+missing-assignment | src/SvmBridgeCustody.sol | 68 | error CapExceeded();
+missing-assignment | src/SvmBridgeCustody.sol | 69 | error DailyLimitExceeded();
+missing-assignment | src/SvmBridgeCustody.sol | 70 | error TransferFailed();
+missing-assignment | src/SvmBridgeCustody.sol | 71 | error NotEnoughGas();
+missing-assignment | src/SvmBridgeFees.sol | 49 | error OnlyHub();
+missing-assignment | src/SvmBridgeFees.sol | 50 | error OnlyTreasury();
+missing-assignment | src/SvmBridgeFees.sol | 51 | error NotValidator();
+missing-assignment | src/SvmBridgeFees.sol | 52 | error BadAmount();
+missing-assignment | src/SvmBridgeFees.sol | 53 | error BadAddress();
+missing-assignment | src/SvmBridgeHub.sol | 152 | error NotValidator();
+missing-assignment | src/SvmBridgeHub.sol | 153 | error NotMessenger();
+missing-assignment | src/SvmBridgeHub.sol | 154 | error NotStarted();
+missing-assignment | src/SvmBridgeHub.sol | 155 | error AlreadyStarted();
+missing-assignment | src/SvmBridgeHub.sol | 156 | error IsPaused();
+missing-assignment | src/SvmBridgeHub.sol | 157 | error IsRetired();
+missing-assignment | src/SvmBridgeHub.sol | 158 | error OnlyGov();
+missing-assignment | src/SvmBridgeHub.sol | 159 | error BadAmount();
+missing-assignment | src/SvmBridgeHub.sol | 160 | error BadAction();
+missing-assignment | src/SvmBridgeHub.sol | 161 | error BadConfig();
+missing-assignment | src/SvmBridgeHub.sol | 162 | error Unknown();
+missing-assignment | src/SvmBridgeHub.sol | 163 | error AlreadyDone();
+missing-assignment | src/SvmBridgeHub.sol | 164 | error TooEarly();
+missing-assignment | src/SvmBridgeHub.sol | 165 | error NotPassed();
+missing-assignment | src/SvmBridgeRpcs.sol | 22 | error OnlyHub();
+missing-assignment | src/SvmBridgeRpcs.sol | 23 | error BadRpc();
+missing-assignment | src/SvmBridgeSets.sol | 44 | error OnlyHub();
+missing-assignment | src/SvmBridgeSets.sol | 45 | error NotValidator();
+missing-assignment | src/SvmBridgeSets.sol | 46 | error BadKey();
+missing-assignment | src/SvmBridgeSets.sol | 47 | error NoChange();
+missing-assignment | src/SvmBridgeSets.sol | 48 | error Unknown();
+missing-assignment | src/SvmBridgeTokens.sol | 75 | error OnlyHub();
+missing-assignment | src/SvmBridgeTokens.sol | 76 | error NotValidator();
+missing-assignment | src/SvmBridgeTokens.sol | 77 | error BadToken();
+missing-assignment | src/SvmBridgeTokens.sol | 78 | error BadAmount();
+missing-assignment | src/SvmBridgeTokens.sol | 80 | error BadRecipient();
+missing-assignment | src/SvmBridgeTokens.sol | 81 | error Closed();
+missing-assignment | src/SvmBridgeVotes.sol | 61 | error OnlyHub();
+missing-assignment | src/SvmBridgeVotes.sol | 62 | error NotValidator();
+missing-assignment | src/SvmBridgeVotes.sol | 63 | error IsRetired();
+missing-assignment | src/SvmBridgeVotes.sol | 64 | error IsPaused();
+missing-assignment | src/SvmBridgeVotes.sol | 65 | error NotPaused();
+missing-assignment | src/SvmBridgeVotes.sol | 66 | error BadAction();
+missing-assignment | src/SvmBridgeVotes.sol | 67 | error NoChange();
+missing-assignment | src/SvmBridgeVotes.sol | 68 | error Unknown();
+missing-assignment | src/SvmBridgeVotes.sol | 69 | error AlreadyDone();
+missing-assignment | src/SvmBridgeVotes.sol | 70 | error Expired();
+missing-assignment | src/SvmBridgeVotes.sol | 71 | error NotPassed();
+missing-assignment | src/SvmBridgeVotes.sol | 72 | error TooEarly();
+missing-assignment | src/SvmBridgeVotes.sol | 73 | error TooMany();
+missing-assignment | src/WrappedToken.sol | 15 | error OnlyMinter();
+missing-assignment | src/WrappedToken.sol | 16 | error BadMinter();
+missing-assignment | src/lib/Apportion.sol | 8 | error NoStake();
+missing-assignment | src/lib/BridgeTypes.sol | 78 | error BadSignature();

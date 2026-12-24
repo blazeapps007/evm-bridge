@@ -1,0 +1,112 @@
+package evmbridge
+
+import (
+	"context"
+	"io"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/stretchr/testify/require"
+)
+
+func ago2(d time.Duration) uint64 { return uint64(time.Now().Add(-d).Unix()) } //nolint:gosec // test
+
+// U-07: a pause (or a cancel) passed on SteemVM and its transaction to BNB is still on the way. The messengers put the
+// upgrade into effect all the same, although SteemVM ended it.
+func TestU07MessengerAppliesAnUpgradeSteemVMEnded(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	l := testLoop(t, r, url, url)
+	l.cfg.Messenger = true
+	old, next := addr(4), addr(3)
+	up := Action{Kind: KindUpgradeRemote, Target: addr(9), CreatedAt: ago2(50 * time.Hour), PassedAt: ago2(49 * time.Hour), Carried: true,
+		Value: new(big.Int).SetBytes(next.Bytes())}
+	f.constant(votesABI, "action", up)
+	f.constant(setsABI, "getSet", SetData{})
+	bnb := &bnbView{SetHash: l.v.ActiveHash, Upgrade: nextUpgrade{Nonce: up.nonce(5), Target: addr(9), Code: next, ReadyAt: ago2(time.Minute)}}
+	applies := func(s messengerView) bool {
+		s.bnb, s.bnbOf = bnb, l.v.Minter
+		jobs, err := l.jobs(MessengerInfo{Status: messengerListed}, s, false)
+		require.NoError(t, err)
+		for _, j := range jobs {
+			if strings.HasPrefix(j.key, "apply upgrade") {
+				return true
+			}
+		}
+		return false
+	}
+	// The pause passed 30 seconds ago and isn't on BNB yet.
+	l.v.Paused, l.v.PausedAt = true, ago2(30*time.Second)
+	pause := Action{Kind: KindPause, CreatedAt: ago2(time.Minute), PassedAt: ago2(30 * time.Second), Applied: true, Value: new(big.Int)}
+	require.True(t, applies(messengerView{actions: map[uint64]Action{6: pause}}))
+
+	// The same with a cancel, which BNB would then queue as an upgrade back to the old code.
+	l.v.Paused, l.v.PausedAt = false, 0
+	cancel := Action{Kind: KindUpgradeRemote, Target: addr(9), CreatedAt: ago2(time.Minute), PassedAt: ago2(30 * time.Second),
+		Value: new(big.Int).SetBytes(old.Bytes())}
+	require.True(t, applies(messengerView{actions: map[uint64]Action{6: cancel}}))
+}
+
+type heard struct{ lines []string }
+
+func (h *heard) Info(string, ...any) {}
+func (h *heard) Error(m string, kv ...any) {
+	h.lines = append(h.lines, m)
+}
+
+// U-10: after an upgrade on SteemVM was cancelled, every oracle still tells its operator once an hour, for three weeks,
+// that it's coming and to vote for a pause.
+func TestU10CancelledUpgradeStillAnnounced(t *testing.T) {
+	f, url := newFake(t)
+	r := testRunner(t, url)
+	h := &heard{}
+	r.log = h
+	f.constant(votesABI, "upgradeDelay", big.NewInt(48*3600))
+	f.constant(votesABI, "isOpen", false) // nobody asks
+	day := 24 * time.Hour
+	r.openActions[5] = Action{Kind: KindUpgradeLocal, Target: addr(1), CreatedAt: ago2(20 * day), PassedAt: ago2(20 * day), Value: big.NewInt(7)}
+	cancel := Action{Kind: KindUpgradeLocal, Target: addr(1), CreatedAt: ago2(19 * day), PassedAt: ago2(19 * day), Applied: true, Value: big.NewInt(6)}
+	require.True(t, finished(cancel), "forgotten at once")
+	require.False(t, finished(r.openActions[5]))
+	r.announceUpgrades(context.Background())
+	require.Len(t, h.lines, 1)
+	require.Contains(t, h.lines[0], "vote now: bridge pause")
+}
+
+// U-11: two providers contradict each other. SPEC section 8 says a third is asked; here the vote is refused, however often
+// it's tried, so one bad provider keeps every validator that starts with it from approving or cancelling an upgrade on BNB.
+func TestU11OneProviderBlocksApprovals(t *testing.T) {
+	good, url := newFake(t)
+	bad, badURL := newFake(t)
+	for _, f := range []*fakeNode{good, bad} {
+		f.constant(proxyABI, "currentCode", addr(5))
+		f.constant(proxyABI, "acceptsCode", true)
+	}
+	good.code = true // the bad one says there's no code
+	c, err := ethclient.Dial(url)
+	require.NoError(t, err)
+	hub := testRunner(t, url).hub
+	hub.c = c
+	blocked := 0
+	const validators = 100
+	for i := range validators {
+		hub.Self = common.BigToAddress(big.NewInt(int64(1000 + i)))
+		cfg := Config{RPCs: []RPC{{Provider: "a", Url: url, Active: true}, {Provider: "b", Url: url + "/", Active: true},
+			{Provider: "bad", Url: badURL, Active: true}, {Provider: "d", Url: url + "/d", Active: true}}, RPCChainID: 56}
+		p := part{name: "minter", addr: addr(9), remote: true}
+		err1 := checkCode(context.Background(), cfg, hub, p, addr(7), true, io.Discard)
+		err2 := checkCode(context.Background(), cfg, hub, p, addr(7), true, io.Discard)
+		if err1 != nil {
+			require.ErrorIs(t, err1, errDisagree)
+			require.ErrorIs(t, err2, errDisagree)
+			blocked++
+		}
+	}
+	t.Logf("%d of %d validators blocked by one of four providers", blocked, validators)
+	require.Greater(t, blocked, validators/4)
+}
+

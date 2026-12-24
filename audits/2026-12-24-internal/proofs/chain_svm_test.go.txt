@@ -1,0 +1,286 @@
+package audit2chain
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"cosmossdk.io/log/v2"
+	"cosmossdk.io/math"
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	dbm "github.com/cosmos/cosmos-db"
+	"github.com/cosmos/cosmos-sdk/client/flags"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
+	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
+	feemarkettypes "github.com/cosmos/evm/x/feemarket/types"
+	"github.com/cosmos/evm/x/vm/statedb"
+	evmtypes "github.com/cosmos/evm/x/vm/types"
+	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/stretchr/testify/require"
+
+	"steemvm/app"
+	. "steemvm/oracle/go/evmbridge"
+	datatypes "steemvm/x/oracle/data/types"
+)
+
+// These tests run the contracts on SteemVM's real chain code (cosmos/evm with its precompiles). They need the
+// contracts built: `forge build` in contracts/evm-bridge.
+
+var svmApp *app.App
+
+type svmChain struct {
+	identity int // length of each validator's identity text
+	t    *testing.T
+	a    *app.App
+	ctx  sdk.Context
+	last uint64 // gas of the last call
+}
+
+func newSvmChain(t *testing.T) *svmChain {
+	if svmApp == nil {
+		home, err := os.MkdirTemp("", "audit2")
+		require.NoError(t, err)
+		opts := make(simtestutil.AppOptionsMap, 0)
+		opts[flags.FlagHome] = home
+		svmApp = app.New(log.NewNopLogger(), dbm.NewMemDB(), true, opts)
+		require.NoError(t, evmtypes.NewEVMConfigurator().WithEVMCoinInfo(evmtypes.EvmCoinInfo{
+			Denom: "asteem", ExtendedDenom: "asteem", DisplayDenom: "steem", Decimals: 18,
+		}).Configure())
+	}
+	a := svmApp
+	ctx, _ := a.NewContextLegacy(true, cmtproto.Header{Height: 1000, Time: time.Unix(1_800_000_000, 0)}).CacheContext()
+	ctx = ctx.WithKVGasConfig(storetypes.GasConfig{}).WithTransientKVGasConfig(storetypes.GasConfig{}) // as for Ethereum transactions
+	p := evmtypes.DefaultParams()
+	p.EvmDenom = "asteem"
+	p.ActiveStaticPrecompiles = []string{"0x0000000000000000000000000000000000000800", "0x0000000000000000000000000000000000000902"}
+	require.NoError(t, a.EVMKeeper.SetParams(ctx, p))
+	fm := feemarkettypes.DefaultParams()
+	fm.NoBaseFee = true
+	require.NoError(t, a.FeeMarketKeeper.SetParams(ctx, fm))
+	require.NoError(t, a.StakingKeeper.SetParams(ctx, stakingtypes.DefaultParams()))
+	return &svmChain{t: t, a: a, ctx: ctx}
+}
+
+func (c *svmChain) try(from common.Address, to *common.Address, data []byte) (*evmtypes.MsgEthereumTxResponse, error) {
+	if c.a.AuthKeeper.GetAccount(c.ctx, from.Bytes()) == nil {
+		c.a.AuthKeeper.SetAccount(c.ctx, c.a.AuthKeeper.NewAccountWithAddress(c.ctx, from.Bytes()))
+	}
+	// One StateDB for each transaction, as ApplyTransaction does.
+	c.ctx = c.ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+	res, err := c.a.EVMKeeper.CallEVMWithData(c.ctx, statedb.New(c.ctx, c.a.EVMKeeper, statedb.NewEmptyTxConfig()), from, to, data, true, false, nil)
+	if res != nil {
+		c.last = res.GasUsed
+	}
+	return res, err
+}
+
+type contract struct {
+	abi  abi.ABI
+	code []byte
+}
+
+func artifact(t *testing.T, file, name string) contract {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "evm-bridge", "out", file, name+".json"))
+	if err != nil {
+		t.Skip("build the contracts first: ", err)
+	}
+	var j struct {
+		ABI      json.RawMessage `json:"abi"`
+		Bytecode struct {
+			Object string `json:"object"`
+		} `json:"bytecode"`
+	}
+	require.NoError(t, json.Unmarshal(b, &j))
+	a, err := abi.JSON(bytes.NewReader(j.ABI))
+	require.NoError(t, err)
+	return contract{a, common.FromHex(j.Bytecode.Object)}
+}
+
+func (c *svmChain) deploy(from common.Address, x contract, args ...any) common.Address {
+	in, err := x.abi.Pack("", args...)
+	require.NoError(c.t, err)
+	seq, err := c.a.AuthKeeper.GetSequence(c.ctx, from.Bytes())
+	if err != nil {
+		seq = 0
+	}
+	_, err = c.try(from, nil, append(bytes.Clone(x.code), in...))
+	require.NoError(c.t, err)
+	addr := crypto.CreateAddress(from, seq)
+	acct := c.a.EVMKeeper.GetAccount(c.ctx, addr)
+	require.NotNil(c.t, acct, "nothing at %s", addr)
+	return addr
+}
+
+func (c *svmChain) proxy(from common.Address, x contract, init string, args ...any) common.Address {
+	code := c.deploy(from, x)
+	data, err := x.abi.Pack(init, args...)
+	require.NoError(c.t, err)
+	return c.deploy(from, artifact(c.t, "BridgeProxy.sol", "BridgeProxy"), code, from, common.Address{}, data)
+}
+
+func (c *svmChain) call(from, to common.Address, x contract, method string, args ...any) ([]any, error) {
+	in, err := x.abi.Pack(method, args...)
+	require.NoError(c.t, err)
+	res, err := c.try(from, &to, in)
+	if err != nil {
+		if res != nil && len(res.Ret) > 4 {
+			if s, e := abi.UnpackRevert(res.Ret); e == nil {
+				return nil, fmt.Errorf("%w: %s", err, s)
+			}
+			for name, e := range x.abi.Errors {
+				if bytes.Equal(e.ID[:4], res.Ret[:4]) {
+					return nil, fmt.Errorf("%w: %s", err, name)
+				}
+			}
+		}
+		return nil, err
+	}
+	out, err := x.abi.Unpack(method, res.Ret)
+	require.NoError(c.t, err)
+	return out, nil
+}
+
+type svmVal struct {
+	op, key *ecdsa.PrivateKey
+	addr    common.Address
+}
+
+func (c *svmChain) validator(i int, tokens int64) svmVal {
+	op, err := crypto.GenerateKey()
+	require.NoError(c.t, err)
+	key, err := crypto.GenerateKey()
+	require.NoError(c.t, err)
+	v := svmVal{op, key, crypto.PubkeyToAddress(op.PublicKey)}
+	c.setValidator(v, i, tokens, stakingtypes.Bonded)
+	return v
+}
+
+func (c *svmChain) setValidator(v svmVal, i int, tokens int64, status stakingtypes.BondStatus) {
+	val, err := stakingtypes.NewValidator(sdk.ValAddress(v.addr.Bytes()).String(), ed25519.GenPrivKeyFromSecret([]byte{byte(i)}).PubKey(),
+		stakingtypes.NewDescription(fmt.Sprintf("steem-name-%d", i), strings.Repeat("i", c.identity), "https://example.com", "someone@example.com", strings.Repeat("d", 80)))
+	require.NoError(c.t, err)
+	val.Status = status
+	val.Tokens = math.NewIntWithDecimal(tokens, 18)
+	val.DelegatorShares = math.LegacyNewDecFromInt(val.Tokens)
+	require.NoError(c.t, c.a.StakingKeeper.SetValidator(c.ctx, val))
+}
+
+// setsWith starts SvmBridgeSets with n validators whose keys are all registered. `hub` stands in for the hub.
+func (c *svmChain) setsWith(hub common.Address, n int) (common.Address, contract, []svmVal) {
+	x := artifact(c.t, "SvmBridgeSets.sol", "SvmBridgeSets")
+	sets := c.proxy(hub, x, "init", hub, big.NewInt(14_400))
+	out, err := c.call(hub, sets, x, "domainSeparator")
+	require.NoError(c.t, err)
+	dom := common.Hash(out[0].([32]byte))
+	var vals []svmVal
+	for i := range n {
+		v := c.validator(i, int64(1000+i))
+		vals = append(vals, v)
+		self := crypto.PubkeyToAddress(v.key.PublicKey)
+		sig, err := SignDigest(v.op, Digest(dom, HashRegister(v.addr, self, new(big.Int))))
+		require.NoError(c.t, err)
+		_, err = c.call(self, sets, x, "registerBridgeKey", v.addr, sig.V, sig.R, sig.S)
+		require.NoError(c.t, err)
+	}
+	return sets, x, vals
+}
+
+// SVM-2: with 20 members of the active set gone, no new set can be computed.
+func TestSVM2_setUpdateStopsWhenTwentyMembersLeft(t *testing.T) {
+	for _, gone := range []int{19, 20} {
+		c := newSvmChain(t)
+		hub := common.HexToAddress("0xABCD000000000000000000000000000000000001")
+		sets, x, vals := c.setsWith(hub, 33)
+		_, err := c.call(hub, sets, x, "start")
+		require.NoError(t, err)
+		for i := range gone {
+			c.setValidator(vals[13+i], 13+i, 1, stakingtypes.Unbonding)
+		}
+		_, err = c.call(hub, sets, x, "propose")
+		t.Logf("%d of 33 members gone: propose gives %v", gone, err)
+		if gone == 19 {
+			require.NoError(t, err)
+		} else {
+			require.ErrorContains(t, err, "max calls to precompiles (20) reached")
+			_, err = c.call(hub, sets, x, "updateNeeded")
+			require.ErrorContains(t, err, "max calls to precompiles (20) reached")
+		}
+	}
+}
+
+// SVM-4: 20 price reads before it switch the dollar minimum off for the rest of the transaction.
+func TestSVM4_minimumIsGoneAfterTwentyPrecompileCalls(t *testing.T) {
+	c := newSvmChain(t)
+	require.NoError(t, c.a.OracleDataKeeper.ExchangeRate.Set(c.ctx, "STEEM/USD_External", datatypes.ExchangeRate{
+		Pair: "STEEM/USD_External", Rate: math.LegacyMustNewDecFromStr("0.04"), UpdateEpoch: 1, UpdateTime: c.ctx.BlockTime().Unix(),
+	}))
+	hub := common.HexToAddress("0xABCD000000000000000000000000000000000001")
+	most := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 128), big.NewInt(1))
+	custody := c.proxy(hub, artifact(t, "SvmBridgeCustody.sol", "SvmBridgeCustody"), "init", hub, hub, big.NewInt(172800),
+		[]common.Address{{}}, []*big.Int{most}, []*big.Int{most})
+	x := artifact(t, "SvmBridgeTokens.sol", "SvmBridgeTokens")
+	type rule struct {
+		Feed [32]byte
+		Rate *big.Int
+	}
+	one := big.NewInt(1e18)
+	tokens := c.proxy(hub, x, "init", hub, custody, uint64(56), common.HexToAddress("0xBB"),
+		[]Token{{ChainId: 81630, Decimals: 18, Name: "STEEM", Symbol: "STEEM", Cap: most, DailyLimit: most, MinAmount: one}},
+		[]rule{{[32]byte(common.RightPadBytes([]byte("STEEM/USD_External"), 32)), one}}, new(big.Int).Mul(big.NewInt(5), one))
+
+	b := artifact(t, "Svm.t.sol", "Burner")
+	burner := c.deploy(hub, b)
+	in, err := x.abi.Pack("minimumOf", uint32(0))
+	require.NoError(t, err)
+	for _, n := range []int64{0, 19, 20} {
+		out, err := c.call(hub, burner, b, "run", big.NewInt(n), tokens, in)
+		require.NoError(t, err)
+		require.True(t, out[0].(bool))
+		least := new(big.Int).SetBytes(out[1].([]byte))
+		t.Logf("after %d precompile calls the minimum is %s STEEM (gas %d)", n, Units(least), c.last)
+		if n < 20 {
+			require.Equal(t, "125", Units(least))
+		} else {
+			require.Equal(t, "1", Units(least))
+		}
+	}
+}
+
+// SVM-3 (gas): one transaction may use 2^24 = 16,777,216 gas (EIP-7825, active on SteemVM since v0.0.9, and maxTxGas in
+// the oracle). A set update for 100 validators needs more. x/staking allows 3,000 bytes of identity text.
+func TestSVM3_setUpdateNeedsTooMuchGasNear100Validators(t *testing.T) {
+	const most = 1 << 24
+	for _, x := range []struct{ identity, n int }{{0, 13}, {0, 25}, {0, 50}, {0, 75}, {0, 90}, {0, 95}, {0, 100}, {3000, 75}, {3000, 80}, {3000, 85}, {3000, 90}, {3000, 100}} {
+		c := newSvmChain(t)
+		c.identity = x.identity
+		hub := common.HexToAddress("0xABCD000000000000000000000000000000000001")
+		sets, a, vals := c.setsWith(hub, x.n)
+		_, err := c.call(hub, sets, a, "start")
+		if err != nil {
+			t.Logf("%3d validators, identity %4d: start fails: %v (gas %d)", x.n, x.identity, err, c.last)
+			continue
+		}
+		start := c.last
+		c.setValidator(vals[0], 0, 100_000, stakingtypes.Bonded)
+		_, err = c.call(hub, sets, a, "propose")
+		t.Logf("%3d validators, identity %4d: start %d gas, propose %d gas, fits: %v, err %v", x.n, x.identity, start, c.last, c.last <= most, err)
+		if x.n == 100 {
+			require.Greater(t, c.last, uint64(most))
+		}
+		if x.n <= 75 {
+			require.Less(t, c.last, uint64(most))
+		}
+	}
+}

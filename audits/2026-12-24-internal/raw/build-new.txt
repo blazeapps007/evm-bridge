@@ -1,0 +1,104 @@
+solc_version = "0.8.39"
+evm_version = "cancun" # OpenZeppelin 5.7 needs mcopy; SteemVM, BNB Chain and Sepolia have it
+optimizer = true
+optimizer_runs = 1 # smallest code: the hub is close to the 24 KB limit
+via_ir = true
+fs_permissions = [{ access = "read", path = "../../oracle/evmbridge" }, { access = "read-write", path = "./out" }]
+Compiler run successful with warnings:
+   --> src/BridgeMinter.sol:422:9:
+   --> src/SvmBridgeCustody.sol:198:9:
+   --> src/SvmBridgeCustody.sol:214:9:
+  --> src/SvmBridgeFees.sol:23:9:
+   --> src/SvmBridgeTokens.sol:206:25:
+   --> src/SvmBridgeVotes.sol:250:9:
+| BridgeMinter     | 21,211           | 21,454            | 3,365              | 27,698              |
+| BridgeProxy      | 1,125            | 1,842             | 23,451             | 47,310              |
+| BridgeTypes      | 3                | 31                | 24,573             | 49,121              |
+| BridgeVault      | 6,882            | 7,125             | 17,694             | 42,027              |
+| Errors           | 3                | 31                | 24,573             | 49,121              |
+| SvmBridgeCustody | 7,044            | 7,287             | 17,532             | 41,865              |
+| SvmBridgeFees    | 5,356            | 5,563             | 19,220             | 43,589              |
+| SvmBridgeHub     | 22,103           | 22,346            | 2,473              | 26,806              |
+| SvmBridgeRpcs    | 4,187            | 4,394             | 20,389             | 44,758              |
+| SvmBridgeSets    | 11,284           | 11,491            | 13,292             | 37,661              |
+| SvmBridgeTokens  | 13,852           | 14,059            | 10,724             | 35,093              |
+| SvmBridgeVotes   | 7,895            | 8,102             | 16,681             | 41,050              |
+| WrappedToken     | 3,386            | 4,957             | 21,190             | 44,195              |
+  --> src/WrappedToken.sol:11:30
+  --> src/WrappedToken.sol:18:5
+   --> src/BridgeMinter.sol:188:5
+   --> src/BridgeMinter.sol:273:25
+   --> src/BridgeMinter.sol:275:26
+   --> src/BridgeMinter.sol:295:13
+295 |             NextSet(BridgeTypes.setHash(next), next.nonce, uint64(block.timestamp + setDelay), msg.sender);
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using named fields: `NextSet({ hash: BridgeTypes.setHash(next), nonce: next.nonce, readyAt: uint64(block.timestamp + setDelay), carrier: msg.sender })`
+   --> src/BridgeMinter.sol:295:60
+295 |             NextSet(BridgeTypes.setHash(next), next.nonce, uint64(block.timestamp + setDelay), msg.sender);
+   --> src/BridgeMinter.sol:344:34
+   --> src/BridgeMinter.sol:353:17
+   --> src/BridgeMinter.sol:353:63
+   --> src/BridgeMinter.sol:376:26
+   --> src/BridgeMinter.sol:377:23
+   --> src/BridgeMinter.sol:556:17
+556 |                 AssetState(id, token, assets[id].home ? vault.locked(token) : WrappedToken(token).totalSupply());
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using named fields: `AssetState({ asset: id, token: token, amount: assets[id].home ? vault.locked(token) : WrappedToken(token).totalSupply() })`
+   --> src/BridgeMinter.sol:563:28
+   --> src/BridgeMinter.sol:594:23
+   --> src/BridgeMinter.sol:596:26
+   --> src/BridgeMinter.sol:611:20
+   --> src/BridgeMinter.sol:637:34
+   --> src/BridgeMinter.sol:651:16
+   --> src/BridgeMinter.sol:675:26
+   --> src/SvmBridgeHub.sol:167:5
+   --> src/SvmBridgeHub.sol:173:5
+   --> src/SvmBridgeHub.sol:217:13
+   --> src/SvmBridgeHub.sol:291:24
+   --> src/SvmBridgeHub.sol:351:17
+   --> src/SvmBridgeHub.sol:384:32
+  --> src/SvmBridgeCustody.sol:73:5
+   --> src/SvmBridgeCustody.sol:131:26
+   --> src/SvmBridgeCustody.sol:151:25
+   --> src/SvmBridgeCustody.sol:201:44
+   --> src/SvmBridgeCustody.sol:217:58
+  --> src/lib/BridgeTypes.sol:81:16
+  --> src/lib/BridgeTypes.sol:95:16
+  --> src/lib/BridgeTypes.sol:99:16
+   --> src/lib/BridgeTypes.sol:103:16
+   --> src/lib/BridgeTypes.sol:107:16
+   --> src/lib/BridgeTypes.sol:112:16
+   --> src/lib/BridgeTypes.sol:124:16
+   --> src/lib/BridgeTypes.sol:146:44
+  --> src/SvmBridgeFees.sol:56:5
+  --> src/SvmBridgeFees.sol:97:31
+  --> src/SvmBridgeFees.sol:97:38
+  --> src/BridgeProxy.sol:18:32
+  --> src/BridgeProxy.sol:19:32
+  --> src/BridgeProxy.sol:20:32
+  --> src/BridgeProxy.sol:50:42
+  --> src/SvmBridgeRpcs.sol:25:5
+  --> src/SvmBridgeRpcs.sol:94:25
+   --> src/SvmBridgeRpcs.sol:108:13
+   --> src/SvmBridgeRpcs.sol:111:25
+  --> src/BridgeVault.sol:24:5
+  --> src/SvmBridgeTokens.sol:83:5
+   --> src/SvmBridgeTokens.sol:239:22
+   --> src/SvmBridgeTokens.sol:247:13
+247 |             keccak256(abi.encodePacked(type(WrappedToken).creationCode, abi.encode(t.name, t.symbol, t.decimals)));
+   --> src/SvmBridgeTokens.sol:254:16
+  --> src/SvmBridgeVotes.sol:75:5
+   --> src/SvmBridgeVotes.sol:239:16
+239 |         return keccak256(abi.encode(kind, target, kind == BridgeTypes.ADD_RPC ? value : 0));
+   --> src/SvmBridgeVotes.sol:243:24
+   --> src/SvmBridgeVotes.sol:257:23
+   --> src/SvmBridgeVotes.sol:274:84
+274 |             if (kind == BridgeTypes.SET_MIN_AMOUNT && value > custody.dailyLimitOf(uint32(uint160(target)))) {
+   --> src/SvmBridgeVotes.sol:282:31
+  --> src/SvmBridgeSets.sol:51:5
+  --> src/SvmBridgeSets.sol:72:21
+72 |         bytes32 h = keccak256(abi.encode(BridgeTypes.REGISTER_TYPEHASH, operator, key, keyNonce[operator]++));
+   --> src/SvmBridgeSets.sol:247:20
+169 |             if (!ok) hookError = bytes4(err);
+163 |     WrappedToken wSTEEM;
+164 |     WrappedToken wSBD;
+165 |     WrappedToken wSHERPA;
+214 |             assertEq(bytes4(why), SvmBridgeFees.OnlyHub.selector);

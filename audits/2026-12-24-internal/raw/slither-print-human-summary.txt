@@ -1,0 +1,61 @@
+'forge clean' running (wd: /sl/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /sl/contracts/evm-bridge)
+INFO:Printers:
+Compiled with Foundry
+Total number of contracts in source files: 17
+Number of contracts in dependencies: 37
+Source lines of code (SLOC) in source files: 2397
+Source lines of code (SLOC) in dependencies: 2726
+Number of  assembly lines: 0
+Number of optimization issues: 1
+Number of informational issues: 9
+Number of low issues: 84
+Number of medium issues: 28
+Number of high issues: 2
+ERCs: ERC165, ERC2612, ERC1363, ERC20
+
++------------------+-------------+---------------+--------------------+--------------+--------------------+
+| Name             | # functions | ERCS          | ERC20 info         | Complex code | Features           |
++------------------+-------------+---------------+--------------------+--------------+--------------------+
+| BridgeMinter     | 57          |               |                    | No           | Ecrecover          |
+|                  |             |               |                    |              | Tokens interaction |
+|                  |             |               |                    |              | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| BridgeProxy      | 11          |               |                    | No           | Receive ETH        |
+|                  |             |               |                    |              | Assembly           |
+|                  |             |               |                    |              | Proxy              |
+| BridgeVault      | 20          |               |                    | No           | Tokens interaction |
+|                  |             |               |                    |              | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| SvmBridgeCustody | 36          |               |                    | Yes          | Receive ETH        |
+|                  |             |               |                    |              | Tokens interaction |
+|                  |             |               |                    |              | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| IHubSetsOnly     | 1           |               |                    | No           |                    |
+| SvmBridgeFees    | 26          |               |                    | No           | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| SvmBridgeHub     | 52          |               |                    | Yes          | Receive ETH        |
+|                  |             |               |                    |              | Send ETH           |
+|                  |             |               |                    |              | Ecrecover          |
+|                  |             |               |                    |              | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| SvmBridgeRpcs    | 19          |               |                    | No           | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| SvmBridgeSets    | 33          |               |                    | Yes          | Ecrecover          |
+|                  |             |               |                    |              | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| IHubSets         | 1           |               |                    | No           |                    |
+| IActiveWeight    | 1           |               |                    | No           |                    |
+| SvmBridgeTokens  | 32          |               |                    | No           | Tokens interaction |
+|                  |             |               |                    |              | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| IHubState        | 5           |               |                    | No           |                    |
+| SvmBridgeVotes   | 32          |               |                    | Yes          | Assembly           |
+|                  |             |               |                    |              | Upgradeable        |
+| WrappedToken     | 53          | ERC20,ERC2612 | ∞ Minting          | No           | Ecrecover          |
+|                  |             |               | Approve Race Cond. |              |                    |
+|                  |             |               |                    |              |                    |
+| IStaking         | 2           |               |                    | No           |                    |
++------------------+-------------+---------------+--------------------+--------------+--------------------+
+INFO:Slither:. analyzed (54 contracts)

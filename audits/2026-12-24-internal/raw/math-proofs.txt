@@ -1,0 +1,18 @@
+PROVEN  an amount of at least ceilDiv(a, b) is worth at least a: amount * b >= a
+PROVEN  and ceilDiv asks for no more than needed: (least - 1) * b < a
+FALSE   teeth: rounding down would break the first (must be FALSE)
+    [q = 0, amount = 0, a = 12, b = 15, r = 12]
+PROVEN  split between 1: the parts never exceed the pool, and less than 1 units stay
+PROVEN  split between 3: the parts never exceed the pool, and less than 3 units stay
+PROVEN  split between 13: the parts never exceed the pool, and less than 13 units stay
+PROVEN  split between 50: the parts never exceed the pool, and less than 50 units stay
+PROVEN  split between 100: the parts never exceed the pool, and less than 100 units stay
+PROVEN  two shares of 25% never exceed the fee, and the messenger gets at least as much as each
+PROVEN  with less than half of the weight, an outlier above all others is never the middle
+PROVEN  nor is one below all others
+OK       minUsd * 1e18 * 10^18
+OK       price * rate
+OK       amount * bridgeFeeBps
+OK       pool * weight, for a pool of 2^240
+OK       bridgeFee * 2500
+OK       a day of transfers of 2^128 in int256, 2^120 of them

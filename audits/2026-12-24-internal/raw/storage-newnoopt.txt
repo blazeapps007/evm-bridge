@@ -1,0 +1,9 @@
+SvmBridgeHub: ok
+SvmBridgeCustody: ok
+SvmBridgeVotes: ok
+SvmBridgeSets: ok
+SvmBridgeRpcs: ok
+SvmBridgeTokens: ok
+SvmBridgeFees: ok
+BridgeMinter: ok
+BridgeVault: ok

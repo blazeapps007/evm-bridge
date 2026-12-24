@@ -1,0 +1,117 @@
+'forge clean' running (wd: /sl/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /sl/contracts/evm-bridge)
+INFO:Printers:Inheritance
+Child_Contract -> Immediate_Base_Contracts [Not_Immediate_Base_Contracts]
++ IERC1363 -> IERC20, IERC165
++ IERC1967
++ IERC5267
++ IERC20Errors
++ IERC721Errors
++ IERC1155Errors
++ ERC1967Utils
++ Proxy
++ IBeacon
++ Initializable
++ ERC20 -> Context, IERC20, IERC20Metadata, IERC20Errors
++ IERC20
++ ERC20Permit -> ERC20, IERC20Permit, EIP712, Nonces, [IERC5267, IERC20Errors, IERC20Metadata, IERC20, Context]
++ IERC20Metadata -> IERC20
++ IERC20Permit
++ SafeERC20
++ Address
++ Bytes
++ Context
++ Errors
++ LowLevelCall
++ Nonces
++ Panic
++ ReentrancyGuard
++ ShortStrings
++ StorageSlot
++ Strings
++ ECDSA
++ EIP712 -> IERC5267
++ MessageHashUtils
++ IERC165
++ Math
++ SafeCast
++ SignedMath
++ BridgeMinter -> Upgradable, ReentrancyGuard, [Initializable]
++ BridgeProxy -> Proxy
++ BridgeVault -> Upgradable, ReentrancyGuard, [Initializable]
++ SvmBridgeCustody -> Upgradable, ReentrancyGuard, [Initializable]
++ IHubSetsOnly
++ SvmBridgeFees -> Upgradable, [Initializable]
++ SvmBridgeHub -> Upgradable, ReentrancyGuard, [Initializable]
++ SvmBridgeRpcs -> Upgradable, [Initializable]
++ SvmBridgeSets -> Upgradable, [Initializable]
++ IHubSets
++ IActiveWeight
++ SvmBridgeTokens -> Upgradable, [Initializable]
++ IHubState
++ SvmBridgeVotes -> Upgradable, [Initializable]
++ Upgradable -> Initializable
++ WrappedToken -> ERC20, ERC20Permit, [Nonces, EIP712, IERC5267, IERC20Permit, IERC20Errors, IERC20Metadata, IERC20, Context]
++ IStaking
++ Apportion
++ BridgeTypes
++ RollingNet
+
+Base_Contract -> Immediate_Child_Contracts [Not_Immediate_Child_Contracts]
++ IERC1363
++ IERC1967
++ IERC5267 -> EIP712, [ERC20Permit, WrappedToken]
++ IERC20Errors -> ERC20, [ERC20Permit, WrappedToken]
++ IERC721Errors
++ IERC1155Errors
++ ERC1967Utils
++ Proxy -> BridgeProxy
++ IBeacon
++ Initializable -> Upgradable, [BridgeMinter, BridgeVault, SvmBridgeCustody, SvmBridgeFees, SvmBridgeHub, SvmBridgeRpcs, SvmBridgeSets, SvmBridgeTokens, SvmBridgeVotes]
++ ERC20 -> ERC20Permit, WrappedToken
++ IERC20 -> IERC1363, ERC20, IERC20Metadata, [ERC20Permit, WrappedToken]
++ ERC20Permit -> WrappedToken
++ IERC20Metadata -> ERC20, [ERC20Permit, WrappedToken]
++ IERC20Permit -> ERC20Permit, [WrappedToken]
++ SafeERC20
++ Address
++ Bytes
++ Context -> ERC20, [ERC20Permit, WrappedToken]
++ Errors
++ LowLevelCall
++ Nonces -> ERC20Permit, [WrappedToken]
++ Panic
++ ReentrancyGuard -> BridgeMinter, BridgeVault, SvmBridgeCustody, SvmBridgeHub
++ ShortStrings
++ StorageSlot
++ Strings
++ ECDSA
++ EIP712 -> ERC20Permit, [WrappedToken]
++ MessageHashUtils
++ IERC165 -> IERC1363
++ Math
++ SafeCast
++ SignedMath
++ BridgeMinter
++ BridgeProxy
++ BridgeVault
++ SvmBridgeCustody
++ IHubSetsOnly
++ SvmBridgeFees
++ SvmBridgeHub
++ SvmBridgeRpcs
++ SvmBridgeSets
++ IHubSets
++ IActiveWeight
++ SvmBridgeTokens
++ IHubState
++ SvmBridgeVotes
++ Upgradable -> BridgeMinter, BridgeVault, SvmBridgeCustody, SvmBridgeFees, SvmBridgeHub, SvmBridgeRpcs, SvmBridgeSets, SvmBridgeTokens, SvmBridgeVotes
++ WrappedToken
++ IStaking
++ Apportion
++ BridgeTypes
++ RollingNet
+
+INFO:Slither:. analyzed (54 contracts)

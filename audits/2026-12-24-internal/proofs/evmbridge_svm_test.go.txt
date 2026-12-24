@@ -1,0 +1,23 @@
+package evmbridge
+
+import (
+	"math/big"
+	"testing"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/stretchr/testify/require"
+)
+
+// SVM-1: the set computed in the middle of a block holds a key that no state an oracle can read ever had.
+func TestSVM1_oraclesRefuseASetMadeDuringAKeyChange(t *testing.T) {
+	addr := func(b byte) common.Address { return common.BytesToAddress([]byte{b}) }
+	tokens := func(n int64) *big.Int { return new(big.Int).Mul(big.NewInt(n), big.NewInt(1e18)) }
+	during := []Stake{{addr(1), tokens(5000)}, {addr(2), tokens(4999)}, {addr(9), tokens(1)}} // 9: the messenger's other key
+	after := []Stake{{addr(1), tokens(5000)}, {addr(2), tokens(4999)}, {addr(3), tokens(1)}}
+	signers, weights, err := Weights(during)
+	require.NoError(t, err)
+	made := SetData{Nonce: 2, Height: 10, Signers: signers, Weights: weights}
+	require.NoError(t, checkWeights(made, during))
+	// checkSet reads block 10, block 9 and the newest one: all three show the usual key.
+	require.ErrorContains(t, checkWeights(made, after), "I compute")
+}

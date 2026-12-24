@@ -1,0 +1,14 @@
+BridgeProxy:
+7f9eb6fb acceptsCode(address)
+2ff028ec currentCode()
+0796fe14 mayUpgrade(address)
+ef2d7c3b upgradeCode(address)
+SvmBridgeHub: 45 functions, 0 shared with the proxy; repeated: 0
+SvmBridgeCustody: 27 functions, 0 shared with the proxy; repeated: 0
+SvmBridgeVotes: 23 functions, 0 shared with the proxy; repeated: 0
+SvmBridgeSets: 28 functions, 0 shared with the proxy; repeated: 0
+SvmBridgeRpcs: 11 functions, 0 shared with the proxy; repeated: 0
+SvmBridgeTokens: 26 functions, 0 shared with the proxy; repeated: 0
+SvmBridgeFees: 21 functions, 0 shared with the proxy; repeated: 0
+BridgeMinter: 53 functions, 0 shared with the proxy; repeated: 0
+BridgeVault: 8 functions, 0 shared with the proxy; repeated: 0

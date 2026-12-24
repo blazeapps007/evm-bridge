@@ -1,0 +1,361 @@
+'forge clean' running (wd: /sl/contracts/evm-bridge)
+'forge config --json' running
+'forge build --build-info --deny never --skip ./test/** ./script/** --force' running (wd: /sl/contracts/evm-bridge)
+INFO:Printers:
+IERC1363:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+IERC1967:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+IERC721Errors:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+IERC1155Errors:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+ERC1967Utils:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+IBeacon:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+SafeERC20:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+Address:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+Bytes:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+Errors:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+LowLevelCall:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+Panic:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+ShortStrings:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+StorageSlot:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+Strings:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+ECDSA:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+MessageHashUtils:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+Math:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+SafeCast:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+SignedMath:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+BridgeMinter:
++------------------------------+------------------------------------------+------+--------+---------+
+| Name                         | Type                                     | Slot | Offset | State   |
++------------------------------+------------------------------------------+------+--------+---------+
+| BridgeMinter.vault           | BridgeVault                              | 0    | 0      | Storage |
+| BridgeMinter.svmHub          | address                                  | 1    | 0      | Storage |
+| BridgeMinter.svmCustody      | address                                  | 2    | 0      | Storage |
+| BridgeMinter.svmChainId      | uint64                                   | 2    | 20     | Storage |
+| BridgeMinter.raiseDelay      | uint256                                  | 3    | 0      | Storage |
+| BridgeMinter.unpauseDelay    | uint256                                  | 4    | 0      | Storage |
+| BridgeMinter.upgradeDelay    | uint256                                  | 5    | 0      | Storage |
+| BridgeMinter.setDelay        | uint256                                  | 6    | 0      | Storage |
+| BridgeMinter.domainSeparator | bytes32                                  | 7    | 0      | Storage |
+| BridgeMinter.setNonce        | uint64                                   | 8    | 0      | Storage |
+| BridgeMinter.setBlock        | uint64                                   | 8    | 8      | Storage |
+| BridgeMinter.setCarrier      | address                                  | 9    | 0      | Storage |
+| BridgeMinter.setHash         | bytes32                                  | 10   | 0      | Storage |
+| BridgeMinter.nextSet         | BridgeMinter.NextSet                     | 11   | 0      | Storage |
+| BridgeMinter.paused          | bool                                     | 14   | 0      | Storage |
+| BridgeMinter.pausedAt        | uint64                                   | 14   | 1      | Storage |
+| BridgeMinter.lifted          | uint256                                  | 15   | 0      | Storage |
+| BridgeMinter.nextUpgrade     | BridgeMinter.NextUpgrade                 | 16   | 0      | Storage |
+| BridgeMinter._messengers     | address[]                                | 19   | 0      | Storage |
+| BridgeMinter._messengerIndex | mapping(address => uint256)              | 20   | 0      | Storage |
+| BridgeMinter._assetIds       | uint32[]                                 | 21   | 0      | Storage |
+| BridgeMinter.assets          | mapping(uint32 => BridgeMinter.Asset)    | 22   | 0      | Storage |
+| BridgeMinter._known          | mapping(address => bool)                 | 23   | 0      | Storage |
+| BridgeMinter._knownSvm       | mapping(address => bool)                 | 24   | 0      | Storage |
+| BridgeMinter._net            | mapping(uint32 => RollingNet.Window)     | 25   | 0      | Storage |
+| BridgeMinter._deliveryIndex  | mapping(uint256 => uint256)              | 26   | 0      | Storage |
+| BridgeMinter._deliveries     | BridgeMinter.Delivery[]                  | 27   | 0      | Storage |
+| BridgeMinter._returns        | BridgeMinter.Return[]                    | 28   | 0      | Storage |
+| BridgeMinter.carried         | mapping(uint256 => BridgeMinter.Carried) | 29   | 0      | Storage |
+| BridgeMinter.queued          | mapping(uint256 => BridgeMinter.Queued)  | 30   | 0      | Storage |
+| BridgeMinter.lastNonce       | mapping(bytes32 => uint256)              | 31   | 0      | Storage |
++------------------------------+------------------------------------------+------+--------+---------+
+
+BridgeProxy:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+BridgeVault:
++------------------------+-----------------------------+------+--------+---------+
+| Name                   | Type                        | Slot | Offset | State   |
++------------------------+-----------------------------+------+--------+---------+
+| BridgeVault.controller | address                     | 0    | 0      | Storage |
+| BridgeVault.locked     | mapping(address => uint256) | 1    | 0      | Storage |
++------------------------+-----------------------------+------+--------+---------+
+
+SvmBridgeCustody:
++-----------------------------+-----------------------------------------------+------+--------+---------+
+| Name                        | Type                                          | Slot | Offset | State   |
++-----------------------------+-----------------------------------------------+------+--------+---------+
+| SvmBridgeCustody.gov        | address                                       | 0    | 0      | Storage |
+| SvmBridgeCustody.raiseDelay | uint256                                       | 1    | 0      | Storage |
+| SvmBridgeCustody.controller | address                                       | 2    | 0      | Storage |
+| SvmBridgeCustody.lastId     | uint256                                       | 3    | 0      | Storage |
+| SvmBridgeCustody._assets    | uint32[]                                      | 4    | 0      | Storage |
+| SvmBridgeCustody.unclaimed  | mapping(address => uint256)                   | 5    | 0      | Storage |
+| SvmBridgeCustody.kindOf     | mapping(uint32 => SvmBridgeCustody.AssetKind) | 6    | 0      | Storage |
+| SvmBridgeCustody.tokenOf    | mapping(uint32 => address)                    | 7    | 0      | Storage |
+| SvmBridgeCustody.locked     | mapping(uint32 => uint256)                    | 8    | 0      | Storage |
+| SvmBridgeCustody.fees       | mapping(uint32 => uint256)                    | 9    | 0      | Storage |
+| SvmBridgeCustody._limits    | mapping(uint32 => SvmBridgeCustody.Limits)    | 10   | 0      | Storage |
+| SvmBridgeCustody._net       | mapping(uint32 => RollingNet.Window)          | 11   | 0      | Storage |
++-----------------------------+-----------------------------------------------+------+--------+---------+
+
+IHubSetsOnly:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+SvmBridgeFees:
++-----------------------------+------------------------------------------------+------+--------+---------+
+| Name                        | Type                                           | Slot | Offset | State   |
++-----------------------------+------------------------------------------------+------+--------+---------+
+| SvmBridgeFees.hub           | address                                        | 0    | 0      | Storage |
+| SvmBridgeFees.treasury      | address                                        | 1    | 0      | Storage |
+| SvmBridgeFees.bridgeFeeBps  | uint256                                        | 2    | 0      | Storage |
+| SvmBridgeFees.messengerFee  | uint256                                        | 3    | 0      | Storage |
+| SvmBridgeFees.owed          | mapping(address => mapping(uint32 => uint256)) | 4    | 0      | Storage |
+| SvmBridgeFees.validatorPool | mapping(uint32 => uint256)                     | 5    | 0      | Storage |
+| SvmBridgeFees._payee        | mapping(address => address)                    | 6    | 0      | Storage |
+| SvmBridgeFees.reports       | mapping(address => SvmBridgeFees.Report)       | 7    | 0      | Storage |
++-----------------------------+------------------------------------------------+------+--------+---------+
+
+SvmBridgeHub:
++----------------------------------+------------------------------------------------------------------+------+--------+---------+
+| Name                             | Type                                                             | Slot | Offset | State   |
++----------------------------------+------------------------------------------------------------------+------+--------+---------+
+| SvmBridgeHub.custody             | SvmBridgeCustody                                                 | 0    | 0      | Storage |
+| SvmBridgeHub.sets                | SvmBridgeSets                                                    | 1    | 0      | Storage |
+| SvmBridgeHub.rpcs                | SvmBridgeRpcs                                                    | 2    | 0      | Storage |
+| SvmBridgeHub.tokens              | SvmBridgeTokens                                                  | 3    | 0      | Storage |
+| SvmBridgeHub.feeBook             | SvmBridgeFees                                                    | 4    | 0      | Storage |
+| SvmBridgeHub.votes               | SvmBridgeVotes                                                   | 5    | 0      | Storage |
+| SvmBridgeHub.gov                 | address                                                          | 6    | 0      | Storage |
+| SvmBridgeHub.remoteChainId       | uint64                                                           | 6    | 20     | Storage |
+| SvmBridgeHub.unpauseDelay        | uint256                                                          | 7    | 0      | Storage |
+| SvmBridgeHub.setInterval         | uint256                                                          | 8    | 0      | Storage |
+| SvmBridgeHub.minter              | address                                                          | 9    | 0      | Storage |
+| SvmBridgeHub.paused              | bool                                                             | 9    | 20     | Storage |
+| SvmBridgeHub.retired             | bool                                                             | 9    | 21     | Storage |
+| SvmBridgeHub.pausedAt            | uint64                                                           | 9    | 22     | Storage |
+| SvmBridgeHub.messengerMinBalance | uint256                                                          | 10   | 0      | Storage |
+| SvmBridgeHub._withdrawals        | mapping(uint256 => SvmBridgeHub.Withdrawal)                      | 11   | 0      | Storage |
+| SvmBridgeHub._returns            | mapping(address => mapping(uint256 => SvmBridgeHub.ReturnState)) | 12   | 0      | Storage |
+| SvmBridgeHub._tally              | mapping(bytes32 => SvmBridgeHub.Tally)                           | 13   | 0      | Storage |
+| SvmBridgeHub._sigs               | mapping(bytes32 => mapping(address => BridgeTypes.Sig))          | 14   | 0      | Storage |
+| SvmBridgeHub._setSigned          | mapping(bytes32 => bool)                                         | 15   | 0      | Storage |
+| SvmBridgeHub._messengerList      | address[]                                                        | 16   | 0      | Storage |
+| SvmBridgeHub._messengers         | mapping(address => SvmBridgeHub.MessengerInfo)                   | 17   | 0      | Storage |
++----------------------------------+------------------------------------------------------------------+------+--------+---------+
+
+SvmBridgeRpcs:
++-----------------------+---------------------------------------+------+--------+---------+
+| Name                  | Type                                  | Slot | Offset | State   |
++-----------------------+---------------------------------------+------+--------+---------+
+| SvmBridgeRpcs.hub     | address                               | 0    | 0      | Storage |
+| SvmBridgeRpcs._active | bytes32[]                             | 1    | 0      | Storage |
+| SvmBridgeRpcs._rpcs   | mapping(bytes32 => SvmBridgeRpcs.Rpc) | 2    | 0      | Storage |
++-----------------------+---------------------------------------+------+--------+---------+
+
+SvmBridgeSets:
++-------------------------------+------------------------------------------------+------+--------+---------+
+| Name                          | Type                                           | Slot | Offset | State   |
++-------------------------------+------------------------------------------------+------+--------+---------+
+| SvmBridgeSets.hub             | address                                        | 0    | 0      | Storage |
+| SvmBridgeSets.jailGraceBlocks | uint256                                        | 1    | 0      | Storage |
+| SvmBridgeSets.domainSeparator | bytes32                                        | 2    | 0      | Storage |
+| SvmBridgeSets.activeHash      | bytes32                                        | 3    | 0      | Storage |
+| SvmBridgeSets.pendingHash     | bytes32                                        | 4    | 0      | Storage |
+| SvmBridgeSets.activatedAt     | uint64                                         | 5    | 0      | Storage |
+| SvmBridgeSets._sets           | mapping(bytes32 => SvmBridgeSets.SetData)      | 6    | 0      | Storage |
+| SvmBridgeSets.weightIn        | mapping(bytes32 => mapping(address => uint16)) | 7    | 0      | Storage |
+| SvmBridgeSets.keyOf           | mapping(address => address)                    | 8    | 0      | Storage |
+| SvmBridgeSets.operatorOfKey   | mapping(address => address)                    | 9    | 0      | Storage |
+| SvmBridgeSets.keyNonce        | mapping(address => uint256)                    | 10   | 0      | Storage |
++-------------------------------+------------------------------------------------+------+--------+---------+
+
+IHubSets:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+IActiveWeight:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+SvmBridgeTokens:
++--------------------------------+----------------------------------------------+------+--------+---------+
+| Name                           | Type                                         | Slot | Offset | State   |
++--------------------------------+----------------------------------------------+------+--------+---------+
+| SvmBridgeTokens.hub            | address                                      | 0    | 0      | Storage |
+| SvmBridgeTokens.custody        | SvmBridgeCustody                             | 1    | 0      | Storage |
+| SvmBridgeTokens.remoteChainId  | uint64                                       | 1    | 20     | Storage |
+| SvmBridgeTokens.remoteVault    | address                                      | 2    | 0      | Storage |
+| SvmBridgeTokens._rows          | SvmBridgeTokens.Row[]                        | 3    | 0      | Storage |
+| SvmBridgeTokens._listed        | uint32[]                                     | 4    | 0      | Storage |
+| SvmBridgeTokens._pairs         | mapping(bytes32 => bool)                     | 5    | 0      | Storage |
+| SvmBridgeTokens._isRemoteToken | mapping(address => bool)                     | 6    | 0      | Storage |
+| SvmBridgeTokens._isWrapped     | mapping(address => bool)                     | 7    | 0      | Storage |
+| SvmBridgeTokens.minUsd         | uint256                                      | 8    | 0      | Storage |
+| SvmBridgeTokens.priceRule      | mapping(uint32 => SvmBridgeTokens.PriceRule) | 9    | 0      | Storage |
++--------------------------------+----------------------------------------------+------+--------+---------+
+
+IHubState:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+SvmBridgeVotes:
++-----------------------------+-----------------------------+------+--------+---------+
+| Name                        | Type                        | Slot | Offset | State   |
++-----------------------------+-----------------------------+------+--------+---------+
+| SvmBridgeVotes.hub          | address                     | 0    | 0      | Storage |
+| SvmBridgeVotes.custody      | SvmBridgeCustody            | 1    | 0      | Storage |
+| SvmBridgeVotes.sets         | SvmBridgeSets               | 2    | 0      | Storage |
+| SvmBridgeVotes.rpcs         | SvmBridgeRpcs               | 3    | 0      | Storage |
+| SvmBridgeVotes.tokens       | SvmBridgeTokens             | 4    | 0      | Storage |
+| SvmBridgeVotes.raiseDelay   | uint256                     | 5    | 0      | Storage |
+| SvmBridgeVotes.upgradeDelay | uint256                     | 6    | 0      | Storage |
+| SvmBridgeVotes.pauseNonce   | uint256                     | 7    | 0      | Storage |
+| SvmBridgeVotes.lifted       | uint256                     | 8    | 0      | Storage |
+| SvmBridgeVotes._actions     | SvmBridgeVotes.Action[]     | 9    | 0      | Storage |
+| SvmBridgeVotes._openAction  | mapping(bytes32 => uint256) | 10   | 0      | Storage |
+| SvmBridgeVotes._latest      | mapping(bytes32 => uint256) | 11   | 0      | Storage |
+| SvmBridgeVotes._busyUntil   | mapping(address => uint256) | 12   | 0      | Storage |
++-----------------------------+-----------------------------+------+--------+---------+
+
+WrappedToken:
++-------------------------+-------------------------------------------------+------+--------+---------+
+| Name                    | Type                                            | Slot | Offset | State   |
++-------------------------+-------------------------------------------------+------+--------+---------+
+| ERC20._balances         | mapping(address => uint256)                     | 0    | 0      | Storage |
+| ERC20._allowances       | mapping(address => mapping(address => uint256)) | 1    | 0      | Storage |
+| ERC20._totalSupply      | uint256                                         | 2    | 0      | Storage |
+| ERC20._name             | string                                          | 3    | 0      | Storage |
+| ERC20._symbol           | string                                          | 4    | 0      | Storage |
+| EIP712._nameFallback    | string                                          | 5    | 0      | Storage |
+| EIP712._versionFallback | string                                          | 6    | 0      | Storage |
+| Nonces._nonces          | mapping(address => uint256)                     | 7    | 0      | Storage |
+| WrappedToken.minter     | address                                         | 8    | 0      | Storage |
++-------------------------+-------------------------------------------------+------+--------+---------+
+
+IStaking:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+Apportion:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+BridgeTypes:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+RollingNet:
++------+------+------+--------+-------+
+| Name | Type | Slot | Offset | State |
++------+------+------+--------+-------+
++------+------+------+--------+-------+
+
+INFO:Slither:. analyzed (54 contracts)

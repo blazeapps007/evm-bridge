@@ -1,0 +1,20 @@
+solc_version = "0.8.28"
+evm_version = "cancun" # OpenZeppelin 5.7 needs mcopy; SteemVM, BNB Chain and Sepolia have it
+optimizer = true
+optimizer_runs = 1 # smallest code: the hub is close to the 24 KB limit
+via_ir = true
+fs_permissions = [{ access = "read", path = "../../oracle/evmbridge" }, { access = "read-write", path = "./out" }]
+Compiler run successful with warnings:
+| BridgeMinter     | 21,192           | 21,435            | 3,384              | 27,717              |
+| BridgeProxy      | 1,126            | 1,843             | 23,450             | 47,309              |
+| BridgeTypes      | 3                | 31                | 24,573             | 49,121              |
+| BridgeVault      | 6,868            | 7,111             | 17,708             | 42,041              |
+| Errors           | 3                | 31                | 24,573             | 49,121              |
+| SvmBridgeCustody | 7,045            | 7,288             | 17,531             | 41,864              |
+| SvmBridgeFees    | 5,352            | 5,559             | 19,224             | 43,593              |
+| SvmBridgeHub     | 22,104           | 22,347            | 2,472              | 26,805              |
+| SvmBridgeRpcs    | 4,167            | 4,374             | 20,409             | 44,778              |
+| SvmBridgeSets    | 11,279           | 11,486            | 13,297             | 37,666              |
+| SvmBridgeTokens  | 13,820           | 14,027            | 10,756             | 35,125              |
+| SvmBridgeVotes   | 7,896            | 8,103             | 16,680             | 41,049              |
+| WrappedToken     | 3,387            | 4,942             | 21,189             | 44,210              |

@@ -1,0 +1,12 @@
+# audit2-tools: the image of the first audit plus Aderyn, Semgrep with the Decurity rules, and Mythril.
+# Cyfrin retired Aderyn in November 2026: no release files, and yanked from crates.io. So the last tag is built from its public source.
+FROM rust:1-bookworm AS aderyn
+RUN git clone -q --depth 1 --branch aderyn-v0.6.8 https://github.com/Cyfrin/aderyn /a && git -C /a rev-parse HEAD
+RUN cd /a && CARGO_BUILD_JOBS=2 cargo build --release --locked -p aderyn && cp target/release/aderyn /usr/local/bin/aderyn
+FROM svm-bridge-audit:tools
+RUN apt-get update -qq && apt-get install -y -qq git curl xz-utils build-essential libssl-dev >/dev/null
+RUN python3 -m venv /opt/semgrep && /opt/semgrep/bin/pip install -q semgrep && /opt/semgrep/bin/semgrep --version
+RUN git clone -q --depth 1 https://github.com/Decurity/semgrep-smart-contracts /opt/decurity && git -C /opt/decurity rev-parse HEAD
+RUN python3 -m venv /opt/myth && (/opt/myth/bin/pip install -q "setuptools<80" wheel && /opt/myth/bin/pip install -q mythril && /opt/myth/bin/myth version) || echo NOMYTH
+COPY --from=aderyn /usr/local/bin/aderyn /usr/local/bin/aderyn
+RUN aderyn --version
