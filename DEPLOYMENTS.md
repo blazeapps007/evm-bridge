@@ -5,7 +5,9 @@ no value.
 
 ## BNB testnet (chain ID 97)
 
-The current contracts, with the [audit fixes](audits/2026-12-23-internal/FIXES.md) and the bridge fee (commit `6c5f528`). Deployed and tested on 24 December 2026.
+**One version behind:** these contracts can't be upgraded and have no minimum in dollars. The current code hasn't been deployed here yet.
+
+The contracts have the [audit fixes](audits/2026-12-23-internal/FIXES.md) and the bridge fee (commit `6c5f528`). Deployed and tested on 24 December 2026.
 
 | Contract | Address |
 |---|---|
