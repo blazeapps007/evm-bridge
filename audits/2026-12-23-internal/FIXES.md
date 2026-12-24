@@ -13,7 +13,7 @@
 **Since the report, relayers are called messengers.** A bridge fee and a required messenger fee were added too, in a new contract, `SvmBridgeFees`. That is new code: the
 audit never saw it.
 
-The contracts on BNB testnet and Sepolia in [DEPLOYMENTS.md](../../DEPLOYMENTS.md) are the **old** ones, without the fixes.
+The contracts on BNB testnet in [DEPLOYMENTS.md](../../DEPLOYMENTS.md) have the fixes since 24 December 2026. Those on Sepolia are the **old** ones.
 
 **Where the tests are:** contracts in [`test/Regressions.t.sol`](../../test/Regressions.t.sol), named after the finding
 (`test_H1_…`); what stays as it is in [`test/audit/KnownLimits.t.sol`](../../test/audit/KnownLimits.t.sol); oracle in `oracle/go/evmbridge/audit_test.go` in the
@@ -100,7 +100,21 @@ The first table is about the fixes alone, before the fees were added.
 | Private test network | All three tokens out and back. The 100 SHERPA fee of one transfer was split 25 / 25 / 50 exactly. The oracles agreed on the messenger fee by themselves, a fee vote passed and took effect, and 65 calls by strangers were refused |
 | Takeover drill, repeated | Paused after 36 seconds, the thief's set was gone, and all messengers rejoined by themselves |
 
+### On BNB testnet, 24 December 2026
+
+| Check | Result |
+|---|---|
+| Transfers | 50 STEEM, 5 SBD and 250,000 SHERPA out arrived minus 0.10%, and returns were paid in full. A token from BNB was listed by vote and went both ways |
+| Refusals | A messenger fee that was too low, a second delivery, and 65 calls by strangers, also after the contract was replaced |
+| Votes | A higher cap and a bridge fee of 0.2% took effect after their wait. A stake change led to a new validator set |
+| Pause | 64% of the weight didn't pause it. With all votes in, both sides were paused within 15 seconds |
+| Takeover drill | Paused after 41 seconds, the thief's set was gone. After the operators' vote to reopen, transfers worked again |
+| Replacing `BridgeMinter` by vote | Worked, with transfers both ways through the new one |
+| **Found and fixed in the oracle** | Messengers paid more for gas than the messenger fee brought in: about 0.36 to 0.46 STEEM against 0.215. The fee was worked out from a lower gas price than the one messengers used. Both now use the middle answer of all RPC providers. BNB testnet's providers change their answer often, so a single delivery there can still cost more than its fee |
+
+The theft drill that mints tokens wasn't repeated here.
+
 **Not done yet:** the Echidna and Medusa runs. Their [harness](fuzz) fits the old contracts and must be adapted first. Mutation testing wasn't
-repeated either, nor were tests on BNB testnet and Sepolia.
+repeated either, nor were tests on Sepolia.
 
 An independent audit is still needed before mainnet.

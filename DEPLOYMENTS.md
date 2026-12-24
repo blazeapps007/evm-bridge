@@ -3,23 +3,27 @@
 **Testnets only. There is no mainnet deployment yet**, so any "SteemVM bridge" on BNB Chain mainnet is not ours. The tokens below have
 no value.
 
-Both deployments use the contracts as of commit `b66901b` (OpenZeppelin 5.7.0), **without the [audit fixes](audits/2026-12-23-internal/FIXES.md)**. Current
-contracts and oracles don't work with them. Addresses checked on 23 December 2026.
-
 ## BNB testnet (chain ID 97)
+
+The current contracts, with the [audit fixes](audits/2026-12-23-internal/FIXES.md) and the bridge fee (commit `6c5f528`). Deployed and tested on 24 December 2026.
 
 | Contract | Address |
 |---|---|
-| `BridgeMinter` | [`0x97444BcAec0cb3dB78827b810b802CBB38398740`](https://testnet.bscscan.com/address/0x97444BcAec0cb3dB78827b810b802CBB38398740) |
-| `BridgeVault` | [`0xF51C652D3a3D6f0Ac07238567dB2AB61c042BD7c`](https://testnet.bscscan.com/address/0xF51C652D3a3D6f0Ac07238567dB2AB61c042BD7c) |
-| wSTEEM (SteemVM STEEM) | [`0x2ECFd1Ab6FAAC157Cc88EA92Ef6eA5DBe4638738`](https://testnet.bscscan.com/address/0x2ECFd1Ab6FAAC157Cc88EA92Ef6eA5DBe4638738) |
-| wSBD (SteemVM Steem Backed Dollars) | [`0x02B883D6Dd70CfAb4773a79d9a520fCAbDA5DDB8`](https://testnet.bscscan.com/address/0x02B883D6Dd70CfAb4773a79d9a520fCAbDA5DDB8) |
-| wSHERPA (SteemVM Sherpa) | [`0x4E21dAf7f8180b3D16B081ceBC9E09f6ECBc49bF`](https://testnet.bscscan.com/address/0x4E21dAf7f8180b3D16B081ceBC9E09f6ECBc49bF) |
+| `BridgeMinter` | [`0x5a851b1831145830D9fe60CC2e3bc0299c85676f`](https://testnet.bscscan.com/address/0x5a851b1831145830D9fe60CC2e3bc0299c85676f) |
+| `BridgeVault` | [`0x98F341d722A4dE2800488cDE8389A7e7E61E26CA`](https://testnet.bscscan.com/address/0x98F341d722A4dE2800488cDE8389A7e7E61E26CA) |
+| wSTEEM (SteemVM STEEM) | [`0x496809cd43F151f8330434E4b6af75Ab177E9d02`](https://testnet.bscscan.com/address/0x496809cd43F151f8330434E4b6af75Ab177E9d02) |
+| wSBD (SteemVM Steem Backed Dollars) | [`0x5ca8486347Ad781Ef300D7bC5E1b43E79bfCb306`](https://testnet.bscscan.com/address/0x5ca8486347Ad781Ef300D7bC5E1b43E79bfCb306) |
+| wSHERPA (SteemVM Sherpa) | [`0x8bC2A65Bb263f419ad2896748a7b2ca687Ff6c1E`](https://testnet.bscscan.com/address/0x8bC2A65Bb263f419ad2896748a7b2ca687Ff6c1E) |
 
-This `BridgeMinter` replaced [`0xa737e2afA5C8466a89401e0e7e220829e4eA42D3`](https://testnet.bscscan.com/address/0xa737e2afA5C8466a89401e0e7e220829e4eA42D3)
-in a contract replacement test. The vault and tokens stayed the same.
+This `BridgeMinter` replaced [`0x8cC3E3dcc17eF1d5C2bc3eC296C9Bca8dCc4d882`](https://testnet.bscscan.com/address/0x8cC3E3dcc17eF1d5C2bc3eC296C9Bca8dCc4d882)
+in a contract replacement test. The vault and tokens stayed the same. The `BridgeMinter` on Sepolia below happens to have the same address, but it's an older contract
+on another chain.
+
+**Retired:** the deployment of 23 December, without the fixes (`BridgeMinter` [`0x97444BcAec0cb3dB78827b810b802CBB38398740`](https://testnet.bscscan.com/address/0x97444BcAec0cb3dB78827b810b802CBB38398740)).
 
 ## Ethereum Sepolia (chain ID 11155111)
+
+**Old contracts** (commit `b66901b`), without the audit fixes. Current oracles don't work with them.
 
 | Contract | Address |
 |---|---|
