@@ -106,7 +106,7 @@ The first table is about the fixes alone, before the fees were added.
 | Private test network | All three tokens out and back. The 100 SHERPA fee of one transfer was split 25 / 25 / 50 exactly. The oracles agreed on the messenger fee by themselves, a fee vote passed and took effect, and 65 calls by strangers were refused |
 | Takeover drill, repeated | Paused after 36 seconds, the thief's set was gone, and all messengers rejoined by themselves |
 
-### On BNB testnet, 24 December 2026
+### On BNB testnet, 24 December 2026 (before the contracts were upgradable)
 
 | Check | Result |
 |---|---|

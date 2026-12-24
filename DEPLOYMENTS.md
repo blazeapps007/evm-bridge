@@ -5,23 +5,39 @@ no value.
 
 ## BNB testnet (chain ID 97)
 
-**One version behind:** these contracts can't be upgraded and have no minimum in dollars. The current code hasn't been deployed here yet.
-
-The contracts have the [audit fixes](audits/2026-12-23-internal/FIXES.md) and the bridge fee (commit `6c5f528`). Deployed and tested on 24 December 2026.
+These are the current, upgradable contracts (commit `18073cc`), deployed and tested on 24 December 2026. **Their code is newer than the
+[audit](audits/2026-12-23-internal/).** The waits are shorter than on mainnet: upgrades take 10 minutes here, 48 hours there.
 
 | Contract | Address |
 |---|---|
-| `BridgeMinter` | [`0x5a851b1831145830D9fe60CC2e3bc0299c85676f`](https://testnet.bscscan.com/address/0x5a851b1831145830D9fe60CC2e3bc0299c85676f) |
-| `BridgeVault` | [`0x98F341d722A4dE2800488cDE8389A7e7E61E26CA`](https://testnet.bscscan.com/address/0x98F341d722A4dE2800488cDE8389A7e7E61E26CA) |
-| wSTEEM (SteemVM STEEM) | [`0x496809cd43F151f8330434E4b6af75Ab177E9d02`](https://testnet.bscscan.com/address/0x496809cd43F151f8330434E4b6af75Ab177E9d02) |
-| wSBD (SteemVM Steem Backed Dollars) | [`0x5ca8486347Ad781Ef300D7bC5E1b43E79bfCb306`](https://testnet.bscscan.com/address/0x5ca8486347Ad781Ef300D7bC5E1b43E79bfCb306) |
-| wSHERPA (SteemVM Sherpa) | [`0x8bC2A65Bb263f419ad2896748a7b2ca687Ff6c1E`](https://testnet.bscscan.com/address/0x8bC2A65Bb263f419ad2896748a7b2ca687Ff6c1E) |
+| `BridgeMinter` | [`0x7568969834d7ad42c5ece2E91260790fb230120A`](https://testnet.bscscan.com/address/0x7568969834d7ad42c5ece2E91260790fb230120A) |
+| `BridgeVault` | [`0xED9c880318Da4C9A0C7BcaF225d9489c34750357`](https://testnet.bscscan.com/address/0xED9c880318Da4C9A0C7BcaF225d9489c34750357) |
+| wSTEEM (SteemVM STEEM) | [`0x8A6FaAFb601396F1F2da99d5BCd97CB4d29E16ea`](https://testnet.bscscan.com/address/0x8A6FaAFb601396F1F2da99d5BCd97CB4d29E16ea) |
+| wSBD (SteemVM Steem Backed Dollars) | [`0x8115135fBC865fe69D4e4a96839B16eaEeE0Bb13`](https://testnet.bscscan.com/address/0x8115135fBC865fe69D4e4a96839B16eaEeE0Bb13) |
+| wSHERPA (SteemVM Sherpa) | [`0x6E626634cBfB9858bBC2606d0e13831F7b621982`](https://testnet.bscscan.com/address/0x6E626634cBfB9858bBC2606d0e13831F7b621982) |
 
-This `BridgeMinter` replaced [`0x8cC3E3dcc17eF1d5C2bc3eC296C9Bca8dCc4d882`](https://testnet.bscscan.com/address/0x8cC3E3dcc17eF1d5C2bc3eC296C9Bca8dCc4d882)
-in a contract replacement test. The vault and tokens stayed the same. The `BridgeMinter` on Sepolia below happens to have the same address, but it's an older contract
-on another chain.
+**Tested here, 24 December 2026:**
 
-**Retired:** the deployment of 23 December, without the fixes (`BridgeMinter` [`0x97444BcAec0cb3dB78827b810b802CBB38398740`](https://testnet.bscscan.com/address/0x97444BcAec0cb3dB78827b810b802CBB38398740)).
+| Check | Result |
+|---|---|
+| Minimum of $5 | 100 STEEM, 12 SBD and 31,000 SHERPA refused; 200 STEEM, 20 SBD and 60,000 SHERPA arrived minus the 0.10% fee |
+| Returns | STEEM, SBD and SHERPA paid out on SteemVM in full. A token from BNB, listed by vote, went both ways through the vault |
+| Same transfer delivered twice at once | [One succeeded](https://testnet.bscscan.com/tx/0x3c797f08c5cccff9d4c793b448c241c78be75209dadb6636ca0e1d17c60799ef), [the other was refused](https://testnet.bscscan.com/tx/0x8d99e3d693eeeb89c9a959d25b41882934fbdc9bbdaa2201adee2b60c361c71f) |
+| Calls by strangers | All 84 refused |
+| Upgrades by vote (83% of the weight, 10-minute wait) | `BridgeMinter` and the hub on SteemVM got new code at the same addresses. Nothing in them changed, and transfers both ways worked before, during and after |
+| Validator set update after a stake change | Took effect on both chains, paid for by a messenger |
+| Takeover drill: a thief with 75% of the keys plants [new code](https://testnet.bscscan.com/tx/0xf4cd2e988d8375250fd91f2de8f9f2e8f348e4d7118534701ef15297a06cb2ba) and its own validator set | Paused after 30 seconds; both were deleted |
+| Upgrading while paused | `BridgeVault` got new code by a vote made during that pause. After the bridge reopened, transfers both ways worked |
+
+In the upgrade tests the new code was a second copy of the same code. The drill that mints tokens without backing wasn't run here, because
+it would leave these tokens unbacked. Prices came from a fixed local copy of the CoinGecko answer.
+
+**Retired, don't use:**
+
+- 24 December, with the audit fixes but not upgradable: `BridgeMinter` [`0x5a851b1831145830D9fe60CC2e3bc0299c85676f`](https://testnet.bscscan.com/address/0x5a851b1831145830D9fe60CC2e3bc0299c85676f) and
+  [`0x8cC3E3dcc17eF1d5C2bc3eC296C9Bca8dCc4d882`](https://testnet.bscscan.com/address/0x8cC3E3dcc17eF1d5C2bc3eC296C9Bca8dCc4d882), tokens [`0x496809cd43F151f8330434E4b6af75Ab177E9d02`](https://testnet.bscscan.com/address/0x496809cd43F151f8330434E4b6af75Ab177E9d02) (wSTEEM),
+  [`0x5ca8486347Ad781Ef300D7bC5E1b43E79bfCb306`](https://testnet.bscscan.com/address/0x5ca8486347Ad781Ef300D7bC5E1b43E79bfCb306) (wSBD) and [`0x8bC2A65Bb263f419ad2896748a7b2ca687Ff6c1E`](https://testnet.bscscan.com/address/0x8bC2A65Bb263f419ad2896748a7b2ca687Ff6c1E) (wSHERPA).
+- 23 December, without the fixes: `BridgeMinter` [`0x97444BcAec0cb3dB78827b810b802CBB38398740`](https://testnet.bscscan.com/address/0x97444BcAec0cb3dB78827b810b802CBB38398740).
 
 ## Ethereum Sepolia (chain ID 11155111)
 
