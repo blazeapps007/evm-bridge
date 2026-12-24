@@ -248,8 +248,9 @@ contract CustodyHalmos is Test {
         if (limit >= 0 && amount <= uint256(type(int256).max)) assert(c.netReleased(asset) == net + int256(amount));
     }
 
-    /// STEEM: a lock takes exactly amount + fee, adds both to the books and respects the cap.
-    function check_lockSteem(uint32 asset, address from, uint256 amount, uint256 fee, uint256 value) public {
+    /// STEEM: a lock takes exactly the amount and both fees, adds them to the books and respects the cap.
+    function check_lockSteem(address from, uint256 amount, uint256 bridgeFee, uint256 fee, uint256 value) public {
+        uint32 asset = 0;
         vm.assume(c.kindOf(asset) == SvmBridgeCustody.AssetKind.Steem);
         address ctrl = c.controller();
         vm.assume(ctrl != address(c));
@@ -257,9 +258,9 @@ contract CustodyHalmos is Test {
         vm.deal(address(c), 0);
         (uint256 l, uint256 f, uint256 id) = (c.locked(asset), c.fees(0), c.lastId());
         vm.prank(ctrl);
-        uint256 got = c.lock{value: value}(asset, from, amount, 0, fee);
-        assert(value == amount + fee && amount != 0);
-        assert(c.locked(asset) == l + amount && c.fees(0) == f + fee && c.locked(asset) <= c.capOf(asset));
+        uint256 got = c.lock{value: value}(asset, from, amount, bridgeFee, fee);
+        assert(value == amount + bridgeFee + fee && amount != 0);
+        assert(c.locked(asset) == l + amount && c.fees(0) == f + bridgeFee + fee && c.locked(asset) <= c.capOf(asset));
         assert(got == id + 1 && c.lastId() == got && address(c).balance == value);
     }
 
@@ -369,6 +370,18 @@ contract CustodyFlowHalmos is Test {
         a[1] = address(tok);
         (caps[1], lims[1]) = (cap, lim);
         c = new SvmBridgeCustody(address(this), address(0x60), 48 hours, a, caps, lims);
+    }
+
+    /// The bridge fee of an ERC-20 is taken on top of what's locked, and paying it out can't touch the locked part.
+    function check_tokenFee(uint128 cap, uint128 x, uint128 b, uint256 pay, uint256 more) public {
+        deploy(cap, 0);
+        c.lock(1, USER, x, b, 0);
+        assert(tok.balanceOf(address(c)) == uint256(x) + b && c.locked(1) == x && c.fees(1) == b && c.fees(0) == 0);
+        c.payFee(1, address(0xBEEF), pay);
+        c.payFee(1, address(0xBEEF), more);
+        assert(pay <= b && more <= b - pay && c.locked(1) == x);
+        assert(tok.balanceOf(address(c)) == c.locked(1) + c.fees(1) && c.fees(1) == uint256(b) - pay - more);
+        assert(tok.balanceOf(address(0xBEEF)) == pay + more);
     }
 
     /// lock, release, release of an ERC-20: books and balance agree, and the releases of one day exceed neither what was locked

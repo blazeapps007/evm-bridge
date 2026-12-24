@@ -8,7 +8,10 @@
 |---|---|---|---|---|
 | High | 4 | 4 | 0 | 0 |
 | Medium | 14 | 12 | 1 (M-9) | 1 (M-8) |
-| Low | 15 | 13 | 0 | 2 (L-10, L-11) |
+| Low | 15 | 14 | 0 | 1 (L-10) |
+
+**Since the report, relayers are called messengers.** A bridge fee and a required messenger fee were added too, in a new contract, `SvmBridgeFees`. That is new code: the
+audit never saw it.
 
 The contracts on BNB testnet and Sepolia in [DEPLOYMENTS.md](../../DEPLOYMENTS.md) are the **old** ones, without the fixes.
 
@@ -23,7 +26,7 @@ SteemVM repository.
 | H-1 | A payout gives the recipient 100,000 gas and no more, and ignores what it answers. If that fails, the STEEM stays in custody until the recipient calls `claim(to)`; the return counts as paid, so nobody tries again. The oracle also has a gas ceiling, stops after three failed payouts of one return (then once a day), and keeps 0.1 STEEM for pause votes |
 | H-2 | Votes moved to a new contract, `SvmBridgeVotes`. What validators sign contains the time of the proposal, and BNB checks that instead of counting numbers, so junk votes there have no effect. Ten proposals per validator, then one every 2.4 hours; pausing and unpausing are always possible |
 | H-3 | An unpause names the pause it lifts. An older unpause vote no longer blocks a new one, so pausing twice can always be undone |
-| H-4 | A new validator set waits on BNB before it counts (6 hours suggested), and a pause deletes it. Any key in the current set may carry a pause, so thieves can't stop it by emptying the relayer list. Oracles raise the alarm when BNB shows a set SteemVM never made. A relayer removed by thieves can leave and join again |
+| H-4 | A new validator set waits on BNB before it counts (6 hours suggested), and a pause deletes it. Any key in the current set may carry a pause, so thieves can't stop it by emptying the messenger list. Oracles raise the alarm when BNB shows a set SteemVM never made. A messenger removed by thieves can leave and join again |
 
 ## Medium
 
@@ -32,7 +35,7 @@ SteemVM repository.
 | M-1 | Fixed | An unpause ends every earlier pause vote. The oracle compares the pause state of both chains and votes again if needed |
 | M-2 | Fixed | A vote is proposed first and signed afterwards, so nobody has to guess its number |
 | M-3 | Fixed | The RPC list holds only addresses in use. Recording one doesn't change it |
-| M-4 | Fixed | Relayer changes earn nothing and count towards the ten proposals |
+| M-4 | Fixed | Messenger changes earn nothing and count towards the ten proposals |
 | M-5 | Fixed | Set updates work while paused |
 | M-6 | Fixed | Oracles sign a set if no weight differs by more than 50 points from their own result |
 | M-7 | Fixed | A pause ends every raise proposed before it, on both chains, and none starts during a pause |
@@ -41,23 +44,23 @@ SteemVM repository.
 | M-10 | Fixed | The new contract must have been deployed to replace this one, with the same vault, hub, custody and chain. A waiting migration can be cancelled by a vote. The operator command refuses a wrong address too |
 | M-11 | Fixed | BNB refuses a vote dated more than an hour in the future, so numbers can't be pushed out of reach |
 | M-12 | Fixed | The oracle checks how old its node's latest block is, and an alarm needs three readings in a row |
-| M-13 | Fixed | The alarm check comes first, reads go in batches, and proposals are limited. Transfers without a fee are still accepted (L-11) |
+| M-13 | Fixed | The alarm check comes first, reads go in batches, and proposals are limited. Every transfer now has to pay a fee (L-11) |
 | M-14 | Fixed | The old contract refuses set updates once the migration is over |
 
 ## Low
 
 | ID | State | What changed |
 |---|---|---|
-| L-1 | Fixed | Any key in the current validator set may carry a pause, not only relayers. Strangers still can't |
+| L-1 | Fixed | Any key in the current validator set may carry a pause, not only messengers. Strangers still can't |
 | L-2 | Fixed | A migration takes over the pause and today's net flow. Waiting raises end and need a new vote |
 | L-3 | Fixed | Amounts above 2^128 - 1 are refused |
 | L-4, L-5 | Fixed | On BNB a signed pause works for 2 days, anything else for 14 |
 | L-6 | Fixed | At most 50 tokens. A test migrates all of them in one transaction |
 | L-7 | Fixed | The oracle's gas margin is lower and capped at the limit per transaction. Storage was not repacked: test this again before the bridge has 70 or more validators |
-| L-8 | Fixed | A relayer may carry its own removal |
+| L-8 | Fixed | A messenger may carry its own removal |
 | L-9 | Fixed | Only the operator address can change where fees go |
 | L-10 | **Not changed** | A transfer of exactly the full daily limit still needs a day without other transfers |
-| L-11 | **Not changed** | Transfers without a fee still fill the cap. It takes funds for the whole cap. A minimum fee is the team's decision |
+| L-11 | Fixed | A transfer that doesn't pay for its delivery is refused, and every transfer pays 0.10%. Tests: [`test/Fees.t.sol`](../../test/Fees.t.sol) |
 | L-12 | Fixed | A new set can confirm itself only if the set before it signed it with 75% |
 | L-13 | Fixed | As H-3 |
 | L-14 | Fixed | The grace period starts in the block of the jailing |
@@ -65,13 +68,15 @@ SteemVM repository.
 
 ## Informational
 
-- **Fixed:** I-9 (constructors check their settings), I-13 (after a migration a waiting set is signed again; relayer votes get more signatures if
+- **Fixed:** I-9 (constructors check their settings), I-13 (after a migration a waiting set is signed again; messenger votes get more signatures if
   BNB still needs them), and the comment in I-14.
-- **Better:** I-2. The hub now has 3,484 bytes free. `BridgeMinter` is the tight one, with 888. I-7: a minimum above the daily limit is refused; a limit of 0 isn't.
+- **Better:** I-2. The hub now has 3,026 bytes free. `BridgeMinter` is the tight one, with 888. I-7: a minimum above the daily limit is refused; a limit of 0 isn't.
 - **Checked again:** I-1, see below.
 - **Not changed:** I-3 to I-6, I-8, I-10 to I-12, and the library check in I-14.
 
 ## How the fixes were checked
+
+The first table is about the fixes alone, before the fees were added.
 
 | Check | Result |
 |---|---|
@@ -81,8 +86,19 @@ SteemVM repository.
 | Slither | 114 results, of the same kinds as before. The four new reentrancy notes concern calls between the bridge's own contracts |
 | Compiler settings (I-1) | All 218 tests also pass without the optimizer and with solc 0.8.39 |
 | Oracle tests | Pass, also with Go's race detector |
-| Theft drill on a private test network | A thief with the keys of 4 of 5 validators removed the other relayers and queued its own set. After 34 seconds the bridge was paused and that set was gone. Later the removed relayers rejoined by themselves. In a second drill the thief minted 4,000 wSTEEM, within the 5,000 daily limit, before the pause at 32 seconds |
+| Theft drill on a private test network | A thief with the keys of 4 of 5 validators removed the other messengers and queued its own set. After 34 seconds the bridge was paused and that set was gone. Later the removed messengers rejoined by themselves. In a second drill the thief minted 4,000 wSTEEM, within the 5,000 daily limit, before the pause at 32 seconds |
 | Also on that network | Transfers both ways for all three tokens, a stake change, a raised limit, pause and unpause, 54 calls by strangers (all refused), a migration cancelled while it waited, a vote for a wrong address (refused by BNB's contract), and a completed migration with transfers after it |
+
+### Again with the fees
+
+| Check | Result |
+|---|---|
+| Contract tests | 236 pass, also without the optimizer and with solc 0.8.39 |
+| Random runs with a 0.10% bridge fee and a 0.4 STEEM messenger fee | 300 runs of 150 steps: no rule broken, and the fees in custody always equal what is owed |
+| Halmos | Custody's 15 proofs pass, now with any bridge fee; one is new (paying fees can't touch locked tokens). `BridgeMinter` has the same logic as before, so its proofs weren't repeated |
+| Slither | 121 results; the 7 new ones are harmless patterns (time comparisons, variables that start at zero) |
+| Private test network | All three tokens out and back. The 100 SHERPA fee of one transfer was split 25 / 25 / 50 exactly. The oracles agreed on the messenger fee by themselves, a fee vote passed and took effect, and 65 calls by strangers were refused |
+| Takeover drill, repeated | Paused after 36 seconds, the thief's set was gone, and all messengers rejoined by themselves |
 
 **Not done yet:** the Echidna and Medusa runs. Their [harness](fuzz) fits the old contracts and must be adapted first. Mutation testing wasn't
 repeated either, nor were tests on BNB testnet and Sepolia.

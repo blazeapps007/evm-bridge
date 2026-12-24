@@ -8,15 +8,27 @@ Medium problems. All 4 High and 12 Medium ones are [fixed](audits/2026-12-23-int
 
 | Contract | Chain | Job |
 |---|---|---|
-| `SvmBridgeCustody` | SteemVM | Holds the locked tokens and relay fees |
-| `SvmBridgeHub` | SteemVM | Transfers, confirmations, signatures and relayers |
+| `SvmBridgeCustody` | SteemVM | Holds the locked tokens and the fees |
+| `SvmBridgeHub` | SteemVM | Transfers, confirmations, signatures and messengers |
 | `SvmBridgeVotes` | SteemVM | Proposals, and which votes still count |
 | `SvmBridgeTokens` | SteemVM | The list of tokens validators have approved |
+| `SvmBridgeFees` | SteemVM | What sending costs, and who is owed what |
 | `SvmBridgeSets` | SteemVM | Validator keys and weights |
 | `SvmBridgeRpcs` | SteemVM | The BNB Chain nodes the oracles read |
 | `BridgeMinter` | BNB Chain | Checks signatures, mints and burns |
 | `BridgeVault` | BNB Chain | Holds locked tokens that come from BNB Chain |
 | `WrappedToken` | Both | A bridged token, such as wSTEEM |
+
+A **messenger** is a validator that carries signed messages from SteemVM to BNB Chain. The audit report still calls it a relayer.
+
+## Fees
+
+Coming from BNB Chain is free. Going there costs:
+
+- **Bridge fee:** 0.10% of the amount, in the same token. 25% goes to the treasury, 25% to the validators by weight, 50% to the messenger that delivers.
+- **Messenger fee:** the gas on BNB Chain plus 10%, paid in STEEM in the same transaction. Validators report the cost, and the middle report counts.
+
+The fee contract and these changes were written after the audit.
 
 The full design is in `docs/evm-bridge/SPEC.md` in the SteemVM repository.
 

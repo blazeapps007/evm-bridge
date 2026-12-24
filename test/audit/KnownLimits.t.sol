@@ -69,18 +69,4 @@ contract KnownLimitsTest is BaseTest {
         vm.warp(block.timestamp + 25 hours);
         deliver(id);
     }
-
-    /// L-11: transfers without a fee are accepted, and count towards the cap although no messenger has to take them.
-    function test_L11_transfersWithoutFeeFillTheCap() public {
-        uint256 id;
-        for (uint256 i; i < 5; ++i) {
-            id = outSteem(alice, bob, 5_000 * ONE, 0);
-        }
-        vm.deal(bob, 100 * ONE);
-        vm.expectRevert(SvmBridgeCustody.CapExceeded.selector);
-        vm.prank(bob);
-        hub.bridgeOut{value: 11 * ONE}(T.STEEM, bob, 10 * ONE, ONE);
-        signWithdrawal(id, who(0, 1, 2)); // a messenger that takes it, for nothing, frees nothing until it comes back
-        deliver(id);
-    }
 }
