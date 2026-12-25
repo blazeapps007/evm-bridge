@@ -40,13 +40,13 @@ contract MissingListsTest is BaseTest {
 
     function test_setDataIsComplete() public {
         SvmBridgeSets.SetData memory d = sets.getSet(sets.activeHash());
-        assertEq(d.nonce, 1);
+        assertEq(d.nonce, setNo(1));
         assertEq(d.height, block.number);
         assertEq(d.createdAt, 1_800_000_000);
         assertEq(sets.activatedAt(), 1_800_000_000);
         assertEq(sets.lastChange(), 1_800_000_000);
         assertEq(sets.pendingHash(), 0);
-        assertEq(sets.nonceOf(sets.activeHash()), 1);
+        assertEq(sets.nonceOf(sets.activeHash()), setNo(1));
         for (uint256 i; i < d.signers.length; ++i) {
             assertEq(sets.operatorOf(d.signers[i]), d.operators[i]);
             assertEq(sets.keyOf(d.operators[i]), d.signers[i]);
@@ -68,7 +68,7 @@ contract MissingListsTest is BaseTest {
         hub.startSetUpdate();
         assertEq(sets.lastChange(), block.timestamp);
         d = sets.getSet(sets.pendingHash());
-        assertEq(d.nonce, 2);
+        assertEq(d.nonce, setNo(2));
     }
 
     function test_pendingOnlyMembersCanSignToo() public {

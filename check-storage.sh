@@ -13,6 +13,20 @@ const save = process.argv[2] === "--save";
 const names = ["SvmBridgeHub", "SvmBridgeCustody", "SvmBridgeVotes", "SvmBridgeSets", "SvmBridgeRpcs", "SvmBridgeTokens",
   "SvmBridgeFees", "BridgeMinter", "BridgeVault"];
 let bad = 0;
+// Whether `now` is `old`, except for new fields at the end of a struct that didn't grow. Those use bytes that were free
+// and zero until now, and nothing moves. The struct's size stands before its fields, so it's compared first.
+const fits = (old, now) => {
+  let j = 0;
+  for (let i = 0; i < old.length; i++, j++) {
+    if (old[i] === now[j]) continue;
+    if (old[i] !== "}" || !now.startsWith("; ", j)) return false;
+    for (let depth = 0; depth || now[j] !== "}"; j++) {
+      if (j >= now.length) return false;
+      depth += now[j] === "{" ? 1 : now[j] === "}" ? -1 : 0;
+    }
+  }
+  return j === now.length;
+};
 for (const n of names) {
   const l = JSON.parse(fs.readFileSync(`out/${n}.sol/${n}.json`, "utf8")).storageLayout;
   if (!l) throw new Error(`${n}: no storage layout in out/. Run ./forge.sh build first.`);
@@ -35,11 +49,14 @@ for (const n of names) {
     continue;
   }
   const old = fs.readFileSync(file, "utf8").trim().split(/\r?\n/);
-  const at = old.findIndex((x, i) => x !== now[i]);
+  const at = old.findIndex((x, i) => !now[i] || !fits(x, now[i]));
   if (at >= 0) {
     bad++;
     console.log(`${n}: CHANGED\n  was ${old[at]}\n  is  ${now[at] || "(gone)"}`);
-  } else console.log(`${n}: ok${now.length > old.length ? `, ${now.length - old.length} new at the end` : ""}`);
+  } else {
+    const inside = old.filter((x, i) => x !== now[i]).map((x) => x.split(" ")[1]);
+    console.log(`${n}: ok${now.length > old.length ? `, ${now.length - old.length} new at the end` : ""}${inside.length ? `, new in free bytes of ${inside.join(", ")}` : ""}`);
+  }
 }
 
 // What the numbers and keys in storage mean. The compiler's layout doesn't show a changed order of an enum, for example.

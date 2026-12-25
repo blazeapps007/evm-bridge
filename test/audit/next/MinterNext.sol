@@ -73,6 +73,7 @@ contract MinterNext is Upgradable, ReentrancyGuard {
         uint64 nonce;
         uint64 readyAt; // 0 = nothing waiting
         address carrier;
+        uint8 level; // 1 signed by two thirds, 2 by 75%, 3 by 90%
     }
 
     struct NextUpgrade {
@@ -108,7 +109,7 @@ contract MinterNext is Upgradable, ReentrancyGuard {
 
     /// @dev How far SteemVM's clock may be ahead of this chain's.
     uint256 internal constant CLOCK_SKEW = 1 hours;
-    /// @dev How long a signed action works, counted from its proposal on SteemVM.
+    /// @dev How long a signed action or validator set works, counted from its proposal on SteemVM.
     uint256 internal constant ACTION_LIFETIME = 14 days;
     /// @dev A pause nobody carried must not surprise anyone after the bridge was unpaused, which takes 48 hours.
     uint256 internal constant PAUSE_LIFETIME = 2 days;
@@ -155,10 +156,6 @@ contract MinterNext is Upgradable, ReentrancyGuard {
 
     function onUpgrade() external override reinitializer(2) {
         maxAge = 365 days;
-    }
-
-    function bridgeRelease() external pure override returns (uint256) {
-        return 2;
     }
 
     function deliverNext(uint256 id, uint32 asset, address to, uint256 amount, uint64 createdAt, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)
@@ -247,6 +244,10 @@ contract MinterNext is Upgradable, ReentrancyGuard {
         return "minter";
     }
 
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 3;
+    }
+
     // ------------------------------------------------------------------ users
 
     /// @notice Burns the caller's own wrapped tokens. The validators then release the same amount to
@@ -296,7 +297,9 @@ contract MinterNext is Upgradable, ReentrancyGuard {
         if (delivered(id)) revert AlreadyDelivered();
         if (paused) revert IsPaused();
         if (amount == 0) revert BadAmount();
-        _verify(h, set, sigs, BridgeTypes.THRESHOLD);
+        _verify(
+            h, set, sigs, BridgeTypes.THRESHOLD, BridgeTypes.THRESHOLD
+        );
         Asset storage a = _asset(asset);
         if (!a.home && WrappedToken(a.token).totalSupply() + amount > a.cap) revert CapExceeded();
         _net[asset].add(int256(amount));
@@ -308,21 +311,33 @@ contract MinterNext is Upgradable, ReentrancyGuard {
         emit Delivered(id, asset, to, amount, msg.sender);
     }
 
-    /// @notice Queues the next validator set, signed by the current one. It takes effect with `applySet` after
-    /// `setDelay`; until then a pause cancels it. So stolen keys can't shut the validators out at once. Works
-    /// while paused, so that stolen keys can be replaced. The first one queued stays until then.
+    /// @notice Queues the next validator set, signed by the current one. It takes effect with `applySet` after a wait,
+    /// so stolen keys can't shut the validators out at once. Works while paused, so that stolen keys can be replaced.
+    /// 75% of the weight: after `setDelay`, and a pause cancels it.
+    /// 90%: the same, but it survives a pause. A thief with less can't keep deleting the owners' new set.
+    /// Two thirds: after 28 days, and a pause cancels it. So a quarter that is gone for good can't lock the bridge.
+    /// Only a set with more weight behind it takes the place of the one that waits, or with 90% also a newer one.
     function updateValidatorSet(
         BridgeTypes.ValidatorSet calldata next,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs
     ) external onlyMessenger {
-        if (nextSet.readyAt != 0) revert AlreadyQueued();
-        if (next.nonce != setNonce + 1) revert StaleNonce();
+        if (uint32(next.nonce) != uint32(setNonce) + 1) revert StaleNonce();
+        _checkAge(next.nonce, ACTION_LIFETIME);
         _checkSet(next);
-        _verify(BridgeTypes.hashSetStruct(next), set, sigs, BridgeTypes.THRESHOLD);
-        nextSet =
-            NextSet(BridgeTypes.setHash(next), next.nonce, uint64(block.timestamp + setDelay), msg.sender);
-        emit ValidatorSetQueued(next.nonce, nextSet.hash, nextSet.readyAt, msg.sender);
+        uint256 weight = _verify(
+            BridgeTypes.hashSetStruct(next), set, sigs, BridgeTypes.SLOW_SET_THRESHOLD, BridgeTypes.FAST_UNPAUSE_THRESHOLD
+        );
+        NextSet memory old = nextSet;
+        uint8 level = weight >= BridgeTypes.FAST_UNPAUSE_THRESHOLD ? 3 : weight >= BridgeTypes.THRESHOLD ? 2 : 1;
+        if (level <= old.level && (level < 3 || next.nonce <= old.nonce)) revert AlreadyQueued();
+        uint256 wait = setDelay;
+        if (level == 1 && wait < BridgeTypes.slowSetWait()) wait = BridgeTypes.slowSetWait();
+        bytes32 h = BridgeTypes.setHash(next);
+        uint64 readyAt = uint64(block.timestamp + wait);
+        if (h == old.hash && old.readyAt < readyAt) readyAt = old.readyAt; // more signatures don't restart its wait
+        nextSet = NextSet(h, next.nonce, readyAt, msg.sender, level);
+        emit ValidatorSetQueued(next.nonce, h, readyAt, msg.sender);
     }
 
     /// @notice Puts the queued validator set into effect once its wait is over.
@@ -463,8 +478,8 @@ contract MinterNext is Upgradable, ReentrancyGuard {
         }
     }
 
-    /// @notice 67% of the weight stops the bridge at once and cancels a waiting validator set or upgrade. Pausing again
-    /// restarts the unpause wait. Any key in the validator set may carry this too: whoever steals 75% of the
+    /// @notice 67% of the weight stops the bridge at once. It cancels a waiting upgrade, and a waiting validator set
+    /// unless 90% signed that. Pausing again restarts the unpause wait. Any key in the validator set may carry this too: whoever steals 75% of the
     /// keys could otherwise empty the messenger list first.
     function pause(uint256 nonce, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs) external {
         bool allowed = isMessenger(msg.sender);
@@ -474,7 +489,7 @@ contract MinterNext is Upgradable, ReentrancyGuard {
         if (!allowed) revert OnlyMessenger();
         if (nonce <= lifted) revert StaleNonce();
         _action(nonce, BridgeTypes.PAUSE, address(0), 0, set, sigs, BridgeTypes.PAUSE_THRESHOLD);
-        delete nextSet;
+        if (nextSet.level < 3) delete nextSet;
         delete nextUpgrade;
         paused = true;
         pausedAt = uint64(block.timestamp);
@@ -705,28 +720,32 @@ contract MinterNext is Upgradable, ReentrancyGuard {
     ) private {
         // A nonce contains the time of the proposal. One from the future is refused, so nobody can block a
         // group for good. How many votes SteemVM has seen doesn't matter here.
-        uint256 time = BridgeTypes.timeOf(nonce);
-        if (
-            time > block.timestamp + CLOCK_SKEW
-                || block.timestamp > time + (kind == BridgeTypes.PAUSE ? PAUSE_LIFETIME : ACTION_LIFETIME)
-        ) revert Expired();
+        _checkAge(nonce, kind == BridgeTypes.PAUSE ? PAUSE_LIFETIME : ACTION_LIFETIME);
         bytes32 group = _group(kind, target);
         if (nonce <= lastNonce[group]) revert StaleNonce();
         bytes32 h = BridgeTypes.hashAction(nonce, kind, target, value);
-        _verify(h, set, sigs, need);
+        _verify(h, set, sigs, need, need);
         lastNonce[group] = nonce;
         carried[nonce] = Carried(msg.sender, uint64(block.number), h);
         emit ActionCarried(nonce, kind, target, value, msg.sender);
     }
 
+    /// @dev Something signed on SteemVM contains the time it was made there.
+    function _checkAge(uint256 nonce, uint256 lifetime) private view {
+        uint256 time = BridgeTypes.timeOf(nonce);
+        if (time > block.timestamp + CLOCK_SKEW || block.timestamp > time + lifetime) revert Expired();
+    }
+
+    /// @dev Counts signatures until they reach `most`, and refuses less than `need`.
     function _verify(
         bytes32 structHash,
         BridgeTypes.ValidatorSet calldata set,
         BridgeTypes.Sig[] calldata sigs,
-        uint256 need
-    ) private view {
+        uint256 need,
+        uint256 most
+    ) private view returns (uint256 weight) {
         if (BridgeTypes.setHash(set) != setHash) revert WrongSet();
-        uint256 weight = _weigh(structHash, set, sigs, need);
+        weight = _weigh(structHash, set, sigs, most);
         if (weight < need) revert NotEnoughWeight(weight, need);
     }
 

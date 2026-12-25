@@ -310,7 +310,7 @@ contract QueueHalmos is Test {
     }
 
     function sameSet(Start memory x) internal view {
-        (bytes32 h,, uint64 at_,) = m.nextSet();
+        (bytes32 h,, uint64 at_,,) = m.nextSet();
         assert(h == x.s.hash && at_ == x.s.readyAt);
     }
 
@@ -342,7 +342,7 @@ contract QueueHalmos is Test {
     }
 
     function nothingWaits() internal view {
-        (bytes32 h,, uint64 at_,) = m.nextSet();
+        (bytes32 h,, uint64 at_,,) = m.nextSet();
         (,, uint64 uAt, address c) = queuedUpgrade();
         assert(h == 0 && at_ == 0 && uAt == 0 && c == address(0));
     }
@@ -385,7 +385,7 @@ contract QueueHalmos is Test {
         assert(ok == (x.s.readyAt != 0 && x.time >= x.s.readyAt));
         assert(m.setHash() == (ok ? x.s.hash : old) && m.setNonce() == (ok ? x.s.nonce : 7));
         if (!ok) return;
-        (,, uint64 at_,) = m.nextSet();
+        (,, uint64 at_,,) = m.nextSet();
         assert(at_ == 0);
         vm.prank(MSGR);
         (bool again,) = address(m).call(abi.encodeCall(m.applySet, ()));
@@ -402,7 +402,7 @@ contract QueueHalmos is Test {
         vm.prank(MSGR);
         m.updateValidatorSet(b, set, sig(0, g.v, g.r, g.s));
         assert(x.s.readyAt == 0 && n == 8);
-        (bytes32 h, uint64 qn, uint64 at_, address by) = m.nextSet();
+        (bytes32 h, uint64 qn, uint64 at_, address by,) = m.nextSet();
         assert(h == T.setHash(b) && qn == 8 && at_ == uint256(x.time) + SETS && by == MSGR);
         assert(m.setHash() == T.setHash(set) && m.setNonce() == 7);
     }
@@ -500,7 +500,7 @@ contract QueueHalmos is Test {
         (bool ok,) = address(m).call(data);
         assert(!ok || f > 2);
         (uint256 qn,, uint64 at_,) = queuedUpgrade();
-        (bytes32 h,, uint64 sAt,) = m.nextSet();
+        (bytes32 h,, uint64 sAt,,) = m.nextSet();
         assert(qn == x.u.nonce && at_ == x.u.readyAt && h == x.s.hash && sAt == x.s.readyAt);
     }
 }

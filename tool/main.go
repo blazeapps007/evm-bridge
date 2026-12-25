@@ -1462,7 +1462,7 @@ func (t *tool) takeover() error {
 			return fmt.Errorf("removing %s: %w", r, err)
 		}
 	}
-	next := evmbridge.ValidatorSet{Nonce: v.Active.Nonce + 1, Signers: []common.Address{crypto.PubkeyToAddress(key(t.keys.Stranger).PublicKey)}, Weights: []uint16{10000}}
+	next := evmbridge.ValidatorSet{Nonce: uint64(time.Now().Unix())<<32 | uint64(uint32(v.Active.Nonce)+1), Signers: []common.Address{crypto.PubkeyToAddress(key(t.keys.Stranger).PublicKey)}, Weights: []uint16{10000}}
 	sigs, err := t.stolen(set, evmbridge.Digest(v.Domain, evmbridge.HashSet(next)))
 	if err != nil {
 		return err

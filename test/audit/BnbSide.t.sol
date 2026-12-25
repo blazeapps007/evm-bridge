@@ -66,8 +66,8 @@ contract BnbSideTest is BaseTest {
     // ------------------------------------------------------------------ BNB-01
 
     /// SPEC 3.1: "Set updates work while paused, so stolen bridge keys can be replaced." Keys with 6700 weight, which
-    /// can't mint anything, stop that for good: each pause deletes the waiting set, and signing one costs nothing.
-    function test_BNB01_stolenPauseKeysStopKeyRotationForever() public {
+    /// can't mint anything, stopped that for good: each pause deleted the waiting set. One that 90% signed now stays.
+    function test_BNB01_stolenPauseKeysCantStopKeyRotation() public {
         address[] memory thief = stolen();
         T.ValidatorSet memory cur = activeSet();
         address[] memory everyone = cur.signers;
@@ -80,24 +80,27 @@ contract BnbSideTest is BaseTest {
         T.ValidatorSet memory next = setOf(sets.pendingHash());
         T.Sig[] memory s = raw(cur, T.hashSetStruct(next), everyone); // every validator signs
         bytes32 before = minter.setHash();
-        uint256 start = vm.getBlockTimestamp();
-        for (uint256 i; i < 120; ++i) { // 30 days
-            vm.prank(messenger);
-            minter.updateValidatorSet(next, cur, s);
-            vm.warp(vm.getBlockTimestamp() + 6 hours - 1);
-            thiefPauses(thief, stamp(1000 + i)); // never voted on SteemVM, sent from a stolen key
-            vm.warp(vm.getBlockTimestamp() + 1);
+        // With only 75% of the signatures, a pause still deletes it.
+        T.Sig[] memory few = new T.Sig[](4);
+        uint256 n;
+        for (uint256 i; i < 5; ++i) {
+            if (cur.signers[i] != thief[0]) few[n++] = s[i];
+        }
+        vm.prank(messenger);
+        minter.updateValidatorSet(next, cur, few);
+        thiefPauses(thief, stamp(999)); // never voted on SteemVM, sent from a stolen key
+        assertEq(minter.snapshot(1, 0, 1, new uint256[](0)).nextSet.readyAt, 0);
+        vm.prank(messenger);
+        minter.updateValidatorSet(next, cur, s);
+        for (uint256 i; i < 6; ++i) {
+            thiefPauses(thief, stamp(1000 + i));
             vm.expectRevert(BridgeMinter.NotReady.selector);
             vm.prank(messenger);
             minter.applySet();
+            vm.warp(vm.getBlockTimestamp() + 1 hours);
         }
         assertEq(minter.setHash(), before);
         assertTrue(minter.paused());
-        assertEq(vm.getBlockTimestamp(), start + 30 days);
-        // Control: with nobody pausing, the same set takes effect after the same wait.
-        vm.prank(messenger);
-        minter.updateValidatorSet(next, cur, s);
-        vm.warp(vm.getBlockTimestamp() + 6 hours);
         vm.prank(messenger);
         minter.applySet();
         assertEq(minter.setHash(), T.setHash(next));
@@ -107,7 +110,7 @@ contract BnbSideTest is BaseTest {
     function test_BNB01_stolenPauseKeysStopRepairsToo() public {
         address[] memory thief = stolen();
         T.ValidatorSet memory cur = activeSet();
-        address code = release("Minter", 2);
+        address code = release("Minter", 3);
         for (uint256 i = 1; i < 10; ++i) {
             thiefPauses(thief, stamp(1000 + i));
             vm.warp(vm.getBlockTimestamp() + 1);
@@ -141,8 +144,9 @@ contract BnbSideTest is BaseTest {
         assertFalse(minter.paused());
     }
 
-    /// With 7500 the thief can also take the only place in the queue, and keep honest messengers off the list.
-    function test_BNB01_thiefsSetTakesThePlaceInTheQueue() public {
+    /// With 7500 the thief could also take the only place in the queue, and keep honest messengers off the list. The
+    /// owners' set, signed by 90%, takes that place back.
+    function test_BNB01_ownersSetTakesThePlaceInTheQueue() public {
         address me = makeAddr("thief");
         T.ValidatorSet memory cur = activeSet();
         address[] memory keys = new address[](3);
@@ -155,7 +159,7 @@ contract BnbSideTest is BaseTest {
         vm.prank(me);
         minter.removeMessenger(ahead, messenger, cur, s);
         thiefPauses(cur.signers, stamp(5)); // the validators pause
-        T.ValidatorSet memory own = T.ValidatorSet(2, new address[](1), new uint16[](1));
+        T.ValidatorSet memory own = T.ValidatorSet(setNo(2), new address[](1), new uint16[](1));
         (own.signers[0], own.weights[0]) = (me, 10_000);
         s = raw(cur, T.hashSetStruct(own), keys);
         vm.prank(me);
@@ -166,17 +170,21 @@ contract BnbSideTest is BaseTest {
         vm.expectRevert(BridgeMinter.StaleNonce.selector);
         vm.prank(messenger);
         minter.addMessenger(nonce, messenger, cur, s);
-        // Later it comes back, but the queue is taken.
+        // Later it comes back, and brings the owners' set.
         vm.warp(vm.getBlockTimestamp() + 2 hours);
         nonce = stamp(7);
         s = raw(cur, T.hashAction(nonce, T.ADD_MESSENGER, messenger, 0), cur.signers);
         vm.prank(messenger);
         minter.addMessenger(nonce, messenger, cur, s);
-        T.ValidatorSet memory good = T.ValidatorSet(2, cur.signers, cur.weights);
+        T.ValidatorSet memory good = T.ValidatorSet(setNo(2), cur.signers, cur.weights);
         s = raw(cur, T.hashSetStruct(good), cur.signers);
-        vm.expectRevert(BridgeMinter.AlreadyQueued.selector);
         vm.prank(messenger);
         minter.updateValidatorSet(good, cur, s);
+        assertEq(minter.snapshot(1, 0, 1, new uint256[](0)).nextSet.hash, T.setHash(good));
+        s = raw(cur, T.hashSetStruct(own), keys);
+        vm.expectRevert(BridgeMinter.AlreadyQueued.selector);
+        vm.prank(me);
+        minter.updateValidatorSet(own, cur, s);
     }
 
     // ------------------------------------------------------------------ BNB-02
@@ -186,7 +194,7 @@ contract BnbSideTest is BaseTest {
     function test_BNB02_deadVoteIsReplacedAfterADay() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         vm.warp(vm.getBlockTimestamp() + 5 minutes);
-        address code = release("Minter", 2);
+        address code = release("Minter", 3);
         uint256 u = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         vm.warp(vm.getBlockTimestamp() + 5 minutes);
         carry(p);
@@ -254,9 +262,8 @@ contract BnbSideTest is BaseTest {
 
     // ------------------------------------------------------------------ BNB-04
 
-    /// A signed validator set has no date. One messenger can bring an outdated one instead of the new one.
-    function test_BNB04_outdatedSetIsStillAccepted() public {
-        address lost = vals[3].signer;
+    /// A signed validator set had no date, so one messenger could bring an outdated one instead of the new one.
+    function test_BNB04_outdatedSetIsRefused() public {
         T.ValidatorSet memory cur = activeSet();
         STAKING.set(vals[4].op, 500 * ONE, 3);
         vm.warp(vm.getBlockTimestamp() + 24 hours);
@@ -271,20 +278,13 @@ contract BnbSideTest is BaseTest {
         T.ValidatorSet memory b = setOf(sets.pendingHash());
         T.Sig[] memory sb = raw(cur, T.hashSetStruct(b), cur.signers);
         vm.startPrank(messenger);
+        vm.expectRevert(BridgeMinter.Expired.selector);
         minter.updateValidatorSet(a, cur, sa); // 90 days old
-        vm.expectRevert(BridgeMinter.AlreadyQueued.selector);
         minter.updateValidatorSet(b, cur, sb);
         vm.warp(vm.getBlockTimestamp() + 6 hours);
         minter.applySet();
-        vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        minter.updateValidatorSet(b, cur, sb);
         vm.stopPrank();
-        bool there;
-        for (uint256 i; i < a.signers.length; ++i) {
-            if (a.signers[i] == lost) there = true;
-        }
-        assertTrue(there);
-        assertEq(minter.setHash(), T.setHash(a));
+        assertEq(minter.setHash(), T.setHash(b));
     }
 
     // ------------------------------------------------------------------ BNB-05
@@ -312,7 +312,7 @@ contract BnbSideTest is BaseTest {
 
     /// What waits on BNB never expires: SteemVM's 21 days don't exist here.
     function test_BNB06_queuedChangesNeverExpire() public {
-        address code = release("Minter", 2);
+        address code = release("Minter", 3);
         uint256 r = vote(T.SET_CAP, A0, 30_000 * ONE, who(0, 1, 2));
         carry(r);
         carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2)));
@@ -567,7 +567,7 @@ contract BnbSideTest is BaseTest {
             m.addMessenger(nonce, me, set, s);
             s = bigSigs(m, set, T.hashDeliver(1, 0, bob, ONE));
             measure(me, m, abi.encodeCall(m.deliver, (1, 0, bob, ONE, set, s)), "deliver", n);
-            T.ValidatorSet memory next = T.ValidatorSet(2, set.signers, set.weights);
+            T.ValidatorSet memory next = T.ValidatorSet(setNo(2), set.signers, set.weights);
             s = bigSigs(m, set, T.hashSetStruct(next));
             measure(me, m, abi.encodeCall(m.updateValidatorSet, (next, set, s)), "updateValidatorSet", n);
         }

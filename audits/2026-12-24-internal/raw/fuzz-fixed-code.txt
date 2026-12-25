@@ -1,43 +1,49 @@
-# 25 December 2026: the harness adapted to the fixed contracts, Foundry's fuzzer, contracts built without the optimizer
+# 25 December 2026: the harness adapted to the fixed contracts, with the last four fixes (H-5, M-15, L-24, L-47), Foundry's fuzzer, contracts built without the optimizer
 ## Unchanged contracts: 100 runs of 500 calls for each seed
-seed 201: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
-seed 202: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
-seed 203: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
-seed 204: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
-seed 205: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
-seed 206: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
+seed 401: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
+seed 402: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
+seed 403: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
+seed 404: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
+seed 405: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
+seed 406: [PASS] invariant_allPropertiesHold() (runs: 100, calls: 50000, reverts: 0)
 
-## Planted bugs, seed 7, at most 240 seconds each: bug | lines in the diff | broken rule and step | calls before it | result
-01-double-delivery | diff 3 | Accounting 1,Once 1 | runs: 3, calls: 900 | [FAIL: a property is broken]
-02-double-payout | diff 3 | Accounting 0,Once 2 | runs: 18, calls: 5400 | [FAIL: a property is broken]
-03-custody-daily-limit | diff 3 | Limits 5 | runs: 13, calls: 3900 | [FAIL: a property is broken]
-04-duplicate-signer | diff 5 | Threshold 32 | runs: 0, calls: 0 | [FAIL: a property is broken]
+## Planted bugs, seed 7, at most 90 seconds each: bug | lines in the diff | broken rule and step | calls before it | result
+01-double-delivery | diff 3 | Accounting 1,Once 1 | runs: 5, calls: 1500 | [FAIL: a property is broken]
+02-double-payout | diff 3 | Accounting 3,Once 2 | runs: 0, calls: 0 | [FAIL: a property is broken]
+03-custody-daily-limit | diff 3 | Limits 5 | runs: 2, calls: 600 | [FAIL: a property is broken]
+04-duplicate-signer | diff 5 | Accounting 0,Threshold 31 | runs: 0, calls: 0 | [FAIL: a property is broken]
 05-hub-threshold | diff 5 | Threshold 4 | runs: 0, calls: 0 | [FAIL: a property is broken]
-06-wrapped-not-burned | diff 3 | Accounting 3 | runs: 0, calls: 0 | [FAIL: a property is broken]
-07-validators-share-twice | diff 5 | Fees 12 | runs: 1, calls: 300 | [FAIL: a property is broken]
-08-weights-over-10000 | diff 3 | LiveSet 52 | runs: 4, calls: 1200 | [FAIL: a property is broken]
-09-pause-keeps-raises | diff 3 | Timelocks 8 | runs: 1, calls: 300 | [FAIL: a property is broken]
-10-stranger-payout | diff 3 | Strangers 101 | runs: 5, calls: 1500 | [FAIL: a property is broken]
+06-wrapped-not-burned | diff 3 | Accounting 3 | runs: 3, calls: 900 | [FAIL: a property is broken]
+07-validators-share-twice | diff 5 | Fees 12 | runs: 0, calls: 0 | [FAIL: a property is broken]
+08-weights-over-10000 | diff 3 | LiveSet 52 | runs: 54, calls: 16200 | [FAIL: a property is broken]
+09-pause-keeps-raises | diff 3 | Timelocks 8 | runs: 4, calls: 1200 | [FAIL: a property is broken]
+10-stranger-payout | diff 3 | Strangers 101 | runs: 14, calls: 4200 | [FAIL: a property is broken]
 11-instant-unpause | diff 5 | Threshold 6 | runs: 0, calls: 0 | [FAIL: a property is broken]
-12-wrong-set-nonce | diff 5 | LiveSet 52 | runs: 1, calls: 300 | [FAIL: a property is broken]
-13-upgrade-without-wait | diff 5 | Upgrades 10 | runs: 2, calls: 600 | [FAIL: a property is broken]
-14-payout-expires | diff 3 | LivePay 83 | runs: 4, calls: 1200 | [FAIL: a property is broken]
-15-pause-keeps-upgrade | diff 3 | Upgrades 6 | runs: 1, calls: 300 | [FAIL: a property is broken]
-16-pause-keeps-set | diff 3 | SetsInStep 3,Timelocks 18 | runs: 0, calls: 0 | [FAIL: a property is broken]
-17-minimum-forgets-price | diff 3 | Minimum 2 | runs: 8, calls: 2400 | [FAIL: a property is broken]
-18-claim-again | diff 3 | Balances 0,Payouts 13 | runs: 3, calls: 900 | [FAIL: a property is broken]
+12-wrong-set-nonce | diff 5 | LiveSet 56 | runs: 0, calls: 0 | [FAIL: a property is broken]
+13-upgrade-without-wait | diff 5 | Upgrades 10 | runs: 1, calls: 300 | [FAIL: a property is broken]
+14-payout-expires | diff 3 | LivePay 83 | runs: 11, calls: 3300 | [FAIL: a property is broken]
+15-pause-keeps-upgrade | diff 3 | Upgrades 6 | runs: 0, calls: 0 | [FAIL: a property is broken]
+16-pause-keeps-set | diff 3 | SetsInStep 3,Timelocks 18 | runs: 1, calls: 300 | [FAIL: a property is broken]
+17-minimum-forgets-price | diff 3 | Minimum 2 | runs: 11, calls: 3300 | [FAIL: a property is broken]
+18-claim-again | diff 3 | Balances 0,Payouts 13 | runs: 4, calls: 1200 | [FAIL: a property is broken]
 19-payout-with-little-gas | diff 3 | Payouts 11 | runs: 12, calls: 3600 | [FAIL: a property is broken]
-20-hub-upgrade-survives-pause | diff 5 | Upgrades 2 | runs: 0, calls: 0 | [FAIL: a property is broken]
-21-fees-paid-again | diff 3 | Fees 102 | runs: 1, calls: 300 | [FAIL: a property is broken]
-22-set-without-wait | diff 5 | Timelocks 13 | runs: 0, calls: 0 | [FAIL: a property is broken]
-23-no-hub-upgrade-while-paused | diff 5 | LiveHubUpgrade 60 | runs: 1, calls: 300 | [FAIL: a property is broken]
+20-hub-upgrade-survives-pause | diff 5 | Upgrades 2 | runs: 1, calls: 300 | [FAIL: a property is broken]
+21-fees-paid-again | diff 3 | Fees 100 | runs: 0, calls: 0 | [FAIL: a property is broken]
+22-set-without-wait | diff 5 | Timelocks 20 | runs: 0, calls: 0 | [FAIL: a property is broken]
+23-no-hub-upgrade-while-paused | diff 5 | LiveHubUpgrade 60 | runs: 2, calls: 600 | [FAIL: a property is broken]
 24-no-minter-upgrade-while-paused | diff 3 | LiveMinterUpgrade 62 | runs: 2, calls: 600 | [FAIL: a property is broken]
 25-upgrade-step-resets-fee | diff 8 | Upgrades 14 | runs: 1, calls: 300 | [FAIL: a property is broken]
 26-anyone-upgrades | diff 3 | Strangers 60 | runs: 0, calls: 0 | [FAIL: a property is broken]
 27-fee-without-quorum | diff 3 | Fees 16 | runs: 0, calls: 0 | [FAIL: a property is broken]
 28-no-set-update-while-paused | diff 5 | LiveSet 51 | runs: 3, calls: 900 | [FAIL: a property is broken]
-29-old-upgrade-after-cancel | diff 5 | Settings 3 | runs: 10, calls: 3000 | [FAIL: a property is broken]
+29-old-upgrade-after-cancel | diff 5 | Settings 3 | runs: 8, calls: 2400 | [FAIL: a property is broken]
 30-fee-jumps | diff 3 | Fees 17 | runs: 0, calls: 0 | [FAIL: a property is broken]
 31-raise-here-first | diff 5 | Timelocks 19 | runs: 0, calls: 0 | [FAIL: a property is broken]
 32-early-unpause-with-75 | diff 5 | Threshold 6 | runs: 8, calls: 2400 | [FAIL: a property is broken]
-none | diff 0 |  | runs: 216, calls: 64800 | [PASS] invariant_allPropertiesHold() (runs: 216, calls: 64800, reverts: 0)
+33-pause-deletes-strong-set | diff 5 | Timelocks 18 | runs: 4, calls: 1200 | [FAIL: a property is broken]
+34-slow-set-is-fast | diff 3 | Timelocks 20 | runs: 0, calls: 0 | [FAIL: a property is broken]
+35-half-is-enough | diff 5 | Threshold 8 | runs: 3, calls: 900 | [FAIL: a property is broken]
+36-weaker-set-takes-the-place | diff 5 | SetsInStep 2 | runs: 5, calls: 1500 | [FAIL: a property is broken]
+37-old-set-accepted | diff 3 | Timelocks 19 | runs: 1, calls: 300 | [FAIL: a property is broken]
+38-no-slow-way | diff 5 | LiveSet 56 | runs: 0, calls: 0 | [FAIL: a property is broken]
+none | diff 0 |  | runs: 54, calls: 16200 | [PASS] invariant_allPropertiesHold() (runs: 54, calls: 16200, reverts: 0)

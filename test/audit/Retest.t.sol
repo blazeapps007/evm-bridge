@@ -200,7 +200,7 @@ contract RetestTest is BaseTest {
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(block.timestamp + 1);
         upgradeLocal(address(votes), release("Votes", 2), who(0, 1, 2));
-        upgradeLocal(address(hub), release("Hub", 2), who(0, 1, 2));
+        upgradeLocal(address(hub), release("Hub", 3), who(0, 1, 2));
         assertFalse(votes.isOpen(u));
         u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2));
         apply_(u);
@@ -281,10 +281,9 @@ contract RetestTest is BaseTest {
         }
     }
 
-    /// M-5: key rotation while paused is possible, but whoever holds the stolen keys can end it with one signed pause, every
-    /// time: a pause deletes a waiting set, whoever made it. So stolen keys can't be replaced on BNB, and BNB stays shut.
-    /// 67% of the keys are enough for that.
-    function test_M5_open_thiefDeletesTheReplacementSet() public {
+    /// M-5: whoever holds stolen keys with 67% could end a key rotation with one signed pause, every time. A set that 90%
+    /// signed now stays.
+    function test_M5_thiefCantDeleteTheReplacementSet() public {
         address me = makeAddr("thief");
         (T.ValidatorSet memory cur, T.Sig[] memory s) = direct(at(200), T.ADD_MESSENGER, me, 0, who(0, 1, 2));
         vm.prank(me);
@@ -304,21 +303,19 @@ contract RetestTest is BaseTest {
         bytes32 h = signNext(who(0, 1, 2, 3));
         s = stored(cur, hub.setDigest(h));
         T.ValidatorSet memory next = setOf(h);
-        uint256 rounds = 20;
-        for (uint256 i; i < rounds; ++i) {
-            vm.prank(messenger);
-            minter.updateValidatorSet(next, cur, s); // signed by 9999, the most there can be
-            vm.warp(block.timestamp + 5 hours);
+        vm.prank(messenger);
+        minter.updateValidatorSet(next, cur, s); // signed by 9999, the most there can be
+        for (uint256 i; i < 5; ++i) {
+            vm.warp(block.timestamp + 1 hours);
             uint256 nonce = at(1000 + i);
             (, T.Sig[] memory p) = direct(nonce, T.PAUSE, A0, 0, who(0, 1, 2)); // with the stolen copies
             vm.prank(me);
             minter.pause(nonce, cur, p);
-            vm.warp(block.timestamp + 1 hours);
-            vm.expectRevert(BridgeMinter.NotReady.selector);
-            vm.prank(messenger);
-            minter.applySet();
         }
-        assertEq(minter.setHash(), T.setHash(cur)); // the stolen keys still count
+        vm.warp(block.timestamp + 1 hours);
+        vm.prank(messenger);
+        minter.applySet();
+        assertEq(minter.setHash(), T.setHash(next)); // the stolen keys are out
         assertTrue(minter.paused());
     }
 
@@ -328,7 +325,7 @@ contract RetestTest is BaseTest {
         (T.ValidatorSet memory cur, T.Sig[] memory s) = direct(at(200), T.ADD_MESSENGER, me, 0, who(0, 1, 2));
         vm.prank(me);
         minter.addMessenger(at(200), me, cur, s);
-        T.ValidatorSet memory mine = T.ValidatorSet(cur.nonce + 1, new address[](1), new uint16[](1));
+        T.ValidatorSet memory mine = T.ValidatorSet(nextNo(cur.nonce), new address[](1), new uint16[](1));
         (mine.signers[0], mine.weights[0]) = (me, 10_000);
         s = bundle(cur, T.digest(minter.domainSeparator(), T.hashSetStruct(mine)), who(0, 1, 2));
         for (uint256 i; i < 5; ++i) {
@@ -542,7 +539,7 @@ contract RetestTest is BaseTest {
         vm.expectRevert();
         vm.prank(messenger);
         minter.applyUpgrade();
-        address good = release("Minter", 2);
+        address good = release("Minter", 3);
         address[5] memory all_ = [GOV, address(hub), messenger, bscDeployer(), address(vault)];
         for (uint256 i; i < all_.length; ++i) {
             vm.startPrank(all_[i]);
@@ -586,7 +583,7 @@ contract RetestTest is BaseTest {
     /// A set that waits on BNB survives an upgrade there, and both sides still end up with the same one.
     function test_M14_setWaitsThroughAnUpgrade() public {
         vm.warp(block.timestamp + 24 hours);
-        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 2)), who(0, 1, 2));
+        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 3)), who(0, 1, 2));
         carry(n);
         vm.warp(block.timestamp + 48 hours);
         STAKING.set(vals[4].op, 1_000 * ONE, 3);
@@ -613,7 +610,7 @@ contract RetestTest is BaseTest {
 
     /// L-2: the pause and today's flow stay through an upgrade, because the storage does.
     function test_L2_upgradeKeepsPauseAndDailyWindow() public {
-        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 2)), who(0, 1, 2));
+        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 3)), who(0, 1, 2));
         carry(n);
         vm.warp(block.timestamp + 48 hours);
         sendOut(T.STEEM, bob, 4_000 * ONE);
@@ -626,7 +623,7 @@ contract RetestTest is BaseTest {
         this.deliverExternal(id);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(block.timestamp + 1);
-        upgradeRemote(address(minter), release("Minter", 3), who(0, 1, 2));
+        upgradeRemote(address(minter), release("Minter", 4), who(0, 1, 2));
         assertTrue(minter.paused());
     }
 
@@ -774,7 +771,7 @@ contract CallsBack {
 
 contract EvilMinter is BridgeMinter {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 }
 
@@ -787,7 +784,7 @@ contract EvilVault is BridgeVault {
 /// Says it's a minter and can do nothing.
 contract EmptyMinter is Upgradable {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function bridgePart() external pure override returns (bytes32) {

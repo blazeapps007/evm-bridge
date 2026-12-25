@@ -116,7 +116,7 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     mapping(bytes32 => Tally) internal _tally; // by signature digest or fact hash
     mapping(bytes32 digest => mapping(address signer => BridgeTypes.Sig)) internal _sigs;
 
-    mapping(bytes32 setHash => bool) internal _setSigned; // once with 7500 weight
+    mapping(bytes32 setHash => bool) internal _setSigned; // by two thirds or more
 
     address[] internal _messengerList;
     mapping(address operator => MessengerInfo) internal _messengers;
@@ -198,6 +198,10 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
         return "hub";
     }
 
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     // ------------------------------------------------------------------ users
 
     /// @notice Sends a listed token to `to` on BNB Chain (asset 0 = STEEM, 1 = SBD, 2 = SHERPA). The bridge fee
@@ -270,7 +274,9 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     /// @notice Stores a validator's signature for a pending validator set.
     function signSet(bytes32 setHash, BridgeTypes.Sig calldata sig) external live {
         if (setHash != sets.pendingHash()) revert Unknown();
-        if (_sign(setDigest(setHash), sig)) _setSigned[setHash] = true;
+        bytes32 d = setDigest(setHash);
+        _sign(d, sig);
+        if (_tally[d].weight >= BridgeTypes.SLOW_SET_THRESHOLD) _setSigned[setHash] = true;
     }
 
     /// @notice Signs, and so votes for, what was proposed as vote `number`. The signature is also the proof
@@ -403,8 +409,13 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
         t.voted[msg.sender] = true;
         t.voters.push(msg.sender);
         if (_count(t, sets.activeHash()) < BridgeTypes.THRESHOLD && _count(t, setHash) < BridgeTypes.THRESHOLD) return;
-        // The new set may confirm itself, but only what the set before it signed.
-        if (!_setSigned[setHash]) revert NotPassed();
+        // The new set may confirm itself, but only what the set before it signed. With less than 75%, it can't be in
+        // effect on BNB before the long wait is over.
+        if (
+            !_setSigned[setHash]
+                || (_tally[setDigest(setHash)].reachedAt == 0
+                    && block.timestamp < BridgeTypes.timeOf(sets.nonceOf(setHash)) + BridgeTypes.slowSetWait())
+        ) revert NotPassed();
         sets.activate(setHash); // refuses anything but the next set
     }
 

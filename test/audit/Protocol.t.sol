@@ -59,9 +59,9 @@ contract ProtocolAudit is BaseTest {
     // ------------------------------------------------------------------ P-1
 
     /// An outsider stakes 34% of what is staked (about 1,700 US dollars when 5,000 are bonded), gets just over 25% of
-    /// the weight, and takes the stake back. Its weight on BNB can never be removed without its own signature, and
-    /// nothing at all reaches 7500 any more: no delivery, return, set, upgrade or unpause.
-    function test_P1_aQuarterOfTheWeightLocksTheBridgeForGood() public {
+    /// the weight, and takes the stake back. Nothing at all reaches 7500 any more, and without its own
+    /// signature its weight could never be removed. Two thirds can now do that, after 28 days in public.
+    function test_P1_twoThirdsCanRemoveAQuarterThatIsGone() public {
         sendOut(T.STEEM, bob, 1_000 * ONE);
         uint256 whale = addValidator("whale", 3_400 * ONE);
         registerKey(whale);
@@ -80,16 +80,6 @@ contract ProtocolAudit is BaseTest {
         uint256 id = outSteem(alice, bob, 100 * ONE, 0);
         vm.prank(bob);
         uint256 back = minter.returnTokens(T.STEEM, 400 * ONE, bob);
-        for (uint256 round; round < 12; ++round) {
-            vm.warp(block.timestamp + 30 days);
-            vm.roll(block.number + 432_000);
-            bytes32 next = start_(vals[0].signer);
-            assertEq(sets.weightIn(next, vals[whale].signer), 0, "the hub knows it has left");
-            if (round == 0) signSet(next, all5()); // it stays the same set, so once is enough
-            vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7463, 7500));
-            this.queueSet(next);
-            assertEq(sets.activeHash(), h);
-        }
         signWithdrawal(id, all5());
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7463, 7500));
         this.deliverExternal(id);
@@ -97,11 +87,11 @@ contract ProtocolAudit is BaseTest {
         vm.expectRevert(SvmBridgeHub.Unknown.selector); // burned on BNB, never final here
         pay(back);
         // New code can't be voted in either, on any chain.
-        address code = release("Minter", 2);
+        address code = release("Minter", 3);
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), all5());
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7463, 7500));
         this.carryExternal(n);
-        n = vote(T.UPGRADE_LOCAL, address(hub), uint160(release("Hub", 2)), all5());
+        n = vote(T.UPGRADE_LOCAL, address(hub), uint160(release("Hub", 3)), all5());
         vm.warp(block.timestamp + 48 hours);
         vm.expectRevert(SvmBridgeVotes.NotPassed.selector);
         vm.prank(vals[0].signer);
@@ -113,6 +103,35 @@ contract ProtocolAudit is BaseTest {
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7463, 7500));
         this.carryExternal(n);
         assertTrue(hub.paused() && minter.paused());
+
+        // The way out works while paused too.
+        bytes32 next = start_(vals[0].signer);
+        assertEq(sets.weightIn(next, vals[whale].signer), 0, "the hub knows it has left");
+        signSet(next, all5());
+        this.queueSet(next);
+        vm.expectRevert(SvmBridgeHub.NotPassed.selector); // it can't be in effect on BNB yet
+        this.confirmExternal(next);
+        vm.warp(block.timestamp + 28 days - 1);
+        vm.expectRevert(BridgeMinter.NotReady.selector);
+        this.applyQueued();
+        vm.warp(block.timestamp + 1);
+        applyQueued();
+        assertEq(minter.setHash(), next);
+        confirmSet(next, who(0, 1, 2));
+        assertEq(sets.activeHash(), next);
+        n = vote(T.UNPAUSE, A0, 0, all5());
+        carry(n);
+        vm.prank(vals[0].signer);
+        hub.applyVote(n);
+        assertTrue(!hub.paused() && !minter.paused());
+        deliver(id); // the signatures from before count again
+        confirmReturn(back, who(0)); // anyone who confirmed before can have it counted again
+        pay(back);
+        backed();
+    }
+
+    function confirmExternal(bytes32 h) external {
+        confirmSet(h, honest());
     }
 
     function all5() internal pure returns (uint256[] memory w) {
@@ -141,9 +160,9 @@ contract ProtocolAudit is BaseTest {
         }
     }
 
-    /// Copied keys with 7499 (6700 is enough) can't mint anything. But their owners can't replace them either: a pause
-    /// deletes the waiting set, and an upgrade too, as often as the thief likes.
-    function test_P2_stolen67PercentStopKeyReplacementForGood() public {
+    /// Copied keys with 7499 (6700 is enough) can't mint anything. But their owners couldn't replace them either: a pause
+    /// deleted the waiting set, as often as the thief liked. It still deletes an upgrade, until the new keys count.
+    function test_P2_stolen67PercentCantStopKeyReplacement() public {
         sendOut(T.STEEM, bob, 1_000 * ONE);
         uint256[] memory stolen = new uint256[](3);
         (stolen[0], stolen[1], stolen[2]) = (vals[0].key, vals[1].key, vals[3].key); // 2500 + 2500 + 2499
@@ -167,26 +186,20 @@ contract ProtocolAudit is BaseTest {
             vm.prank(was[i]);
             hub.signSet(h, s);
         }
-        address code = release("Minter", 2);
+        address code = release("Minter", 3);
         uint256 number = 1_000_000;
-        for (uint256 round; round < 20; ++round) {
-            this.queueSet(h); // all 10000 signed it
-            vm.warp(block.timestamp + 6 hours - 1);
+        this.queueSet(h); // all 10000 signed it
+        for (uint256 round; round < 5; ++round) {
+            vm.warp(block.timestamp + 1 hours);
             uint256 nonce = at(++number);
             T.Sig[] memory p = direct(nonce, stolen, old);
             vm.prank(thiefSends);
             minter.pause(nonce, old, p);
-            vm.warp(block.timestamp + 1);
-            vm.expectRevert(BridgeMinter.NotReady.selector);
-            this.applyQueued();
         }
-        assertEq(minter.setHash(), T.setHash(old), "BNB still trusts the stolen keys");
-        assertTrue(minter.paused(), "and nobody can bring wSTEEM back");
-        vm.expectRevert(BridgeMinter.IsPaused.selector);
-        vm.prank(bob);
-        minter.returnTokens(T.STEEM, ONE, bob);
+        assertEq(minter.setHash(), T.setHash(old));
+        assertTrue(minter.paused());
 
-        // The same happens to an upgrade that would fix it.
+        // An upgrade doesn't survive that, whoever signed it.
         vm.warp(block.timestamp + 1); // proposed after the last pause
         uint256 up = at(2_000_000);
         bytes32 ad =
@@ -207,6 +220,14 @@ contract ProtocolAudit is BaseTest {
         vm.expectRevert(BridgeMinter.NotReady.selector);
         vm.prank(messenger);
         minter.applyUpgrade();
+        // But the set was never stopped.
+        applyQueued();
+        assertEq(minter.setHash(), h);
+        last = at(++number + 3_000_000);
+        q = direct(last, stolen, old);
+        vm.expectRevert(BridgeMinter.WrongSet.selector);
+        vm.prank(oldKey);
+        minter.pause(last, old, q); // the stolen keys count for nothing now
     }
 
     // ------------------------------------------------------------------ P-3
@@ -304,7 +325,7 @@ contract ProtocolAudit is BaseTest {
     function test_P4_upgradeBetweenTheTwoPauses() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         vm.warp(block.timestamp + 10);
-        address code = release("Minter", 2);
+        address code = release("Minter", 3);
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         vm.warp(block.timestamp + 20);
         carry(p); // half a minute later

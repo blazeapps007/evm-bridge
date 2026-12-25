@@ -4,7 +4,7 @@ Smart contracts for the bridge between [SteemVM](https://github.com/blazeapps007
 and BNB Chain (56). SteemVM's validators sign every transfer, with weights that follow their stake.
 
 **Not ready for mainnet.** The [second internal audit](audits/2026-12-24-internal/README.md) (24 December 2026, run by AI, not independent) found no way to steal funds, but 5 High and 13 Medium problems,
-most of them about the bridge being stopped or its alarm failing. **[Most are fixed](audits/2026-12-24-internal/FIXES.md); one High and two Medium ones are still open**, and nobody independent has checked the fixes. The High findings of the [first audit](audits/2026-12-23-internal/README.md) are [fixed](audits/2026-12-23-internal/FIXES.md). So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
+most of them about the bridge being stopped or its alarm failing. **[All High and all but one of the Medium ones are fixed](audits/2026-12-24-internal/FIXES.md)**, and nobody independent has checked the fixes. The High findings of the [first audit](audits/2026-12-23-internal/README.md) are [fixed](audits/2026-12-23-internal/FIXES.md). So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 
 | Contract | Chain | Job |
 |---|---|---|
@@ -30,6 +30,18 @@ Coming from BNB Chain is free. Going there costs:
 - **Messenger fee:** the gas on BNB Chain plus 10%, paid in STEEM in the same transaction. Validators report the cost, and the middle report counts.
 
 A transfer to BNB Chain must be worth at least **$5**, at the prices SteemVM's validators vote on. Messengers pay for validator set updates and settings themselves.
+
+## Validators
+
+The validators BNB Chain trusts follow the stake on SteemVM. How a new set gets there depends on the weight that signed it:
+
+| Signed by | Takes effect after | Can a pause stop it? |
+|---|---|---|
+| 90% | 6 hours | No. So a thief can't keep out the owners' new keys |
+| 75% | 6 hours | Yes |
+| Two thirds | 28 days | Yes. This is the way out if more than a quarter of the weight is gone for good |
+
+So two thirds of the weight can take over the BNB side, but everyone can see it coming for 28 days.
 
 ## Upgrades
 

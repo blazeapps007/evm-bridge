@@ -125,6 +125,7 @@ abstract contract Live is Steps {
     /// What honest oracles do by themselves: finish confirming a set update.
     function _settle(P what) internal {
         if (sets.activeHash() == minter.setHash()) return;
+        _pass(2 * MAX_SKEW); // SteemVM's clock may be behind, and it checks the 28 days as well
         for (uint256 i; i < vals.length; ++i) {
             if (_in(crew, i)) _confirmS(i);
         }
@@ -317,9 +318,13 @@ abstract contract Live is Steps {
     /// Works while paused, so it doesn't unpause.
     function _doSet(uint256 pick) internal {
         P what = P.LiveSet;
-        address m = _someMessenger(what);
         (, uint256 ready) = _waiting();
-        if (ready != 0) {
+        if (fewOnly && pick % 2 == 0 && setWaits.level < 2) {
+            _doSlowSet();
+            return;
+        }
+        address m = _someMessenger(what);
+        if (setWaits.level > 1) { // one that only two thirds signed makes room
             if (_bnow() < ready) _pass(ready - _bnow());
             if (!_applyS(m)) _dead(what, 50);
             _settle(what);
@@ -343,6 +348,49 @@ abstract contract Live is Steps {
         if (!_applyS(m)) _dead(what, 53);
         _settle(what);
         if (sets.activeHash() != h) _dead(what, 54);
+    }
+
+    /// The others are gone for good, stake and all. Two thirds are enough to take them out of the set.
+    function _doSlowSet() private {
+        P what = P.LiveSet;
+        for (uint256 j; j < vals.length; ++j) {
+            uint256 i = (j + crewPick) % vals.length;
+            if (!_in(crew, i)) continue;
+            uint256 less = crew & ~(1 << i);
+            if (_crewWeight(less, sets.activeHash()) >= 6_667 && _someBonded(less) && _listed(less) != address(0)) crew = less;
+        }
+        address m = _listed(crew);
+        if (m == address(0) || !_someBonded(crew)) return; // joining would need 75%
+        for (uint256 i; i < vals.length; ++i) {
+            if (!_in(crew, i)) STAKING.set(vals[i].op, STAKING.tokens(vals[i].op), 1);
+        }
+        uint256 from = sets.lastChange() + 2 * hub.setInterval();
+        if (clock < from) _pass(from - clock);
+        if (!sets.updateNeeded()) return;
+        if (!_startSet(_crewMember())) _dead(what, 55);
+        for (uint256 i; i < vals.length; ++i) {
+            if (_in(crew, i)) _signS(i);
+        }
+        bytes32 h = sets.pendingHash();
+        if (setWaits.level == 0 && !_carryS(h, m)) _dead(what, 56);
+        h = setWaits.set; // an older one goes first
+        (, uint256 ready) = _waiting();
+        if (_bnow() < ready) _pass(ready - _bnow());
+        if (!_applyS(m)) _dead(what, 57);
+        _pass(2 * MAX_SKEW);
+        // With the keys of the new set, like the oracles: too few are left of the old one.
+        for (uint256 i; i < vals.length; ++i) {
+            if (_in(crew, i)) _confirmSBy(_memberOf(i, h), h, sets.activeHash());
+        }
+        // One from before may still count somebody who left since.
+        if (sets.activeHash() != h && _crewWeight(crew, h) >= NEED) _dead(what, 58);
+    }
+
+    function _listed(uint256 mask) private view returns (address) {
+        for (uint256 i; i < vals.length; ++i) {
+            if (_in(mask, i) && minter.isMessenger(vals[i].op)) return vals[i].op;
+        }
+        return address(0);
     }
 
     /// Also works while paused. What's proposed in the very second of a pause counts as older, so wait a little.

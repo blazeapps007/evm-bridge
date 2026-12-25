@@ -18,6 +18,7 @@ const release = `    function bridgeRelease() external pure override returns (ui
     }
 
 `;
+const newer = ["        return 2;\n", "        return 3;\n"]; // for a contract that is at its second release
 const TYPE = `    bytes32 internal constant DELIVER_NEXT = keccak256("Deliver(uint256 id,uint32 asset,address to,uint256 amount,uint64 createdAt)");
 
 `;
@@ -28,7 +29,8 @@ ${TYPE}    function onUpgrade() external override reinitializer(2) {
         nextFormatFrom = custody.lastId() + 1;
     }
 
-${release}`],
+`],
+  newer,
   ["        return _remoteDigest(BridgeTypes.hashDeliver(", `        if (nextFormatFrom != 0 && id >= nextFormatFrom) {
             return _remoteDigest(keccak256(abi.encode(DELIVER_NEXT, id, w.asset, w.to, w.amount, w.createdAt)));
         }
@@ -43,7 +45,7 @@ ${TYPE}    function onUpgrade() external override reinitializer(2) {
         maxAge = 365 days;
     }
 
-${release}    function deliverNext(uint256 id, uint32 asset, address to, uint256 amount, uint64 createdAt, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)
+    function deliverNext(uint256 id, uint32 asset, address to, uint256 amount, uint64 createdAt, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)
         external
         onlyMessenger
         nonReentrant
@@ -60,7 +62,8 @@ ${release}    function deliverNext(uint256 id, uint32 asset, address to, uint256
     function _deliver(uint256 id, uint32 asset, address to, uint256 amount, bytes32 h, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs) private {
         if (delivered(id)) revert AlreadyDelivered();
 `],
-  ["        _verify(BridgeTypes.hashDeliver(id, asset, to, amount), set", "        _verify(h, set"],
+  ["            BridgeTypes.hashDeliver(id, asset, to, amount), set", "            h, set"],
+  newer,
   ["        BridgeMinter next = BridgeMinter(address(this));", "        MinterNext next = MinterNext(address(this));"],
 ]);
 make("SvmBridgeCustody", "CustodyWrongEnum", [

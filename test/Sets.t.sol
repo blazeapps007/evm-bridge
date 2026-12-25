@@ -54,7 +54,7 @@ contract SetsTest is BaseTest {
         uint256 id = outSteem(alice, bob, 10 * ONE, 0); // open across the change
         signWithdrawal(id, who(0, 1, 2));
         bytes32 h = update(who(0, 1, 2));
-        assertEq(activeSet().nonce, 2);
+        assertEq(uint32(activeSet().nonce), 2);
         assertEq(sets.weightIn(h, vals[4].signer), 1667);
         assertEq(sets.weightIn(h, vals[0].signer), 2084);
         // 0+1+2 now weigh only 6250, so one more signature is needed.
@@ -93,7 +93,7 @@ contract SetsTest is BaseTest {
         hub.startSetUpdate();
     }
 
-    function test_setNeeds7500OfCurrent() public {
+    function test_setNeedsTheCurrentOne() public {
         vm.warp(block.timestamp + 24 hours);
         STAKING.set(vals[4].op, 90_000 * ONE, 3);
         bytes32 h = start_(vals[0].signer);
@@ -101,7 +101,7 @@ contract SetsTest is BaseTest {
         T.ValidatorSet memory cur = activeSet();
         T.ValidatorSet memory next = setOf(h);
         T.Sig[] memory s = stored(cur, hub.setDigest(h));
-        vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 5001, 7500));
+        vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 5001, 6667));
         vm.prank(messenger);
         minter.updateValidatorSet(next, cur, s);
     }
@@ -118,9 +118,9 @@ contract SetsTest is BaseTest {
         carrySet(h);
         // 0 and 1 hold 5000 of the old set and too little of the new one.
         confirmSet(h, who(0, 1));
-        assertEq(activeSet().nonce, 1);
+        assertEq(uint32(activeSet().nonce), 1);
         confirmSet(h, who(5)); // 9000 of 14001, together above 7500 of the new set
-        assertEq(activeSet().nonce, 2);
+        assertEq(uint32(activeSet().nonce), 2);
         assertEq(sets.weightIn(h, vals[2].signer), 0);
         // Voting power is gone with the stake.
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);

@@ -8,7 +8,7 @@ contract HubV2 is SvmBridgeHub {
     uint256 public added;
 
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function onUpgrade() external override reinitializer(2) {
@@ -20,7 +20,7 @@ contract MinterV2 is BridgeMinter {
     uint256 public added;
 
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function onUpgrade() external override reinitializer(2) {
@@ -51,7 +51,7 @@ contract CustodyV2 is SvmBridgeCustody {
 /// A release that breaks the hub: every call fails.
 contract BrokenHub is Upgradable {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function bridgePart() external pure override returns (bytes32) {
@@ -61,7 +61,7 @@ contract BrokenHub is Upgradable {
 
 contract BadStep is BridgeMinter {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function onUpgrade() external pure override {
@@ -167,7 +167,7 @@ contract UpgradeTest is BaseTest {
         minter.queueUpgrade(at(50), address(minter), next, set, s);
         // And only for the code and the contract that were signed.
         s = bundle(set, T.digest(minter.domainSeparator(), h), who(0, 1, 2));
-        address other = release("Minter", 2);
+        address other = release("Minter", 3);
         vm.expectRevert(T.BadSignature.selector);
         vm.prank(messenger);
         minter.queueUpgrade(at(50), address(minter), other, set, s);
@@ -237,7 +237,7 @@ contract UpgradeTest is BaseTest {
         vm.expectRevert(BridgeMinter.NotReady.selector);
         vm.prank(messenger);
         minter.applyUpgrade();
-        uint256 old = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 2)), who(0, 1, 2));
+        uint256 old = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 3)), who(0, 1, 2));
         carry(old);
         address next = address(new MinterV2());
         carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(next), who(0, 1, 2)));
@@ -270,7 +270,7 @@ contract UpgradeTest is BaseTest {
             address(new HubV2()),
             address(new CustodyV2()),
             release("Votes", 2),
-            release("Sets", 2),
+            release("Sets", 3),
             release("Rpcs", 2),
             release("Tokens", 2),
             release("Fees", 2)

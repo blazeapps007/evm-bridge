@@ -21,7 +21,7 @@ contract SvmBridgeSets is Upgradable {
     uint256 internal constant BARRED_FOR = 2 days;
 
     struct SetData {
-        uint64 nonce;
+        uint64 nonce; // when it was made << 32 | its number, like a vote's
         uint64 height; // block whose stake it was computed from
         uint64 createdAt;
         address[] signers; // ascending
@@ -73,6 +73,10 @@ contract SvmBridgeSets is Upgradable {
 
     function bridgePart() external pure override returns (bytes32) {
         return "sets";
+    }
+
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
     }
 
     // ------------------------------------------------------------- validators
@@ -129,13 +133,13 @@ contract SvmBridgeSets is Upgradable {
         }
         starter = by;
         (address[] memory ops, uint256[] memory stakes) = stakesNow();
-        bytes32 h = _store(_sets[activeHash].nonce + 1, ops, stakes);
+        bytes32 h = _store(uint32(_sets[activeHash].nonce) + 1, ops, stakes);
         if (!_differs(_sets[h].signers, _sets[h].weights)) revert NoChange();
         pendingHash = h;
     }
 
     function activate(bytes32 setHash) external onlyHub {
-        if (_sets[setHash].nonce != _sets[activeHash].nonce + 1) revert Unknown();
+        if (uint32(_sets[setHash].nonce) != uint32(_sets[activeHash].nonce) + 1) revert Unknown();
         _activate(setHash);
     }
 
@@ -286,7 +290,8 @@ contract SvmBridgeSets is Upgradable {
         }
     }
 
-    function _store(uint64 nonce, address[] memory ops, uint256[] memory stakes) private returns (bytes32 h) {
+    function _store(uint32 number, address[] memory ops, uint256[] memory stakes) private returns (bytes32 h) {
+        uint64 nonce = uint64(block.timestamp) << 32 | number; // validators sign this, so BNB can refuse an old set
         (address[] memory signers, uint16[] memory weights, address[] memory sortedOps) = _build(ops, stakes);
         h = BridgeTypes.setHash(BridgeTypes.ValidatorSet(nonce, signers, weights));
         _sets[h] = SetData(nonce, uint64(block.number), uint64(block.timestamp), signers, weights, sortedOps);

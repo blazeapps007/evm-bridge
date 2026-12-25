@@ -7,6 +7,7 @@ library BridgeTypes {
     uint256 internal constant TOTAL_WEIGHT = 10_000;
     uint256 internal constant THRESHOLD = 7_500;
     uint256 internal constant PAUSE_THRESHOLD = 6_700;
+    uint256 internal constant SLOW_SET_THRESHOLD = 6_667; // two thirds may replace the validators, after a long wait
     uint256 internal constant FAST_UNPAUSE_THRESHOLD = 9_000;
 
     // The least each wait can be on a main chain.
@@ -156,6 +157,11 @@ library BridgeTypes {
     function checkWait(uint256 wait, uint256 least) internal view returns (uint256) {
         if (wait > 60 days || (wait < least && isMainnet())) revert BadWait();
         return wait;
+    }
+
+    /// @dev How long a validator set waits on BNB that only two thirds signed. Short on test chains.
+    function slowSetWait() internal view returns (uint256) {
+        return isMainnet() ? 28 days : 30 minutes;
     }
 
     /// @dev A contract's new code in a vote's value. Zero if the value is no address.

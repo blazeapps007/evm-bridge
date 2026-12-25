@@ -6,7 +6,7 @@ import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.so
 
 contract FlowTest is BaseTest {
     function test_startState() public view {
-        assertEq(activeSet().nonce, 1);
+        assertEq(activeSet().nonce, setNo(1));
         assertEq(sets.weightIn(sets.activeHash(), vals[3].signer), 2499);
         assertEq(minter.setHash(), sets.activeHash());
         assertEq(wSTEEM.symbol(), "wSTEEM");
@@ -35,7 +35,7 @@ contract FlowTest is BaseTest {
         minter.queueSetting(nonces[0], T.SET_MIN_AMOUNT, T.assetTarget(T.STEEM), 2 * ONE, set, sigs);
 
         BridgeMinter.Snapshot memory s = minter.snapshot(2, 0, 50, nonces);
-        assertEq(s.setNonce, 1);
+        assertEq(s.setNonce, setNo(1));
         assertEq(s.setHash, minter.setHash());
         assertEq(s.assets.length, 3);
         assertEq(s.assets[0].amount, 3 * ONE);

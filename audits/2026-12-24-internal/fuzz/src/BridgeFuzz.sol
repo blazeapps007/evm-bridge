@@ -594,10 +594,11 @@ contract BridgeFuzz is Live {
         stopAt /= 2;
         if (!_startSet(k) || stopAt % 5 == 0) return;
         for (uint256 j; j < vals.length; ++j) {
-            _signS(j);
+            if (stopAt / 25 != j + 1) _signS(j); // sometimes one doesn't sign: then two thirds have to do
         }
         if (stopAt % 5 == 1 || !_carryS(sets.pendingHash(), _messenger(by)) || stopAt % 5 == 2) return;
-        _wait(SET_WAIT, stopAt / 5, by);
+        (, uint256 ready) = _waiting();
+        _wait(ready > _bnow() ? ready - _bnow() : 0, stopAt / 5, by);
         if (!_applyS(_messenger(by)) || stopAt % 5 == 3) return;
         for (uint256 j; j < vals.length; ++j) {
             _confirmS(j);

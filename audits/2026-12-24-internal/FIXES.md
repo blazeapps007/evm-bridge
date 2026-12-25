@@ -6,14 +6,13 @@
 
 | Severity | Found | Fixed | Partly fixed | Open or not changed |
 |---|---|---|---|---|
-| High | 5 | 4 | 0 | 1 (H-5) |
-| Medium | 13 | 11 | 0 | 2 (M-15, M-19) |
-| Low | 32 | 29 | 1 (L-36) | 2 (L-24, L-47) |
+| High | 5 | 5 | 0 | 0 |
+| Medium | 13 | 12 | 0 | 1 (M-19) |
+| Low | 32 | 31 | 1 (L-36) | 0 |
 
-**H-5, M-15, L-24 and L-47 are waiting for a decision,** because they change who may replace the validator set on BNB Chain. Until H-5 is solved, a validator with more than a quarter of
-the weight can lock the bridge for good. [What we suggest](#waiting-for-a-decision)
+**H-5, M-15, L-24 and L-47 needed a decision,** because they change who may replace the validator set on BNB Chain. It was made on 25 December, and they are fixed since. [What was decided](#what-was-decided)
 
-**The contracts on BNB testnet have these fixes since 25 December,** see [DEPLOYMENTS.md](../../DEPLOYMENTS.md). They are new ones: the older contracts can't be upgraded to them, because the new code counts its releases and the
+**The contracts on BNB testnet have all other fixes since 25 December, but not these four yet,** see [DEPLOYMENTS.md](../../DEPLOYMENTS.md). They are new ones: the older contracts can't be upgraded to them, because the new code counts its releases and the
 old code doesn't. The ones on Sepolia are still old.
 
 **Where the tests are:** the audit's own proofs in [`test/audit/`](../../test/audit) were turned around, so they now fail if a problem comes back. For the oracle they are in `audit2_test.go` and
@@ -23,7 +22,7 @@ old code doesn't. The ones on Sepolia are still old.
 
 | ID | State | What changed |
 |---|---|---|
-| H-5 | **Open** | Needs a decision, [see below](#waiting-for-a-decision) |
+| H-5 | Fixed | Two thirds of the weight can replace the validator set on BNB, after 28 days in public. A pause stops it, and a set signed by 75% takes its place. [One case is left](#what-was-decided) |
 | H-6 | Fixed | A bridge key counts from the block after its registration, so nobody can show it to an update and take it back. If the validators don't sign an update, any other validator may start a new one after an hour instead of a day, and whoever started the bad one can't do that again early for two days. Oracles also accept another key of the same operator. A vote to remove a messenger, as the audit suggested, wasn't needed any more |
 | H-7 | Fixed | At most 8 members that aren't bonded any more are looked up, the heaviest first. The others count as gone |
 | H-8 | Fixed | Payouts run beside the loop that watches BNB. After three failures an oracle tries once a day, and it skips SteemVM's system accounts. Unpayable returns no longer keep others waiting |
@@ -33,7 +32,7 @@ old code doesn't. The ones on Sepolia are still old.
 
 | ID | State | What changed |
 |---|---|---|
-| M-15 | **Open** | Needs a decision, [see below](#waiting-for-a-decision) |
+| M-15 | Fixed | A pause doesn't delete a set that 90% signed, and such a set takes the place of a weaker one that waits. A pause still deletes every waiting upgrade |
 | M-16 | Fixed | `bridge verify-deployment <file>` compares the transaction that created each contract with the released code and settings, on both chains, and prints what it found in plain words. Each proxy also shows who may upgrade it |
 | M-17 | Fixed | Before `BridgeMinter` hands over to new code, it checks that this still knows the validators, waits at most 60 days for upgrades, and accepts a trial signature but not a wrong one. Otherwise the upgrade is refused and the old code stays. This can't catch every possible mistake, so every release still needs a rehearsal |
 | M-18 | Fixed | The set has 50 members at most, the largest ones. An update then takes about 10.4 million gas with 100 bonded validators, and 13.3 million if all of them have the longest descriptions; SteemVM allows 16.8 million |
@@ -59,7 +58,7 @@ old code doesn't. The ones on Sepolia are still old.
 | L-21 | Fixed | The oracle adds spare gas to pause votes |
 | L-22 | Fixed | In the oracle: it looks further back for open votes. No new view in the contract |
 | L-23 | Fixed | An unpause signed by 90% also counts on BNB before the pause it lifts has arrived. 75% isn't enough, because such an unpause skips the 48-hour wait |
-| L-24 | **Open** | Needs a decision, [see below](#waiting-for-a-decision) |
+| L-24 | Fixed | A set's number contains the time it was made. Validators sign it, and BNB refuses a set after 14 days |
 | L-25 | Fixed | A daily limit below the minimum is refused |
 | L-26 | Fixed | New code must be the release right after the one in use, so a late cancel is refused. The gov address on SteemVM may go back, as the last way out |
 | L-27 | Fixed | A waiting upgrade can only be replaced by one for the same contract |
@@ -82,7 +81,7 @@ old code doesn't. The ones on Sepolia are still old.
 | L-44 | Fixed | The node must have made a new block since the problem was first seen |
 | L-45 | Fixed | The mark only goes up |
 | L-46 | Fixed | On SteemVM's and BNB's main chains, set-up refuses waits shorter than 48 hours (6 hours for a new validator set, 12 hours between two) |
-| L-47 | **Open** | Needs a decision, [see below](#waiting-for-a-decision) |
+| L-47 | Fixed | The thief can still send its set again after a pause, but the owners' set, signed by 90%, takes its place |
 
 ## Informational
 
@@ -97,19 +96,18 @@ old code doesn't. The ones on Sepolia are still old.
 | I-17, I-21 to I-24, I-26 to I-28, I-32 | Not changed |
 | I-33 | Not changed. It takes 75% of the weight, blocks pausing for the rest of one second, and changes nothing else |
 
-## Waiting for a decision
+## What was decided
 
-| ID | Problem | Suggestion | Price |
+| ID | Problem | Decision | Price |
 |---|---|---|---|
-| H-5 | Over 25% of the weight can lock the bridge for good | A slower second way, for validator sets only: signed by two thirds and carried out after 14 to 30 days, which a pause can stop | Two thirds could then replace the set on BNB, after a long public wait. Today it takes 75% |
-| M-15 | A thief with 67 to 89% of the keys can delete the owners' new set again and again | A set signed by 90% survives a pause | A thief with 90% could do the same |
-| L-24 | A signed set never gets too old | Sign the time it was made as well | None, but it changes what validators sign |
-| L-47 | A thief with 75% and a messenger can queue its own set again right after a pause | Follows from the two above | |
+| H-5 | Over 25% of the weight could lock the bridge for good | Two thirds can replace the validator set on BNB after 28 days | Two thirds that collude can take over the BNB side, after a long public wait. Before, it took 75% |
+| M-15 | A thief with 67 to 89% of the keys could delete the owners' new set again and again | A set signed by 90% survives a pause | A thief with 90% can do the same. The owners then have 6 hours to send a newer set, signed by 90% too |
+| L-24, L-47 | An outdated set, or a thief's, could take the only place in the queue | Follow from the two above | |
 
-Without a decision on H-5, the largest validators should at least stay well below 25%.
+**What is left of H-5:** the new set follows live stake, so validators that left or are jailed drop out of it. One with over 25% that stays bonded and only refuses to sign for the bridge stays in the set. The bridge then stands still until it signs, loses stake or a
+chain upgrade deals with it. With more than a third, it can also block the slow way.
 
-**Limits at launch** are open too. The audit advises keeping about $1,500 in the bridge at most and $300 a day at first, because taking it over costs an attacker little more than time. The current decision
-is to start without limits.
+**Limits at launch:** the bridge starts without any, only with the minimum of $5. The audit advises keeping about $1,500 in the bridge at most and $300 a day at first, because taking it over costs an attacker little more than time. Validators can set limits by vote at any time.
 
 ## Where the fixes differ from what the audit suggested
 
@@ -130,16 +128,17 @@ is to start without limits.
 
 | Check | Result |
 |---|---|
-| Contract tests | All 412 pass, with the release settings |
+| Contract tests | All 421 pass, with the release settings |
 | The contracts in SteemVM's real app (`oracle/go/evmbridge/realchain/`) | All 5 pass. They cover H-7, H-8, M-18 and L-16, which Foundry can't show, and M-19, which is still open |
 | Oracle and chain tests, also with Go's race detector for the oracle | All pass |
-| [Fuzzing](fuzz/README.md), adapted to the fixed code | [300,000 calls](raw/fuzz-fixed-code.txt) broke no rule. All 32 planted bugs were caught, 3 of them in rules that came with the fixes |
-| `check-storage.sh` on copies broken on purpose | Every dangerous change was refused. It also refuses one harmless kind: a new field at the end of a struct inside a mapping |
-| Five validators on a local testnet with a local BNB stand-in | Deployment, also resumed halfway; `verify-deployment`; opening by vote; STEEM, SBD and SHERPA both ways; the minimum; a delivery sent twice; 84 calls by strangers, all refused; new weights on both sides about 2.5 minutes after a stake change |
-| Drills with a thief who holds 75% of the keys, same testnet | Paused after 30 and 34 seconds. Until then the thief minted 15,000 unbacked wSTEEM. Its validator set and code were deleted, the alarm was cleared, and the bridge reopened |
-| BNB testnet, 25 December | Transfers, races, votes, upgrades to a next release, weight updates, pauses and the theft drills: [results](../../DEPLOYMENTS.md) |
+| [Fuzzing](fuzz/README.md), adapted to the fixed code | [300,000 calls](raw/fuzz-fixed-code.txt) broke no rule. All 38 planted bugs were caught, 9 of them in rules that came with the fixes |
+| `check-storage.sh` on copies broken on purpose | Every dangerous change was refused. A new field in a struct's free bytes is allowed. It also refuses one harmless kind: a struct inside a mapping that grows at its end |
+| Five validators on a local testnet with a local BNB stand-in, **before the last four fixes** | Deployment, also resumed halfway; `verify-deployment`; opening by vote; STEEM, SBD and SHERPA both ways; the minimum; a delivery sent twice; 84 calls by strangers, all refused; new weights on both sides about 2.5 minutes after a stake change |
+| Drills with a thief who holds 75% of the keys, same testnet, also before them | Paused after 30 and 34 seconds. Until then the thief minted 15,000 unbacked wSTEEM. Its validator set and code were deleted, the alarm was cleared, and the bridge reopened |
+| BNB testnet, 25 December, also before them | Transfers, races, votes, upgrades to a next release, weight updates, pauses and the theft drills: [results](../../DEPLOYMENTS.md) |
 
 **Not done:**
 
+- H-5, M-15, L-24 and L-47 on a network with several validators; so far only in tests
 - Echidna and Medusa on the fixed code; it was only fuzzed with Foundry
 - A check by somebody independent

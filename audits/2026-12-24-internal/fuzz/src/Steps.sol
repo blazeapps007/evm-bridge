@@ -479,12 +479,13 @@ contract Steps is World {
             (bnbPaused, bnbPausedAt, bnbPausedReal, bnbPauseNonce) = (true, _bnow(), clock, _nonce(n));
             ++bnbPauses;
             if (upWaits.number != 0) ++done[uint8(Op.UpKilled)];
-            if (setWaits.set != 0) ++done[uint8(Op.SetCancelled)];
+            bool stays = setWaits.level == 3; // 90% signed it
+            if (setWaits.set != 0 && !stays) ++done[uint8(Op.SetCancelled)];
             delete upWaits;
-            delete setWaits;
+            if (!stays) delete setWaits;
             (uint256 up, uint256 next) = _waiting();
             if (up != 0) _fail(P.Upgrades, 6);
-            if (next != 0) _fail(P.Timelocks, 18);
+            if ((next != 0) != stays) _fail(P.Timelocks, 18);
         } else if (a.kind == T.UNPAUSE) {
             ++done[uint8(Op.BnbUnpaused)];
             // With 90% also ahead of the pause it lifts, which then no longer counts.
@@ -517,7 +518,7 @@ contract Steps is World {
                 if (up != 0) _fail(P.Upgrades, 8);
             } else {
                 ++done[uint8(Op.UpQueued)];
-                upWaits = Waiting(n, 0, a.target, next, _bnow(), bnbPauses);
+                upWaits = Waiting(n, 0, a.target, next, _bnow(), bnbPauses, 0);
             }
         } else if (a.kind == T.ADD_MESSENGER) {
             if (!minter.isMessenger(a.target)) _fail(P.Settings, 6);
@@ -533,7 +534,7 @@ contract Steps is World {
     /// When the upgrade and the set that wait on BNB are ready; 0 = none.
     function _waiting() internal view returns (uint256 up, uint256 next) {
         (,, uint64 u,) = minter.nextUpgrade();
-        (,, uint64 s,) = minter.nextSet();
+        (,, uint64 s,,) = minter.nextSet();
         return (u, s);
     }
 
@@ -632,9 +633,20 @@ contract Steps is World {
         ok = _call(Op.CarryS, by, address(minter), 0, abi.encodeCall(minter.updateValidatorSet, (next, cur, s)));
         if (!ok) return false;
         if (!minter.isMessenger(by)) _fail(P.Strangers, 107);
-        if (_weight(cur, s, d) < NEED) _fail(P.Threshold, 8);
-        if (setWaits.set != 0) _fail(P.SetsInStep, 2); // the first one stays
-        setWaits = Waiting(0, h, address(0), address(0), _bnow(), bnbPauses);
+        uint256 w = _weight(cur, s, d);
+        if (w < 6_667) _fail(P.Threshold, 8);
+        uint8 level = w >= 9_000 ? 3 : w >= NEED ? 2 : 1;
+        uint256 at = _bnow() + (level == 1 ? T.slowSetWait() : SET_WAIT);
+        // Only one with more weight takes the place of the one that waits, or with 90% one made later.
+        if (setWaits.set != 0) {
+            bool newer = level == 3 && next.nonce > sets.nonceOf(setWaits.set);
+            if (level <= setWaits.level && !newer) _fail(P.SetsInStep, 2);
+            if (h == setWaits.set && setWaits.at < at) at = setWaits.at;
+        }
+        if (_bnow() > (next.nonce >> 32) + 14 days) _fail(P.Timelocks, 19);
+        setWaits = Waiting(0, h, address(0), address(0), at, bnbPauses, level);
+        (, uint256 ready) = _waiting();
+        if (ready != at) _fail(P.Timelocks, 20);
     }
 
     function _applyS(address by) internal returns (bool ok) {
@@ -642,8 +654,8 @@ contract Steps is World {
         if (!ok) return false;
         if (!minter.isMessenger(by)) _fail(P.Strangers, 108);
         if (setWaits.set == 0 || minter.setHash() != setWaits.set) _fail(P.SetsInStep, 3);
-        if (_bnow() < setWaits.at + SET_WAIT) _fail(P.Timelocks, 13);
-        if (setWaits.pauses != bnbPauses) _fail(P.Timelocks, 14);
+        if (_bnow() < setWaits.at) _fail(P.Timelocks, 13);
+        if (setWaits.level < 3 && setWaits.pauses != bnbPauses) _fail(P.Timelocks, 14);
         delete setWaits;
     }
 
@@ -654,7 +666,11 @@ contract Steps is World {
         if (h == active) return false;
         address k = _memberOf(i, active);
         if (k == address(0)) k = _memberOf(i, h);
-        if (k == address(0)) return false;
+        return _confirmSBy(k, h, active);
+    }
+
+    function _confirmSBy(address k, bytes32 h, bytes32 active) internal returns (bool ok) {
+        if (k == address(0) || h == active) return false;
         ok = _call(Op.ConfirmS, k, address(hub), 0, abi.encodeCall(hub.confirmSetUpdate, (h, minter.setCarrier())));
         if (!ok) return false;
         bytes32 v = keccak256(abi.encode("s", h, minter.setCarrier()));

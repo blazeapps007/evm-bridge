@@ -235,7 +235,7 @@ contract MissingTest is BaseTest {
     function test_newerRemoteUpgradeEndsTheOlder() public {
         uint256 a = vote(T.UPGRADE_REMOTE, address(minter), uint160(bob), who(0));
         uint256 other = vote(T.UPGRADE_REMOTE, address(vault), uint160(bob), who(0));
-        uint256 b = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 2)), who(0, 1, 2));
+        uint256 b = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 3)), who(0, 1, 2));
         assertTrue(votes.isOpen(a));
         carry(b);
         confirmAction(b, messenger, who(0, 1, 2));
@@ -497,13 +497,15 @@ contract MissingTest is BaseTest {
 
     /// One set after the other. BNB forgets the waiting set once it counts, or no other could follow.
     function test_twoSetsInARow() public {
+        uint64 last;
         for (uint64 i = 2; i < 5; ++i) {
             T.ValidatorSet memory cur = activeSet();
             T.ValidatorSet memory next = activeSet();
-            (cur.nonce, next.nonce) = (i - 1, i);
+            (cur.nonce, next.nonce) = (i == 2 ? cur.nonce : last, setNo(i));
+            last = next.nonce;
             T.Sig[] memory s = bundle(cur, T.digest(minter.domainSeparator(), T.hashSetStruct(next)), who(0, 1, 2));
             installSet(next, cur, s);
-            assertEq(minter.setNonce(), i);
+            assertEq(minter.setNonce(), last);
             vm.expectRevert(BridgeMinter.NotReady.selector);
             vm.prank(messenger);
             minter.applySet();
@@ -565,13 +567,14 @@ contract MissingTest is BaseTest {
     function test_snapshotShowsTheWaitingSet() public {
         T.ValidatorSet memory cur = activeSet();
         T.ValidatorSet memory next = activeSet();
-        next.nonce = 2;
+        next.nonce = setNo(2);
         T.Sig[] memory s = bundle(cur, T.digest(minter.domainSeparator(), T.hashSetStruct(next)), who(0, 1, 2));
         vm.prank(messenger);
         minter.updateValidatorSet(next, cur, s);
         BridgeMinter.NextSet memory n = minter.snapshot(1, 0, 1, new uint256[](0)).nextSet;
         assertEq(n.hash, T.setHash(next));
-        assertEq(n.nonce, 2);
+        assertEq(n.nonce, setNo(2));
+        assertEq(n.level, 2);
         assertEq(n.readyAt, block.timestamp + 6 hours);
         assertEq(n.carrier, messenger);
     }

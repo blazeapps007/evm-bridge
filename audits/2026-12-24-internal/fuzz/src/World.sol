@@ -185,6 +185,7 @@ contract World {
         address next;
         uint256 at;
         uint256 pauses;
+        uint8 level; // of a validator set: 1 two thirds, 2 75%, 3 90%
     }
 
     event Broken(P what, uint256 code);
@@ -771,7 +772,7 @@ contract World {
         }
         uint64 mine = sets.nonceOf(active);
         bytes32 theirs = minter.setHash();
-        if (theirs != active && (minter.setNonce() != mine + 1 || sets.nonceOf(theirs) != mine + 1)) {
+        if (theirs != active && (uint32(minter.setNonce()) != uint32(mine) + 1 || uint32(sets.nonceOf(theirs)) != uint32(mine) + 1)) {
             return (uint256(P.SetsInStep) + 1, 1);
         }
         return (0, 0);

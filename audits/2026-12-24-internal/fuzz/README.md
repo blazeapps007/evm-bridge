@@ -1,7 +1,7 @@
 # Stateful fuzzing of the upgradable bridge
 
 > **Adapted to the [fixed](../FIXES.md) contracts on 25 December 2026.** The audit's own runs used [the version before](https://github.com/blazeapps007/evm-bridge/tree/9b19a92/audits/2026-12-24-internal/fuzz), on the code of `5e6043c`.
-> The bridge now starts paused, code has release numbers, and there are rules and planted bugs for three of the fixes. Result: [`raw/fuzz-fixed-code.txt`](../raw/fuzz-fixed-code.txt).
+> The bridge now starts paused, code has release numbers, and there are rules and planted bugs for the fixes that added new behaviour, among them validator sets signed by two thirds or by 90%. Result: [`raw/fuzz-fixed-code.txt`](../raw/fuzz-fixed-code.txt).
 
 One harness for Echidna, Medusa and Foundry. It deploys both sides in one EVM, every contract behind the real `BridgeProxy`, with mocks for the
 staking precompile (`0x…0800`) and the prices (`0x…0902`), four tokens (STEEM, SBD, SHERPA, and USDT with 6 decimals, whose home is BNB) and five
@@ -16,7 +16,7 @@ the validators taking part, plus steps of badly behaving ones.
 | `src/BridgeFuzz.sol` | The 48 actions the fuzzer calls, and the properties |
 | `src/BridgeFuzzReach.sol` | Claims that each important step never succeeds. Every claim must fail, which shows the fuzzer gets deep |
 | `src/V2.sol`, `src/Mocks.sol` | A next version of all nine contracts with one more variable; tokens, precompiles and hostile recipients |
-| `mutants/` | 32 injected bugs, to show that the properties catch bugs |
+| `mutants/` | 38 injected bugs, to show that the properties catch bugs |
 | `test/` | `Smoke`: every step and procedure works. `Stats`: random runs that count successful steps. `Long`: Foundry's own fuzzer |
 
 ## Running it
@@ -51,14 +51,16 @@ state before and after.
 
 **Liveness** (`live(what, pick, keep, few)`): from the state the fuzzer reached, validators do a whole procedure: pause, unpause, change the
 validator set, upgrade the hub, upgrade the minter, deliver an open transfer, pay out an open return, become a messenger. They are everybody, or
-(`few`) the smallest group that keeps 75% in the set of both sides, and the others then do nothing. They may first do what oracles do by
+(`few`) the smallest group that keeps 75% in the set of both sides, and the others then do nothing. For a validator set, two thirds are sometimes enough: the others are
+jailed, and the rest replaces the set after 28 days. They may first do what oracles do by
 themselves, vote to raise a limit that is in the way, and wait. If a step is refused, the property of that procedure fails with the number of the
-step. The whole run may take 45 days at most; the longest seen was 5 days. Afterwards the state is restored, or kept if `keep` is set.
+step. The whole run may take 45 days at most; the longest seen before that slow way existed was 5 days. Afterwards the state is restored, or kept if `keep` is set.
 
 ## How the obstacles were solved
 
 - **Two chains in one EVM.** Echidna (hevm) has no cheatcode for the chain ID. `prepare.sh` copies the contracts to `src/gen` and replaces
-  `block.chainid` by `uint256(56)` in `BridgeMinter.sol` (three places). That is the only difference. What the fuzzers find is confirmed by a
+  `block.chainid` by `uint256(56)` in `BridgeMinter.sol` (three places). It also makes `isMainnet()` true, so that the waits are those of the main chains. Those are
+  the only differences. What the fuzzers find is confirmed by a
   Foundry test on the unchanged contracts (`test/audit/Fuzz.t.sol`).
 - **Time.** Fuzzers disagree on how `warp` survives a transaction, so the harness keeps its own clock and sets it before every action. BNB's clock is
   up to 90 seconds ahead or behind.

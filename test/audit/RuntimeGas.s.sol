@@ -51,7 +51,7 @@ contract RuntimeGas is Script {
             m.deliver(id, 0, to, 1e18, set, sign(T.hashDeliver(id, 0, to, 1e18), set, 7500));
         }
         uint256[] memory old = keys;
-        T.ValidatorSet memory next = makeSet(2, n, "new");
+        T.ValidatorSet memory next = makeSet(uint64(T.nonceAt(t, 2)), n, "new");
         keys = old;
         m.updateValidatorSet(next, set, sign(T.hashSetStruct(next), set, 7500));
         s = sign(T.hashAction(T.nonceAt(t, 2), T.UPGRADE_REMOTE, at, uint160(code2)), set, 7500);

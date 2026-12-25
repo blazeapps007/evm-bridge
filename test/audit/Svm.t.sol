@@ -191,7 +191,7 @@ contract SvmAuditTest is BaseTest {
     function test_SVM5_deadOnBnbCanBeProposedAgain() public {
         uint256 p = vote(T.PAUSE, address(0), 0, who(0, 1, 2));
         vm.warp(block.timestamp + 60);
-        address code = release("Minter", 2);
+        address code = release("Minter", 3);
         uint256 u = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         vm.warp(block.timestamp + 60);
         carry(p);

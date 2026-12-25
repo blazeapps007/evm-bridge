@@ -9,23 +9,24 @@ import {SvmBridgeTokens} from "../../src/SvmBridgeTokens.sol";
 /// Proofs of the findings of the static and symbolic review (audits/2026-12-24-internal).
 contract FormalFindings is BaseTest {
     /// FS-1: a pause deletes the thieves' waiting set, but the same signatures queue it again in the same block. It then also
-    /// keeps the validators' own replacement set out, until the next pause.
-    function test_FS1_pausedSetIsQueuedAgainWithTheSameSignatures() public {
+    /// kept the validators' own replacement set out, until the next pause. Signed by 90%, that one now takes its place.
+    function test_FS1_ownersSetReplacesTheThiefs() public {
         T.ValidatorSet memory cur = activeSet();
         bytes32 dom = minter.domainSeparator();
-        T.ValidatorSet memory bad = T.ValidatorSet(2, new address[](1), new uint16[](1));
+        T.ValidatorSet memory bad = T.ValidatorSet(setNo(2), new address[](1), new uint16[](1));
         (bad.signers[0], bad.weights[0]) = (makeAddr("thief"), 10_000);
         T.Sig[] memory stolen = bundle(cur, T.digest(dom, T.hashSetStruct(bad)), who(0, 1, 2));
-        T.ValidatorSet memory good = T.ValidatorSet(2, new address[](1), new uint16[](1));
+        T.ValidatorSet memory good = T.ValidatorSet(setNo(2), new address[](1), new uint16[](1));
         (good.signers[0], good.weights[0]) = (makeAddr("new key"), 10_000);
         T.Sig[] memory own = bundle(cur, T.digest(dom, T.hashSetStruct(good)), who(0, 1, 2));
+        T.Sig[] memory more = bundle(cur, T.digest(dom, T.hashSetStruct(good)), who(0, 1, 2, 3));
 
         vm.prank(messenger);
         minter.updateValidatorSet(bad, cur, stolen);
         for (uint256 i; i < 3; ++i) {
             uint256 p = vote(T.PAUSE, address(0), 0, who(0, 1, 2));
             carry(p);
-            (bytes32 h,,,) = minter.nextSet();
+            (bytes32 h,,,,) = minter.nextSet();
             assertEq(h, 0); // the pause worked
             vm.startPrank(messenger); // any messenger, same block
             minter.updateValidatorSet(bad, cur, stolen);
@@ -34,12 +35,15 @@ contract FormalFindings is BaseTest {
             vm.stopPrank();
             vm.warp(block.timestamp + 1 hours);
         }
-        // Without a further pause within 6 hours the thieves hold BNB, paused or not.
+        vm.startPrank(messenger);
+        minter.updateValidatorSet(good, cur, more);
+        vm.expectRevert(BridgeMinter.AlreadyQueued.selector);
+        minter.updateValidatorSet(bad, cur, stolen);
         vm.warp(block.timestamp + 6 hours);
         assertTrue(minter.paused());
-        vm.prank(messenger);
         minter.applySet();
-        assertEq(minter.setHash(), T.setHash(bad));
+        vm.stopPrank();
+        assertEq(minter.setHash(), T.setHash(good));
     }
 }
 

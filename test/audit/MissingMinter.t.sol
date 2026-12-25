@@ -46,8 +46,8 @@ contract MissingMinterTest is BaseTest {
         s = bundle(set, T.digest(minter.domainSeparator(), T.hashAction(nonce, kind, target, value)), who(0, 1, 2));
     }
 
-    function pairSet(address a, address b, uint16 x, uint16 y) internal pure returns (T.ValidatorSet memory n) {
-        (n.nonce, n.signers, n.weights) = (2, new address[](2), new uint16[](2));
+    function pairSet(address a, address b, uint16 x, uint16 y) internal view returns (T.ValidatorSet memory n) {
+        (n.nonce, n.signers, n.weights) = (setNo(2), new address[](2), new uint16[](2));
         (n.signers[0], n.signers[1], n.weights[0], n.weights[1]) = (a, b, x, y);
     }
 
@@ -92,17 +92,17 @@ contract MissingMinterTest is BaseTest {
         T.ValidatorSet memory n = pairSet(address(0xA), address(0xB), 5_000, 5_000);
         for (uint64 i; i < 4; ++i) {
             if (i == 2) continue;
-            n.nonce = i;
+            n.nonce = setNo(i);
             (T.ValidatorSet memory c, T.Sig[] memory g) = setSigs(n);
             vm.expectRevert(BridgeMinter.StaleNonce.selector);
             vm.prank(messenger);
             minter.updateValidatorSet(n, c, g);
         }
-        n.nonce = 2;
+        n.nonce = setNo(2);
         (T.ValidatorSet memory cur, T.Sig[] memory s) = setSigs(n);
         vm.prank(messenger);
         minter.updateValidatorSet(n, cur, s);
-        assertEq(minter.setNonce(), 1); // only queued
+        assertEq(uint32(minter.setNonce()), 1); // only queued
         vm.warp(block.timestamp + 6 hours - 1);
         vm.expectRevert(BridgeMinter.NotReady.selector);
         vm.prank(messenger);
@@ -111,14 +111,14 @@ contract MissingMinterTest is BaseTest {
         vm.roll(777_777);
         vm.prank(messenger);
         minter.applySet();
-        assertEq(minter.setNonce(), 2);
+        assertEq(minter.setNonce(), n.nonce);
         assertEq(minter.setBlock(), 777_777);
         assertEq(minter.setCarrier(), messenger);
         assertEq(minter.setHash(), T.setHash(n));
         BridgeMinter.Snapshot memory v = minter.snapshot(1, 0, 10, new uint256[](0));
         assertEq(v.setBlock, 777_777);
         assertEq(v.setCarrier, messenger);
-        assertEq(v.setNonce, 2);
+        assertEq(v.setNonce, n.nonce);
     }
 
     function test_startBlockAndSnapshotFlags() public {
@@ -128,7 +128,7 @@ contract MissingMinterTest is BaseTest {
         assertEq(v.nextUpgrade.readyAt, 0);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         assertTrue(minter.snapshot(1, 0, 10, new uint256[](0)).paused);
-        address code = release("Minter", 2);
+        address code = release("Minter", 3);
         vm.warp(block.timestamp + 1); // proposed in the second of the pause, it would count as older
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         carry(n);

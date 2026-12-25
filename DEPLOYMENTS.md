@@ -5,7 +5,8 @@ no value.
 
 ## BNB testnet (chain ID 97)
 
-These are the current contracts (commit `bb94c06`), deployed on 25 December 2026. They have the [fixes from the second audit](audits/2026-12-24-internal/FIXES.md), which nobody independent has checked. The waits are
+These are the current contracts (commit `bb94c06`), deployed on 25 December 2026. They have the [fixes from the second audit](audits/2026-12-24-internal/FIXES.md), which nobody independent has checked,
+except the last four (H-5, M-15, L-24 and L-47: who may replace the validator set). Those are in the code since later that day and come with release 2 of three contracts. The waits are
 shorter than on mainnet: upgrades take 10 minutes here, 48 hours there.
 
 | Contract | Address |
@@ -28,6 +29,7 @@ released code before the bridge opened.
 | Returns | 100 STEEM, 10 SBD and 20,000 SHERPA paid out on SteemVM in full, with nothing to claim |
 | Same transfer delivered again | [Refused](https://testnet.bscscan.com/tx/0xadb1e56694c78a0899c5b3580e07e427cfff07e69561b9d7e68aba067f923089) |
 | Calls by strangers | All 84 refused |
+| Minimum of $5 | With the validators' prices it came to 127.35 STEEM, 12.84 SBD or 31,836.55 SHERPA. 100 STEEM, 4 SBD and 25,000 SHERPA were refused; 160 STEEM, 15 SBD and 60,000 SHERPA arrived |
 
 **Tested on a first deployment of the same code,** which isn't used any more: `BridgeMinter` [`0xf163cf4079516A8aA7a157eA968E436BC0fCA511`](https://testnet.bscscan.com/address/0xf163cf4079516A8aA7a157eA968E436BC0fCA511). Its wSTEEM is partly unbacked because of the theft drill.
 

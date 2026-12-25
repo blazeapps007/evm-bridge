@@ -39,7 +39,7 @@ contract Planter {
 
 contract BrokenMinter is Upgradable {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function bridgePart() external pure override returns (bytes32) {
@@ -56,7 +56,7 @@ contract FaultyMinter is BridgeMinter {
     }
 
     function bridgeRelease() external pure override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function onUpgrade() external override {
@@ -84,7 +84,7 @@ contract FaultyMinter is BridgeMinter {
 
 contract BrokenHubA is Upgradable {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function bridgePart() external pure override returns (bytes32) {
@@ -95,7 +95,7 @@ contract BrokenHubA is Upgradable {
 /// Three releases in a row. Each needs its own step once.
 contract HubTwo is SvmBridgeHub {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     uint256 public limitTwo;
@@ -107,7 +107,7 @@ contract HubTwo is SvmBridgeHub {
 
 contract HubThree is SvmBridgeHub {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 3;
+        return 4;
     }
 
     uint256 public limitTwo;
@@ -294,7 +294,7 @@ contract UpgradeAuditTest is BaseTest {
         assertEq(usdt.balanceOf(address(vault)), 300 * ONE);
         vm.prank(bob);
         minter.returnTokens(T.STEEM, ONE, bob);
-        upgradeRemote(address(minter), release("Minter", 2), who(0, 1, 2));
+        upgradeRemote(address(minter), release("Minter", 3), who(0, 1, 2));
         vm.prank(bob);
         minter.returnTokens(T.STEEM, ONE, bob);
     }
@@ -344,7 +344,7 @@ contract UpgradeAuditTest is BaseTest {
     /// U-03 on BNB, where the cancel even passed in time on SteemVM and only its transaction came second.
     function test_U03_lateCancelIsRefused_BNB() public {
         address old = codeOf(address(minter));
-        address next = release("Minter", 2);
+        address next = release("Minter", 3);
         carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(next), who(0, 1, 2)));
         vm.warp(block.timestamp + 48 hours - 6);
         uint256 stop = vote(T.UPGRADE_REMOTE, address(minter), uint160(old), who(0, 1, 2));
@@ -364,7 +364,7 @@ contract UpgradeAuditTest is BaseTest {
     function test_U04_repairProposedBeforeThePauseReachesBnb() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         vm.warp(block.timestamp + 6);
-        address fix = release("Minter", 2);
+        address fix = release("Minter", 3);
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(fix), who(0, 1, 2));
         vm.warp(block.timestamp + 6);
         carry(p);
@@ -383,7 +383,7 @@ contract UpgradeAuditTest is BaseTest {
     /// U-05. Minter and vault can't be upgraded together. The second vote silently dropped the first; now it waits until
     /// the first is through.
     function test_U05_secondBnbUpgradeWaitsForTheFirst() public {
-        address m2 = release("Minter", 2);
+        address m2 = release("Minter", 3);
         address v2 = release("Vault", 2);
         uint256 a = vote(T.UPGRADE_REMOTE, address(minter), uint160(m2), who(0, 1, 2));
         uint256 b = vote(T.UPGRADE_REMOTE, address(vault), uint160(v2), who(0, 1, 2));

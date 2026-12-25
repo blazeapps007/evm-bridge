@@ -1,3 +1,3 @@
-# A pause on BNB doesn't delete a waiting validator set.
+# A pause on BNB doesn't delete a waiting validator set that fewer than 90% signed.
 # Should break: waits_hold
-sed -i '/BridgeTypes.PAUSE, address(0), 0, set/,/paused = true/{/delete nextSet;/d}' BridgeMinter.sol
+sed -i '/if (nextSet.level < 3) delete nextSet;/d' BridgeMinter.sol

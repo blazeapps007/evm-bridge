@@ -120,7 +120,7 @@ contract RegressionsTest is BaseTest {
         assertEq(minter.assetInfo(0).dailyLimit, 4_000 * ONE);
         joinMessenger(1);
         pauseAndResume();
-        upgradeRemote(address(minter), release("Minter", 2), who(0, 1, 2));
+        upgradeRemote(address(minter), release("Minter", 3), who(0, 1, 2));
     }
 
     /// Someone out of proposals can still ask for a pause and an unpause.
@@ -258,7 +258,7 @@ contract RegressionsTest is BaseTest {
         (, s) = direct(nonce + 1, T.REMOVE_MESSENGER, messenger, 0, who(0, 1, 2));
         vm.prank(me);
         minter.removeMessenger(nonce + 1, messenger, old, s);
-        T.ValidatorSet memory mine = T.ValidatorSet(old.nonce + 1, new address[](1), new uint16[](1));
+        T.ValidatorSet memory mine = T.ValidatorSet(nextNo(old.nonce), new address[](1), new uint16[](1));
         (mine.signers[0], mine.weights[0]) = (me, 10_000);
         s = bundle(old, T.digest(minter.domainSeparator(), T.hashSetStruct(mine)), who(0, 1, 2));
         vm.startPrank(me);
@@ -351,7 +351,7 @@ contract RegressionsTest is BaseTest {
     /// The first set that was queued stays until it's applied or cancelled.
     function test_H4_queuedSetStays() public {
         T.ValidatorSet memory cur = activeSet();
-        T.ValidatorSet memory a = T.ValidatorSet(2, new address[](1), new uint16[](1));
+        T.ValidatorSet memory a = T.ValidatorSet(setNo(2), new address[](1), new uint16[](1));
         (a.signers[0], a.weights[0]) = (alice, 10_000);
         T.Sig[] memory s = bundle(cur, T.digest(minter.domainSeparator(), T.hashSetStruct(a)), who(0, 1, 2));
         vm.startPrank(messenger);
@@ -359,9 +359,9 @@ contract RegressionsTest is BaseTest {
         vm.expectRevert(BridgeMinter.AlreadyQueued.selector);
         minter.updateValidatorSet(a, cur, s);
         vm.stopPrank();
-        (bytes32 h, uint64 n, uint64 ready, address by) = minter.nextSet();
+        (bytes32 h, uint64 n, uint64 ready, address by,) = minter.nextSet();
         assertEq(h, T.setHash(a));
-        assertEq(n, 2);
+        assertEq(n, setNo(2));
         assertEq(ready, block.timestamp + 6 hours);
         assertEq(by, messenger);
     }

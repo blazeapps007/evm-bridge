@@ -405,6 +405,15 @@ abstract contract BaseTest is Test {
         return T.ValidatorSet(d.nonce, d.signers, d.weights);
     }
 
+    /// @dev Set numbers contain the time they were made, like the hub's.
+    function setNo(uint256 number) internal view returns (uint64) {
+        return uint64(vm.getBlockTimestamp() << 32 | number);
+    }
+
+    function nextNo(uint64 nonce) internal view returns (uint64) {
+        return setNo(uint256(uint32(nonce)) + 1);
+    }
+
     function activeSet() internal view returns (T.ValidatorSet memory) {
         return setOf(sets.activeHash());
     }
