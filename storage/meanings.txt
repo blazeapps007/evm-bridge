@@ -43,6 +43,7 @@ SvmBridgeVotes: keccak256(abi.encode(kind, target, kind == BridgeTypes.ADD_RPC ?
 BridgeTypes: uint256 TOTAL_WEIGHT = 10_000
 BridgeTypes: uint256 THRESHOLD = 7_500
 BridgeTypes: uint256 PAUSE_THRESHOLD = 6_700
+BridgeTypes: uint256 SLOW_SET_THRESHOLD = 6_667
 BridgeTypes: uint256 FAST_UNPAUSE_THRESHOLD = 9_000
 BridgeTypes: uint256 MIN_VOTE_WAIT = 48 hours
 BridgeTypes: uint256 MIN_SET_WAIT = 6 hours

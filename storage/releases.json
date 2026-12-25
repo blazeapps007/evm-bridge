@@ -1,7 +1,7 @@
 {
   "SvmBridgeHub": {
-    "release": 1,
-    "sha256": "d5b0d13d38920374b16051dbd13c74aa18dda6cf9a823bd7ace17babe7b267e4"
+    "release": 2,
+    "sha256": "c90bb2a17905ffe0694dac42bb550a10b47ff2c6b3b78095131a86f52762c0bd"
   },
   "SvmBridgeCustody": {
     "release": 1,
@@ -12,8 +12,8 @@
     "sha256": "cb92b6051dcbc7dcbdb6e78f872c2efe56cf907a55841634e028661637bfe9b5"
   },
   "SvmBridgeSets": {
-    "release": 1,
-    "sha256": "c2709500e8a41c9ca5c2ec40fa162eea7d330fc4484dfd836e5181e6d79e5836"
+    "release": 2,
+    "sha256": "bb9839a0b97d3bd1b573a669cf5b4cf89c08fe7dfd05dc31c6256aea306b8d7d"
   },
   "SvmBridgeRpcs": {
     "release": 1,
@@ -28,8 +28,8 @@
     "sha256": "d581ffdf7be609fdca568fa9eff53297c1a9552c0f78ee624ad15ab1a63e8b67"
   },
   "BridgeMinter": {
-    "release": 1,
-    "sha256": "711fa29d5287350e03309f2a22c47350e361ad118c11df1c1ae4bb6542b42ea1"
+    "release": 2,
+    "sha256": "6951b7d504a67db00ac823cc49bf7bff4d3a0f332c8882ee5146a761f0ccb64f"
   },
   "BridgeVault": {
     "release": 1,

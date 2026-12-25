@@ -11,7 +11,7 @@
 8/8 setBlock uint64
 9/0 setCarrier address
 10/0 setHash bytes32
-11/0 nextSet struct BridgeMinter.NextSet 96{0/0 hash bytes32; 1/0 nonce uint64; 1/8 readyAt uint64; 2/0 carrier address}
+11/0 nextSet struct BridgeMinter.NextSet 96{0/0 hash bytes32; 1/0 nonce uint64; 1/8 readyAt uint64; 2/0 carrier address; 2/20 level uint8}
 14/0 paused bool
 14/1 pausedAt uint64
 15/0 lifted uint256

@@ -5,8 +5,7 @@ no value.
 
 ## BNB testnet (chain ID 97)
 
-These are the current contracts (commit `bb94c06`), deployed on 25 December 2026. They have the [fixes from the second audit](audits/2026-12-24-internal/FIXES.md), which nobody independent has checked,
-except the last four (H-5, M-15, L-24 and L-47: who may replace the validator set). Those are in the code since later that day and come with release 2 of three contracts. The waits are
+These are the current contracts, deployed on 25 December 2026 (commit `bb94c06`) and [upgraded by vote](#upgrade-to-release-2) the same day (commit `a432ec9`). They have the [fixes from the second audit](audits/2026-12-24-internal/FIXES.md), which nobody independent has checked. The waits are
 shorter than on mainnet: upgrades take 10 minutes here, 48 hours there.
 
 | Contract | Address |
@@ -30,6 +29,33 @@ released code before the bridge opened.
 | Same transfer delivered again | [Refused](https://testnet.bscscan.com/tx/0xadb1e56694c78a0899c5b3580e07e427cfff07e69561b9d7e68aba067f923089) |
 | Calls by strangers | All 84 refused |
 | Minimum of $5 | With the validators' prices it came to 127.35 STEEM, 12.84 SBD or 31,836.55 SHERPA. 100 STEEM, 4 SBD and 25,000 SHERPA were refused; 160 STEEM, 15 SBD and 60,000 SHERPA arrived |
+
+### Upgrade to release 2
+
+It brought the last four fixes of the audit (H-5, M-15, L-24 and L-47): who may replace the validator set on BNB. The addresses above stayed the same.
+
+| Contract | Chain | New code |
+|---|---|---|
+| `BridgeMinter` | BNB testnet | [`0x761D21259b4475FBEf3bBd8AcF874425D14640CF`](https://testnet.bscscan.com/address/0x761D21259b4475FBEf3bBd8AcF874425D14640CF) |
+| `SvmBridgeHub` | SteemVM testnet | `0x49809419022CCea765f684e1EcE86817F2d17a70` |
+| `SvmBridgeSets` | SteemVM testnet | `0x5C19614ba3Ad858bEF3f09633e43424e0A21Cf00` |
+
+`verify-deployment` compares with the code a bridge was created with, so it needs the oracle release from before this upgrade.
+
+| Check | Result |
+|---|---|
+| Order | The five oracles were updated one after another, then the validators voted, then came the 10-minute wait. A transfer sent while three oracles were new and two old arrived |
+| Published code only | An oracle that wasn't updated refused to vote for the new code. The others voted without any override |
+| Upgrade | [Carried to BNB](https://testnet.bscscan.com/tx/0xb744bbe09144dc92c2c960ed865d0f416f70534d235321a378607802da5a1c98) and [put into effect](https://testnet.bscscan.com/tx/0xf930e488daf5da28b2f6f5c0201ea798d1ae0eb236d5f1fe5153039b6a2acdb6) after the wait. The two contracts on SteemVM followed within a minute |
+| Transfers afterwards | [200 STEEM](https://testnet.bscscan.com/tx/0x33ed09450c169341d378f5990c8d4d6cd71d34e07388f10ee02ba8f8acc0261f) to BNB, [5 SBD](https://testnet.bscscan.com/tx/0x80ae78941aae866328bc9b7215045b1a503be9dc02eb97cd81c8a2dd33150123) and [1,000 SHERPA](https://testnet.bscscan.com/tx/0x001363cdee5b42930dc734bb7f16ef4edee3a2da81df8094fa5566a1fbb8edcb) back. What is locked still equals what is minted |
+| A set signed by 90% survives a pause | [The new set](https://testnet.bscscan.com/tx/0x5d32d0254445e779adb3f780f6437c60602f3513ac00aeedaaa9dda5e3f5307f) arrived within 30 seconds of the stake change, then the validators [paused the bridge](https://testnet.bscscan.com/tx/0xca4c6438050124c32d03bacbaa31efc2ab48c9cd09b7157e557ecbd48c932e6b). The set stayed and [took effect during the pause](https://testnet.bscscan.com/tx/0xefbeffae45c3b1e376a0b8184610a103c1381315c892fd5e5f0b8d8b979d1510). After the vote to resume, a transfer arrived |
+| Two thirds free a locked bridge | A validator with 25.5% of the weight went offline for good, so a transfer to BNB waited. After its stake dropped, the other four (74%) signed a new set. It was [carried to BNB](https://testnet.bscscan.com/tx/0xb27c9b80a1c79fbfbb7167016aeaf3578e1735fc1ed3bd83fced17a235bc3a4e), [took effect](https://testnet.bscscan.com/tx/0x12ca6c08bb0a8eb46c25753873058b18fede06c10a1937b078200ccbb6e6ddc3) 30 minutes later (28 days on mainnet), and [the transfer arrived](https://testnet.bscscan.com/tx/0x599ab8f0c66ec709c3c3d23f50a720d6b5b7ecb9e8287d042b08e3972e7f2253) with that validator still offline. Both messengers had been restarted in between. Three newer sets were started during the wait and didn't restart it |
+
+**Found on the way,** all in the oracle and fixed:
+
+- An updated oracle couldn't read the old `BridgeMinter`, so the bridge would have stood still between the oracle update and the upgrade. This was fixed before the vote.
+- A set signed by two thirds was carried an hour after it was made. Here a new one may be started every 10 minutes, so it never got that far. Main chains need at least 12 hours between two sets.
+- A messenger counted signatures with the weights it had last seen on BNB, and had none after a restart. On mainnet too, it might never have carried the set that frees a locked bridge.
 
 **Tested on a first deployment of the same code,** which isn't used any more: `BridgeMinter` [`0xf163cf4079516A8aA7a157eA968E436BC0fCA511`](https://testnet.bscscan.com/address/0xf163cf4079516A8aA7a157eA968E436BC0fCA511). Its wSTEEM is partly unbacked because of the theft drill.
 

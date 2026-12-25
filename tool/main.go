@@ -11,7 +11,7 @@
 //	bridgetool gas    <dir> <validator> <amount> [back]
 //	bridgetool fund   <dir> <validator> <amount> STEEM from that validator for the user
 //	bridgetool stake  <dir> <validator> <amount> give a validator more stake
-//	bridgetool unstake <dir> <validator> <amount>  take some of it back
+//	bridgetool unstake <dir> <validator> <amount> [user]  the validator takes out some of its own stake, or the user does
 //	bridgetool attack <dir>                      strangers call everything they shouldn't
 //	bridgetool drill  <dir>                      a thief with 75% of the keys mints until stopped
 //	bridgetool takeover <dir>                    the same thief removes the messengers and plants its own validator set
@@ -179,9 +179,9 @@ func run(args []string) error {
 	case "fund":
 		return t.fund(args[0], args[1])
 	case "stake":
-		return t.stake(args[0], args[1], false)
+		return t.stake(args[0], args[1], false, true)
 	case "unstake":
-		return t.stake(args[0], args[1], true)
+		return t.stake(args[0], args[1], true, len(args) > 2 && args[2] == "user")
 	case "again":
 		return t.again(args[0])
 	case "race":
@@ -1000,8 +1000,8 @@ func (t *tool) fund(name, amount string) error {
 
 const stakingABI = `[{"type":"function","name":"delegate","inputs":[{"name":"d","type":"address"},{"name":"v","type":"string"},{"name":"a","type":"uint256"}],"outputs":[{"type":"bool"}],"stateMutability":"nonpayable"},{"type":"function","name":"undelegate","inputs":[{"name":"d","type":"address"},{"name":"v","type":"string"},{"name":"a","type":"uint256"}],"outputs":[{"type":"int64"}],"stateMutability":"nonpayable"}]`
 
-// stake adds to a validator's stake from the user's account. With take, the operator takes some of its own out.
-func (t *tool) stake(name, amount string, take bool) error {
+// stake adds to a validator's stake. With take, it goes the other way. The stake is the user's, or the operator's own.
+func (t *tool) stake(name, amount string, take, user bool) error {
 	for _, v := range t.keys.Validators {
 		if v.Name != name {
 			continue
@@ -1009,7 +1009,10 @@ func (t *tool) stake(name, amount string, take bool) error {
 		a, _ := abi.JSON(strings.NewReader(stakingABI))
 		k, method := key(t.keys.User), "delegate"
 		if take {
-			k, method = key(v.Operator), "undelegate"
+			method = "undelegate"
+		}
+		if !user {
+			k = key(v.Operator)
 		}
 		data, err := a.Pack(method, crypto.PubkeyToAddress(k.PublicKey), sdk.MustBech32ifyAddressBytes("steemvaloper", v.Address[:]), units(amount))
 		if err != nil {

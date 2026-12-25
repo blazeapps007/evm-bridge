@@ -12,7 +12,7 @@
 
 **H-5, M-15, L-24 and L-47 needed a decision,** because they change who may replace the validator set on BNB Chain. It was made on 25 December, and they are fixed since. [What was decided](#what-was-decided)
 
-**The contracts on BNB testnet have all other fixes since 25 December, but not these four yet,** see [DEPLOYMENTS.md](../../DEPLOYMENTS.md). They are new ones: the older contracts can't be upgraded to them, because the new code counts its releases and the
+**The contracts on BNB testnet have all these fixes since 25 December,** the last four through an [upgrade by vote](../../DEPLOYMENTS.md#upgrade-to-release-2). They were deployed anew that day: the older contracts can't be upgraded to them, because the new code counts its releases and the
 old code doesn't. The ones on Sepolia are still old.
 
 **Where the tests are:** the audit's own proofs in [`test/audit/`](../../test/audit) were turned around, so they now fail if a problem comes back. For the oracle they are in `audit2_test.go` and
@@ -136,9 +136,10 @@ chain upgrade deals with it. With more than a third, it can also block the slow 
 | Five validators on a local testnet with a local BNB stand-in, **before the last four fixes** | Deployment, also resumed halfway; `verify-deployment`; opening by vote; STEEM, SBD and SHERPA both ways; the minimum; a delivery sent twice; 84 calls by strangers, all refused; new weights on both sides about 2.5 minutes after a stake change |
 | Drills with a thief who holds 75% of the keys, same testnet, also before them | Paused after 30 and 34 seconds. Until then the thief minted 15,000 unbacked wSTEEM. Its validator set and code were deleted, the alarm was cleared, and the bridge reopened |
 | BNB testnet, 25 December, also before them | Transfers, races, votes, upgrades to a next release, weight updates, pauses and the theft drills: [results](../../DEPLOYMENTS.md) |
+| BNB testnet, 25 December, **with the last four fixes** | The upgrade by vote, transfers both ways, M-15 (a set signed by 90% took effect during a pause) and H-5 (two thirds freed a locked bridge). This showed three mistakes in the oracle, which are fixed: [results](../../DEPLOYMENTS.md#upgrade-to-release-2) |
 
 **Not done:**
 
-- H-5, M-15, L-24 and L-47 on a network with several validators; so far only in tests
+- L-24 and L-47 on a network with several validators; so far only in tests
 - Echidna and Medusa on the fixed code; it was only fuzzed with Foundry
 - A check by somebody independent
