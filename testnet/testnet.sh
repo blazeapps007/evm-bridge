@@ -7,7 +7,7 @@
 #   ./testnet.sh up | down        start or stop the five nodes
 #   ./testnet.sh deploy <run>     deploy the bridge, start the oracles ("local", "sepolia" or "bsctest"), check it and
 #                                 open it by vote. After a failure, run it again: it goes on where it stopped
-#   ./testnet.sh tool <run> ...   run bridgetool (out, back, gas, stake, unstake, attack, show)
+#   ./testnet.sh tool <run> ...   run bridgetool (out, back, gas, fund, stake, unstake, attack, show)
 #   ./testnet.sh cli <run> <n> …  run an operator command as validator n
 #   ./testnet.sh oracles <run>    (re)start the oracles; ./testnet.sh logs <n> [lines]
 #   ./testnet.sh destroy          delete this testnet's containers and volumes (the keys stay)

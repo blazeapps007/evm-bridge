@@ -7,8 +7,9 @@
 //	bridgetool out    <dir> <symbol> <amount> <fee>  from SteemVM to the other chain; fee "min" pays the least
 //	bridgetool back   <dir> <symbol> <amount>        from the other chain to SteemVM
 //	bridgetool mock   <dir> <name> <symbol> <decimals> <amount>  a test token on the other chain, for the user
-//	bridgetool code   <dir> <contract> [test]    deploy new code to vote for; "test" makes it differ from the release's
+//	bridgetool code   <dir> <contract> [test]    deploy new code to vote for; "test" makes it the next release
 //	bridgetool gas    <dir> <validator> <amount> [back]
+//	bridgetool fund   <dir> <validator> <amount> STEEM from that validator for the user
 //	bridgetool stake  <dir> <validator> <amount> give a validator more stake
 //	bridgetool unstake <dir> <validator> <amount>  take some of it back
 //	bridgetool attack <dir>                      strangers call everything they shouldn't
@@ -149,7 +150,7 @@ func run(args []string) error {
 		return err
 	}
 	t := &tool{dir: dir, cfg: c}
-	need := map[string]int{"out": 3, "back": 2, "mock": 4, "code": 1, "gas": 2, "stake": 2, "unstake": 2, "again": 1, "race": 2}[cmd]
+	need := map[string]int{"out": 3, "back": 2, "mock": 4, "code": 1, "gas": 2, "fund": 2, "stake": 2, "unstake": 2, "again": 1, "race": 2}[cmd]
 	if len(args) < need {
 		return fmt.Errorf("%s needs %d more argument(s)", cmd, need)
 	}
@@ -171,9 +172,12 @@ func run(args []string) error {
 	case "mock":
 		return t.mock(args[0], args[1], args[2], args[3])
 	case "code":
-		return t.code(args[0], len(args) > 1 && args[1] == "test")
+		_, err := t.code(args[0], len(args) > 1 && args[1] == "test")
+		return err
 	case "gas":
 		return t.gas(args[0], args[1], len(args) > 2)
+	case "fund":
+		return t.fund(args[0], args[1])
 	case "stake":
 		return t.stake(args[0], args[1], false)
 	case "unstake":
@@ -473,7 +477,6 @@ func (t *tool) open(deploying bool) error {
 type artifact struct {
 	ABI      abi.ABI
 	Bytecode []byte // creates the contract
-	Runtime  []byte // what's stored on the chain
 }
 
 func (t *tool) artifact(file, name string) (artifact, error) {
@@ -486,14 +489,11 @@ func (t *tool) artifact(file, name string) (artifact, error) {
 		Bytecode struct {
 			Object string `json:"object"`
 		} `json:"bytecode"`
-		Deployed struct {
-			Object string `json:"object"`
-		} `json:"deployedBytecode"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return artifact{}, err
 	}
-	return artifact{raw.ABI, common.FromHex(raw.Bytecode.Object), common.FromHex(raw.Deployed.Object)}, nil
+	return artifact{raw.ABI, common.FromHex(raw.Bytecode.Object)}, nil
 }
 
 // names are the contracts by the name operators use.
@@ -541,37 +541,54 @@ func (t *tool) codes(c chain, dk *ecdsa.PrivateKey, list ...string) error {
 	return nil
 }
 
-// code deploys a contract's code again, for an upgrade. It does nothing until validators
-// vote `bridge upgrade <contract> <address>` and the wait is over. "test" adds a byte that
-// never runs, so that the code differs from the release's but behaves the same. That skips
-// the constructor, so it's only for tests.
-func (t *tool) code(name string, test bool) error {
+// code deploys new code for an upgrade. It does nothing until validators vote
+// `bridge upgrade <contract> <address>` and the wait is over. A contract only takes the
+// release after its own, so for a rehearsal "test" deploys the current code as that next
+// one (test/Releases.sol).
+func (t *tool) code(name string, test bool) (at common.Address, err error) {
 	dk, err := deployerKey()
 	if err != nil {
-		return err
+		return at, err
 	}
 	if names[name] == "" {
-		return fmt.Errorf("no contract is called %q", name)
+		return at, fmt.Errorf("no contract is called %q", name)
 	}
-	c := t.local
+	c, d := t.local, t.dep
 	if name == "minter" || name == "vault" {
 		c = t.remote
 	}
 	a, err := t.artifact(names[name], names[name])
 	if err != nil {
-		return err
+		return at, err
 	}
 	deploy := a.Bytecode
-	if test { // push2 length, dup1, push1 11, push0, codecopy, push0, return
-		run := append(a.Runtime, 0)
-		deploy = append([]byte{0x61, byte(len(run) >> 8), byte(len(run)), 0x80, 0x60, 11, 0x5f, 0x39, 0x5f, 0xf3, 0}, run...) //nolint:gosec // under 24 KB
+	if test {
+		target := map[string]common.Address{"hub": d.Hub, "custody": d.Custody, "votes": d.Votes, "sets": d.Sets, "rpcs": d.Rpcs,
+			"tokens": d.TokenList, "fees": d.Fees, "minter": d.Minter, "vault": d.Vault}[name]
+		in, err := a.ABI.Pack("bridgeRelease")
+		if err != nil {
+			return at, err
+		}
+		now, err := c.c.CallContract(ctx, ethereum.CallMsg{To: &target, Data: in}, nil)
+		if err != nil {
+			return at, err
+		}
+		if a, err = t.artifact("Releases", strings.ToUpper(name[:1])+name[1:]+"Release"); err != nil {
+			return at, err
+		}
+		next := new(big.Int).Add(new(big.Int).SetBytes(now), big.NewInt(1))
+		if in, err = a.ABI.Pack("", next); err != nil {
+			return at, err
+		}
+		deploy = append(a.Bytecode, in...)
+		fmt.Printf("release %s of the %s\n", next, name)
 	}
 	r, err := c.send(dk, nil, nil, deploy)
 	if err != nil {
-		return err
+		return at, err
 	}
 	fmt.Printf("%s code %s\n", name, r.ContractAddress)
-	return nil
+	return r.ContractAddress, nil
 }
 
 // create makes one contract at the address worked out for it. What it does is saved
@@ -967,6 +984,17 @@ func (t *tool) gas(name, amount string, back bool) error {
 	}
 	to := crypto.PubkeyToAddress(k.PublicKey)
 	_, err = t.remote.send(dk, &to, units(amount), nil)
+	return err
+}
+
+// fund gives the user some of a validator's STEEM.
+func (t *tool) fund(name, amount string) error {
+	k, err := t.account(name)
+	if err != nil {
+		return err
+	}
+	to := crypto.PubkeyToAddress(key(t.keys.User).PublicKey)
+	_, err = t.local.send(k, &to, units(amount), nil)
 	return err
 }
 
@@ -1409,6 +1437,10 @@ func (t *tool) takeover() error {
 		}
 		return m.Unpack(method, out)
 	}
+	code, err := t.code("minter", true) // the contract takes only the release after its own
+	if err != nil {
+		return err
+	}
 	thief := key(t.keys.Validators[0].Operator)
 	me := crypto.PubkeyToAddress(thief.PublicKey)
 	set := evmbridge.ValidatorSet{Nonce: v.Active.Nonce, Signers: v.Active.Signers, Weights: v.Active.Weights}
@@ -1440,7 +1472,6 @@ func (t *tool) takeover() error {
 		return fmt.Errorf("planting a set: %w", err)
 	}
 	nonce := new(big.Int).SetUint64(uint64(time.Now().Unix())<<32 | 1<<30) //nolint:gosec // a fresh one
-	code := t.dep.Code["minter"]
 	if sigs, err = t.stolen(set, evmbridge.Digest(v.Domain, evmbridge.HashAction(nonce, evmbridge.KindUpgradeRemote, t.dep.Minter, new(big.Int).SetBytes(code[:])))); err != nil {
 		return err
 	}

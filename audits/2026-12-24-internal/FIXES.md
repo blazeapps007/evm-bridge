@@ -13,8 +13,8 @@
 **H-5, M-15, L-24 and L-47 are waiting for a decision,** because they change who may replace the validator set on BNB Chain. Until H-5 is solved, a validator with more than a quarter of
 the weight can lock the bridge for good. [What we suggest](#waiting-for-a-decision)
 
-**The contracts on BNB testnet and Sepolia in [DEPLOYMENTS.md](../../DEPLOYMENTS.md) don't have these fixes.** They also can't be upgraded to them, because the new code counts its releases and
-the old code doesn't. New ones will be deployed.
+**The contracts on BNB testnet have these fixes since 25 December,** see [DEPLOYMENTS.md](../../DEPLOYMENTS.md). They are new ones: the older contracts can't be upgraded to them, because the new code counts its releases and the
+old code doesn't. The ones on Sepolia are still old.
 
 **Where the tests are:** the audit's own proofs in [`test/audit/`](../../test/audit) were turned around, so they now fail if a problem comes back. For the oracle they are in `audit2_test.go` and
 `contracts2_test.go` in `oracle/go/evmbridge/` of the SteemVM repository.
@@ -137,9 +137,9 @@ is to start without limits.
 | `check-storage.sh` on copies broken on purpose | Every dangerous change was refused. It also refuses one harmless kind: a new field at the end of a struct inside a mapping |
 | Five validators on a local testnet with a local BNB stand-in | Deployment, also resumed halfway; `verify-deployment`; opening by vote; STEEM, SBD and SHERPA both ways; the minimum; a delivery sent twice; 84 calls by strangers, all refused; new weights on both sides about 2.5 minutes after a stake change |
 | Drills with a thief who holds 75% of the keys, same testnet | Paused after 30 and 34 seconds. Until then the thief minted 15,000 unbacked wSTEEM. Its validator set and code were deleted, the alarm was cleared, and the bridge reopened |
+| BNB testnet, 25 December | Transfers, races, votes, upgrades to a next release, weight updates, pauses and the theft drills: [results](../../DEPLOYMENTS.md) |
 
 **Not done:**
 
-- A run on BNB testnet with the fixed code
 - Echidna and Medusa on the fixed code; it was only fuzzed with Foundry
 - A check by somebody independent
