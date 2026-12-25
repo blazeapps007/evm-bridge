@@ -196,8 +196,19 @@ abstract contract BaseTest is Test {
         vm.deal(alice, 1_000_000 * ONE);
         sbd.mint(alice, 100_000 * ONE);
         sherpa.mint(alice, 10_000_000 * ONE);
+        openBridge();
         joinMessenger(0);
         messenger = vals[0].op;
+    }
+
+    /// @dev The hub starts paused, and validators open it by vote (Regressions.t.sol: test_L35_…). Here it's done in its
+    /// storage, so that every test's first vote is number 1.
+    function openBridge() internal {
+        uint256 v = uint256(vm.load(address(hub), bytes32(uint256(9)))); // minter, paused, retired, pausedAt
+        vm.store(address(hub), bytes32(uint256(9)), bytes32(uint256(uint160(v))));
+        assertFalse(hub.paused());
+        assertEq(hub.pausedAt(), 0);
+        assertTrue(hub.minter() != address(0));
     }
 
     function addValidator(string memory name, uint256 stake) internal returns (uint256 i) {
@@ -237,12 +248,12 @@ abstract contract BaseTest is Test {
         tokens = newTokens(hubAddr, custody, vm.computeCreateAddress(bscDeployer(), far + 2), list);
         book = newFees(hubAddr, treasury, bridgeFeeBps, messengerFee);
         sets = SvmBridgeSets(
-            proxy(address(new SvmBridgeSets()), hubAddr, GOV, abi.encodeCall(SvmBridgeSets.init, (hubAddr, 14_400)))
+            proxy(deployCode("SvmBridgeSets.sol:SvmBridgeSets"), hubAddr, GOV, abi.encodeCall(SvmBridgeSets.init, (hubAddr, 14_400)))
         );
         rpcs = newRpcs(hubAddr, rpcList());
         votes = SvmBridgeVotes(
             proxy(
-                address(new SvmBridgeVotes()),
+                deployCode("SvmBridgeVotes.sol:SvmBridgeVotes"),
                 hubAddr,
                 GOV,
                 abi.encodeCall(SvmBridgeVotes.init, (hubAddr, custody, sets, rpcs, tokens, 48 hours, 48 hours))
@@ -250,7 +261,7 @@ abstract contract BaseTest is Test {
         );
         hub = SvmBridgeHub(
             proxy(
-                address(new SvmBridgeHub()),
+                deployCode("SvmBridgeHub.sol:SvmBridgeHub"),
                 address(0),
                 GOV,
                 abi.encodeCall(SvmBridgeHub.init, (hubConfig(vm.computeCreateAddress(bscDeployer(), far + 3))))
@@ -265,6 +276,11 @@ abstract contract BaseTest is Test {
         (c.unpauseDelay, c.setInterval, c.messengerMinBalance) = (48 hours, 24 hours, 5e15);
     }
 
+    /// @dev New code for one of the contracts ("Hub", "Minter", …): the same, but as the given release.
+    function release(string memory part, uint256 number) internal returns (address) {
+        return deployCode(string.concat("Releases.sol:", part, "Release"), abi.encode(number));
+    }
+
     function proxy(address code, address upgrader, address gov, bytes memory init) internal returns (address) {
         return address(new BridgeProxy(code, upgrader, gov, init));
     }
@@ -276,7 +292,7 @@ abstract contract BaseTest is Test {
         uint256[] memory caps,
         uint256[] memory limits
     ) public returns (SvmBridgeCustody) {
-        address code = address(new SvmBridgeCustody());
+        address code = deployCode("SvmBridgeCustody.sol:SvmBridgeCustody");
         return SvmBridgeCustody(
             proxy(
                 code, controller, GOV, abi.encodeCall(SvmBridgeCustody.init, (controller, GOV, delay, a, caps, limits))
@@ -288,7 +304,7 @@ abstract contract BaseTest is Test {
         public
         returns (SvmBridgeTokens)
     {
-        address code = address(new SvmBridgeTokens());
+        address code = deployCode("SvmBridgeTokens.sol:SvmBridgeTokens");
         return SvmBridgeTokens(
             proxy(
                 code,
@@ -308,14 +324,14 @@ abstract contract BaseTest is Test {
     }
 
     function newFees(address hub_, address treasury_, uint256 bps, uint256 fee) public returns (SvmBridgeFees) {
-        address code = address(new SvmBridgeFees());
+        address code = deployCode("SvmBridgeFees.sol:SvmBridgeFees");
         return SvmBridgeFees(
             proxy(code, hub_, GOV, abi.encodeCall(SvmBridgeFees.init, (hub_, treasury_, bps, fee)))
         );
     }
 
     function newRpcs(address hub_, SvmBridgeRpcs.Rpc[] memory list) public returns (SvmBridgeRpcs) {
-        address code = address(new SvmBridgeRpcs());
+        address code = deployCode("SvmBridgeRpcs.sol:SvmBridgeRpcs");
         return SvmBridgeRpcs(proxy(code, hub_, GOV, abi.encodeCall(SvmBridgeRpcs.init, (hub_, list))));
     }
 
@@ -353,8 +369,8 @@ abstract contract BaseTest is Test {
         T.Token[] memory first,
         uint256[4] memory wait
     ) public returns (BridgeMinter m, BridgeVault v) {
-        address code = address(new BridgeMinter());
-        address vaultCode = address(new BridgeVault());
+        address code = deployCode("BridgeMinter.sol:BridgeMinter");
+        address vaultCode = deployCode("BridgeVault.sol:BridgeVault");
         address at_ = vm.computeCreateAddress(from, vm.getNonce(from) + 1);
         v = BridgeVault(proxy(vaultCode, at_, address(0), abi.encodeCall(BridgeVault.init, (at_))));
         m = BridgeMinter(
@@ -381,6 +397,7 @@ abstract contract BaseTest is Test {
         (uint8 vv, bytes32 r, bytes32 s) = vm.sign(v.opKey, T.digest(sets.domainSeparator(), h));
         vm.prank(v.signer);
         sets.registerBridgeKey(v.op, vv, r, s);
+        vm.roll(vm.getBlockNumber() + 1); // it counts from the next block on
     }
 
     function setOf(bytes32 h) internal view returns (T.ValidatorSet memory) {
@@ -575,6 +592,13 @@ abstract contract BaseTest is Test {
         for (uint256 i; i < w.length; ++i) {
             voteOne(number, kind, target, value, w[i]);
         }
+    }
+
+    /// @dev Votes, carries it to BNB and confirms that: a raised limit only counts on SteemVM after BNB has it.
+    function voteAndCarry(uint8 kind, address target, uint256 value) internal returns (uint256 number) {
+        number = vote(kind, target, value, who(0, 1, 2));
+        carry(number);
+        confirmAction(number, messenger, who(0, 1, 2));
     }
 
     function voteOpen(uint256 number, uint256[] memory w) internal {

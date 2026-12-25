@@ -183,7 +183,7 @@ contract FlowTest is BaseTest {
         uint256 id = outSteem(alice, bob, 10 * ONE, 0);
         T.ValidatorSet memory set = activeSet();
         T.Sig[] memory s = bundle(set, hub.withdrawalDigest(id), who(0, 1, 2));
-        uint256[4] memory quick = [uint256(1), 1, 1, 1];
+        uint256[4] memory quick = delays();
         vm.chainId(REMOTE);
         (BridgeMinter otherContract,) =
             newMinter(address(this), set, address(hub), address(custody), LOCAL, firstTokens(), quick);
@@ -298,12 +298,15 @@ contract FlowTest is BaseTest {
         ids[0] = 1;
         T.Sig[] memory s = new T.Sig[](1);
         bytes32 h = sets.activeHash();
+        (address stranger, uint256 key) = makeAddrAndKey("stranger");
+        keyFor[stranger] = key;
+        s[0] = sign(stranger, hub.withdrawalDigest(1)); // anyone may hand a signature in, but it has to be a validator's
         vm.startPrank(bob);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.confirmReturns(f);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.signWithdrawals(ids, s);
-        vm.expectRevert(SvmBridgeHub.NotValidator.selector);
+        vm.expectRevert(SvmBridgeVotes.Unknown.selector);
         hub.signAction(99, s[0]);
         vm.expectRevert(SvmBridgeHub.NotValidator.selector);
         hub.startSetUpdate();
@@ -334,7 +337,7 @@ contract FlowTest is BaseTest {
         vm.expectRevert(SvmBridgeSets.OnlyHub.selector);
         sets.start();
         vm.expectRevert(SvmBridgeSets.OnlyHub.selector);
-        sets.propose();
+        sets.propose(bob, 0, false);
         vm.expectRevert(SvmBridgeSets.OnlyHub.selector);
         sets.activate(h);
         vm.expectRevert(SvmBridgeRpcs.OnlyHub.selector);

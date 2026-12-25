@@ -16,7 +16,14 @@ abstract contract Upgradable is Initializable {
     /// @notice Which contract this is. A proxy refuses code for another one.
     function bridgePart() external pure virtual returns (bytes32);
 
+    /// @notice Which release of this contract this is: 1, 2, …. A proxy accepts only the one that follows its own, so no
+    /// step of the storage is left out, and none is undone. Every changed release overrides it.
+    function bridgeRelease() external pure virtual returns (uint256) {
+        return 1;
+    }
+
     /// @notice Runs once, right after an upgrade to this code. A version that has to change storage overrides this
-    /// with `reinitializer(<version>)`; anyone can call it again, and it must then do nothing or revert.
+    /// with `reinitializer(<version>)`; anyone can call it again, and it must then do nothing or revert. Its `init` then
+    /// needs the same `reinitializer(<version>)`: on a new deployment only `init` runs, and this would stay open.
     function onUpgrade() external virtual {}
 }

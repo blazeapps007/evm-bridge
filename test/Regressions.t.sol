@@ -120,7 +120,7 @@ contract RegressionsTest is BaseTest {
         assertEq(minter.assetInfo(0).dailyLimit, 4_000 * ONE);
         joinMessenger(1);
         pauseAndResume();
-        upgradeRemote(address(minter), address(new BridgeMinter()), who(0, 1, 2));
+        upgradeRemote(address(minter), release("Minter", 2), who(0, 1, 2));
     }
 
     /// Someone out of proposals can still ask for a pause and an unpause.
@@ -237,13 +237,10 @@ contract RegressionsTest is BaseTest {
         u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2, 3));
         apply_(u);
         assertFalse(hub.paused());
-        vm.expectRevert(BridgeMinter.NotPaused.selector);
-        this.carryExternal(u);
-        // The pause that was never carried is dead, now that it has been lifted … on SteemVM. BNB refuses it
-        // after two days.
-        vm.warp(block.timestamp + 2 days + 1);
-        vm.expectRevert(BridgeMinter.Expired.selector);
+        carry(u); // with 90%, so the pause that nobody carried is dead there at once
+        vm.expectRevert(BridgeMinter.StaleNonce.selector);
         this.carryExternal(u - 1);
+        assertFalse(minter.paused());
         pauseAndResume();
     }
 
@@ -452,8 +449,7 @@ contract RegressionsTest is BaseTest {
         vm.expectRevert(SvmBridgeVotes.Expired.selector);
         apply_(uncarried);
         // A new vote with the same value works.
-        uint256 again = vote(T.SET_DAILY_LIMIT, A0, 10_000 * ONE, who(0, 1, 2));
-        carry(again);
+        uint256 again = voteAndCarry(T.SET_DAILY_LIMIT, A0, 10_000 * ONE);
         apply_(again);
         vm.warp(block.timestamp + 48 hours);
         vm.prank(messenger);
@@ -493,8 +489,7 @@ contract RegressionsTest is BaseTest {
             vm.prank(messenger);
             minter.queueSetting(nonce, kinds[i], A0, big, set, s);
         }
-        uint256 n = vote(T.SET_DAILY_LIMIT, A0, big - 1, who(0, 1, 2)); // the largest one works
-        carry(n);
+        uint256 n = voteAndCarry(T.SET_DAILY_LIMIT, A0, big - 1); // the largest one works
         apply_(n);
         vm.warp(block.timestamp + 48 hours);
         vm.prank(messenger);
@@ -607,9 +602,8 @@ contract RegressionsTest is BaseTest {
         carry(newer);
         vm.expectRevert(SvmBridgeVotes.Expired.selector);
         apply_(first);
-        uint256 again = vote(T.SET_CAP, A0, 20_000 * ONE, who(0, 1, 2));
+        uint256 again = voteAndCarry(T.SET_CAP, A0, 20_000 * ONE);
         apply_(again);
-        carry(again);
         vm.warp(block.timestamp + 48 hours);
         assertEq(custody.capOf(0), 20_000 * ONE);
     }

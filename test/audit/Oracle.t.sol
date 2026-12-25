@@ -2,24 +2,49 @@
 pragma solidity ^0.8.28;
 
 import {BaseTest, T} from "../Base.t.sol";
+import {SvmBridgeHub} from "../../src/SvmBridgeHub.sol";
 
 /// Second audit, area "oracle": what the oracle's findings need from the contracts.
 contract OracleAuditTest is BaseTest {
-    /// O-2: only the bridge key itself can hand in its pause signature, so it needs STEEM of its own. Its
-    /// operator, or anyone else who still has STEEM, can't do it.
-    function test_O2_nobodyElseCanHandInAPauseSignature() public {
+    /// O-2 (M-21): only the bridge key itself could hand in its pause signature, so it needed STEEM of its own. Now anyone
+    /// can, for example its operator.
+    function test_O2_anyoneCanHandInAPauseSignature() public {
         vm.prank(vals[0].signer);
         uint256 n = votes.propose(T.PAUSE, address(0), 0);
-        T.Sig memory s = sign(vals[0].signer, hub.actionDigest(n));
-        address op = vals[0].op;
-        vm.expectRevert();
-        vm.prank(op);
-        hub.signAction(n, s);
-        vm.expectRevert();
+        bytes32 d = hub.actionDigest(n);
+        for (uint256 i; i < 3; ++i) {
+            T.Sig memory s = sign(vals[i].signer, d);
+            vm.prank(i == 0 ? vals[0].op : address(0xBEEF));
+            hub.signAction(n, s);
+        }
+        assertTrue(hub.paused());
+        // It gives nobody else a say.
+        T.Sig memory own = sign(vals[3].op, d);
+        vm.expectRevert(SvmBridgeHub.NotValidator.selector);
+        vm.prank(vals[3].op);
+        hub.signAction(n, own);
+    }
+
+    /// Handing in part of somebody's batch first doesn't make the batch fail.
+    function test_M21_batchSurvivesACopy() public {
+        uint256[] memory ids = new uint256[](3);
+        T.Sig[] memory s = new T.Sig[](3);
+        for (uint256 i; i < 3; ++i) {
+            ids[i] = outSteem(alice, bob, 2 ether, 0);
+            s[i] = sign(vals[0].signer, hub.withdrawalDigest(ids[i]));
+        }
+        uint256[] memory one = new uint256[](1);
+        T.Sig[] memory copy = new T.Sig[](1);
+        (one[0], copy[0]) = (ids[1], s[1]);
         vm.prank(address(0xBEEF));
-        hub.signAction(n, s);
-        vm.prank(vals[0].signer); // control
-        hub.signAction(n, s);
+        hub.signWithdrawals(one, copy);
+        vm.prank(vals[0].signer);
+        hub.signWithdrawals(ids, s);
+        for (uint256 i; i < 3; ++i) {
+            (address[] memory by,,) = hub.signaturesOf(hub.withdrawalDigest(ids[i]));
+            assertEq(by.length, 1);
+            assertEq(by[0], vals[0].signer);
+        }
     }
 
     /// O-2: a bridge key can spend its STEEM like any other account.

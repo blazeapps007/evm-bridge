@@ -11,3 +11,4 @@
 10/0 _openAction mapping(bytes32 => uint256)
 11/0 _latest mapping(bytes32 => uint256)
 12/0 _busyUntil mapping(address => uint256)
+13/0 carriedLift uint256

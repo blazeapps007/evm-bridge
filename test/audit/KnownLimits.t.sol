@@ -31,8 +31,7 @@ contract KnownLimitsTest is BaseTest {
         this.deliverExternal(id);
         vm.expectRevert(SvmBridgeCustody.DailyLimitExceeded.selector);
         pay(1);
-        n = vote(T.SET_DAILY_LIMIT, A0, 4_000 * ONE, who(0, 1, 2));
-        carry(n);
+        n = voteAndCarry(T.SET_DAILY_LIMIT, A0, 4_000 * ONE);
         vm.prank(vals[0].signer);
         hub.applyVote(n);
         vm.warp(block.timestamp + 48 hours);

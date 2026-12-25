@@ -118,6 +118,10 @@ contract InvariantTest is BaseTest {
         value = bound(value, 1_000 * ONE, 30_000 * ONE);
         vm.warp(block.timestamp + 3 hours); // a validator may only propose so often
         uint256 n = vote(useCap ? T.SET_CAP : T.SET_DAILY_LIMIT, address(0), value, who(0, 1, 2, 3));
+        if (value % 2 == 0 || value > (useCap ? custody.capOf(0) : custody.dailyLimitOf(0))) {
+            carry(n); // a raise has to
+            confirmAction(n, messenger, who(0, 1, 2, 3));
+        }
         vm.prank(vals[0].signer);
         hub.applyVote(n);
     }
@@ -165,11 +169,15 @@ contract InvariantTest is BaseTest {
     function doUpgrade(uint8 which) public {
         uint256[] memory w = who(0, 1, 2, 3);
         which %= 32;
-        if (which == 0) upgradeRemote(address(minter), address(new BridgeMinter()), w);
-        else if (which == 1) upgradeRemote(address(vault), address(new BridgeVault()), w);
-        else if (which == 2) upgradeLocal(address(hub), address(new SvmBridgeHub()), w);
-        else if (which == 3) upgradeLocal(address(custody), address(new SvmBridgeCustody()), w);
-        else if (which == 4) upgradeLocal(address(votes), address(new SvmBridgeVotes()), w);
+        if (which == 0) upgradeRemote(address(minter), next("Minter", minter), w);
+        else if (which == 1) upgradeRemote(address(vault), next("Vault", vault), w);
+        else if (which == 2) upgradeLocal(address(hub), next("Hub", hub), w);
+        else if (which == 3) upgradeLocal(address(custody), next("Custody", custody), w);
+        else if (which == 4) upgradeLocal(address(votes), next("Votes", votes), w);
+    }
+
+    function next(string memory part, Upgradable now_) internal returns (address) {
+        return release(part, now_.bridgeRelease() + 1);
     }
 
     /// Whatever happened, the validators can stop the bridge, start it again and move funds both ways.
@@ -185,6 +193,7 @@ contract InvariantTest is BaseTest {
             uint256 v = a == 0 ? T.SET_CAP : T.SET_DAILY_LIMIT;
             uint256 n = vote(uint8(v), address(0), (90_000 + uint256(a)) * ONE, who(0, 1, 2, 3));
             carry(n);
+            confirmAction(n, messenger, who(0, 1, 2, 3));
             vm.prank(vals[0].signer);
             hub.applyVote(n);
             vm.warp(block.timestamp + 48 hours);

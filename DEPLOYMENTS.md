@@ -6,7 +6,7 @@ no value.
 ## BNB testnet (chain ID 97)
 
 These are the current, upgradable contracts (commit `18073cc`), deployed and tested on 24 December 2026. The
-[second audit](audits/2026-12-24-internal/README.md) looked at exactly this code, and its findings aren't fixed here. The waits are shorter than on mainnet: upgrades take 10 minutes here, 48 hours there.
+[second audit](audits/2026-12-24-internal/README.md) looked at exactly this code. **The [fixes](audits/2026-12-24-internal/FIXES.md) aren't in these contracts,** and they can't be upgraded to them, so new ones will replace them. The waits are shorter than on mainnet: upgrades take 10 minutes here, 48 hours there.
 
 | Contract | Address |
 |---|---|

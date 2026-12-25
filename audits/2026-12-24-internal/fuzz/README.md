@@ -1,5 +1,8 @@
 # Stateful fuzzing of the upgradable bridge
 
+> **Adapted to the [fixed](../FIXES.md) contracts on 25 December 2026.** The audit's own runs used [the version before](https://github.com/blazeapps007/evm-bridge/tree/9b19a92/audits/2026-12-24-internal/fuzz), on the code of `5e6043c`.
+> The bridge now starts paused, code has release numbers, and there are rules and planted bugs for three of the fixes. Result: [`raw/fuzz-fixed-code.txt`](../raw/fuzz-fixed-code.txt).
+
 One harness for Echidna, Medusa and Foundry. It deploys both sides in one EVM, every contract behind the real `BridgeProxy`, with mocks for the
 staking precompile (`0x…0800`) and the prices (`0x…0902`), four tokens (STEEM, SBD, SHERPA, and USDT with 6 decimals, whose home is BNB) and five
 validators with known keys (up to eight later). The fuzzer calls the steps that users, validators and messengers take, in any order, with part of
@@ -13,7 +16,7 @@ the validators taking part, plus steps of badly behaving ones.
 | `src/BridgeFuzz.sol` | The 48 actions the fuzzer calls, and the properties |
 | `src/BridgeFuzzReach.sol` | Claims that each important step never succeeds. Every claim must fail, which shows the fuzzer gets deep |
 | `src/V2.sol`, `src/Mocks.sol` | A next version of all nine contracts with one more variable; tokens, precompiles and hostile recipients |
-| `mutants/` | 29 injected bugs, to show that the properties catch bugs |
+| `mutants/` | 32 injected bugs, to show that the properties catch bugs |
 | `test/` | `Smoke`: every step and procedure works. `Stats`: random runs that count successful steps. `Long`: Foundry's own fuzzer |
 
 ## Running it

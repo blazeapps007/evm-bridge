@@ -43,8 +43,9 @@ contract SvmAuditTest is BaseTest {
 
     // ------------------------------------------------------------------ SVM-1
 
-    /// One listed messenger of the smallest weight makes every set update unusable, for as long as it likes.
-    function test_SVM1_oneMessengerBlocksEverySetUpdate() public {
+    /// One listed messenger of the smallest weight could make every set update unusable: it registered a key, started the
+    /// update and took the key back, all in one transaction. The set now holds the key every oracle knows.
+    function test_SVM1_keySwappedInOneTransactionDoesntCount() public {
         joinMessenger(4); // weight 1 of 10000
         Attack a = new Attack();
         (KeyContract k1, KeyContract k2) = (new KeyContract(), new KeyContract());
@@ -55,9 +56,7 @@ contract SvmAuditTest is BaseTest {
         // A real reason for an update: a validator joined with a third of the stake.
         addValidator("newcomer", 5_000 * ONE);
         registerKey(5);
-        bytes32 active = sets.activeHash();
-
-        for (uint256 day; day < 5; ++day) {
+        {
             vm.warp(sets.lastChange() + 24 hours); // the first block in which anybody may start an update
             vm.roll(block.number + 14_400);
             uint8[2] memory v;
@@ -74,19 +73,12 @@ contract SvmAuditTest is BaseTest {
             SvmBridgeSets.SetData memory p = sets.getSet(sets.pendingHash());
             bool found;
             for (uint256 i; i < p.signers.length; ++i) {
-                assertTrue(p.signers[i] != before, "the set holds the key every oracle knows");
-                if (p.signers[i] == address(k2)) found = true;
+                assertTrue(p.signers[i] != address(k2), "the set holds a key that was gone when the block ended");
+                if (p.signers[i] == before) found = true;
             }
-            assertTrue(found, "the set holds a key that was gone when the block ended");
-
-            // The honest messenger is refused until the next day, when the same happens again.
-            vm.warp(block.timestamp + 24 hours - 1);
-            vm.prank(messenger);
-            vm.expectRevert(SvmBridgeHub.TooEarly.selector);
-            hub.startSetUpdate();
+            assertTrue(found, "the set holds the key every oracle knows");
         }
-        assertEq(sets.activeHash(), active, "no update for five days");
-        // And nobody can vote such a messenger out.
+        // Still nobody can vote such a messenger out.
         address bad = vals[4].op;
         vm.startPrank(vals[0].signer);
         vm.expectRevert(SvmBridgeVotes.BadAction.selector);
@@ -113,22 +105,22 @@ contract SvmAuditTest is BaseTest {
         T.ValidatorSet memory old = activeSet();
         bytes32 h = sets.pendingHash();
         bytes32 d = hub.setDigest(h);
-        for (uint256 i; i < 3; ++i) {
+        for (uint256 i; i < 4; ++i) {
             T.Sig memory s = sign(vals[i].signer, d);
             vm.prank(vals[i].signer);
             hub.signSet(h, s);
         }
         installSet(next, old, stored(old, d));
-        for (uint256 i; i < 3; ++i) {
+        for (uint256 i; i < 4 && sets.activeHash() != h; ++i) {
             vm.prank(vals[i].signer);
             hub.confirmSetUpdate(h, messenger);
         }
         assertEq(sets.activeHash(), h);
     }
 
-    /// Twenty members that leave (or are jailed) between two updates need 21 precompile calls. The chain allows 20 in one
-    /// transaction (the Go test shows that on the real chain code), so no update can be computed any more.
-    function test_SVM2_twentyDepartedMembersNeedTooManyPrecompileCalls() public {
+    /// Twenty members that leave (or are jailed) between two updates needed 21 precompile calls. The chain allows 20 in one
+    /// transaction (the Go test shows that on the real chain code). Now only the eight heaviest are looked up.
+    function test_SVM2_twentyDepartedMembersStayBelowTheCallLimit() public {
         for (uint256 i; i < 20; ++i) {
             addValidator(string.concat("sybil", vm.toString(i)), ONE); // 1 STEEM each
         }
@@ -140,31 +132,35 @@ contract SvmAuditTest is BaseTest {
         vm.startStateDiffRecording();
         sets.stakesNow();
         uint256 n = stakingCalls();
-        assertEq(n, 21);
-        assertGt(n, PRECOMPILE_LIMIT);
+        assertEq(n, 9);
+        assertLt(n, PRECOMPILE_LIMIT);
+        activateNow();
+        assertEq(activeSet().signers.length, 5);
+    }
 
-        // What the chain does with call number 21: it reverts, and so does every path to a new set.
-        SvmBridgeSets.SetData memory a = sets.getSet(sets.activeHash());
-        address last;
-        for (uint256 i; i < a.operators.length; ++i) {
-            if (STAKING.status(a.operators[i]) == 1) last = a.operators[i];
+    /// The heaviest member keeps its place through a short jail, however many small ones left at the same time.
+    function test_SVM2_theHeaviestAreLookedUpFirst() public {
+        for (uint256 i; i < 20; ++i) {
+            addValidator(string.concat("sybil", vm.toString(i)), ONE);
         }
-        vm.mockCallRevert(
-            address(STAKING), abi.encodeCall(IStaking.validator, (last)), "max calls to precompiles (20) reached"
-        );
-        vm.warp(block.timestamp + 48 hours);
-        vm.prank(messenger);
-        vm.expectRevert("max calls to precompiles (20) reached");
-        hub.startSetUpdate();
-        vm.expectRevert("max calls to precompiles (20) reached");
-        sets.updateNeeded();
+        activateNow();
+        for (uint256 i = 5; i < 25; ++i) {
+            STAKING.set(vals[i].op, 0, 1);
+        }
+        STAKING.jail(vals[3].op);
+        (address[] memory ops,) = sets.stakesNow();
+        bool found;
+        for (uint256 i; i < ops.length; ++i) {
+            if (ops[i] == vals[3].op) found = true;
+        }
+        assertTrue(found);
     }
 
     // ------------------------------------------------------------------ SVM-4
 
-    /// The minimum in dollars is gone when the price can't be read, and the sender can make sure of that: 20 calls to any
-    /// precompile first, then bridgeOut in the same transaction.
-    function test_SVM4_senderSwitchesTheDollarMinimumOff() public {
+    /// The sender could make sure that the price can't be read, with 20 calls to any precompile first: then the minimum in
+    /// dollars was gone. Now such a transfer is refused.
+    function test_SVM4_senderCantSwitchTheDollarMinimumOff() public {
         vm.etch(address(PRICES), type(MockPrices).runtimeCode);
         PRICES.set("STEEM/USD_External", 0.04e18, block.timestamp);
         vote(T.SET_MIN_USD, address(0), 5e18, who(0, 1, 2));
@@ -183,31 +179,30 @@ contract SvmAuditTest is BaseTest {
             abi.encodeWithSignature("getPrice(string)", "STEEM/USD_External"),
             "max calls to precompiles (20) reached"
         );
+        vm.expectRevert(SvmBridgeTokens.NoPrice.selector);
         vm.prank(alice);
-        uint256 id = hub.bridgeOut{value: ONE}(T.STEEM, bob, ONE, 0);
-        assertEq(hub.withdrawal(id).amount, ONE); // $0.04 instead of $5
-        // SHERPA: 100 instead of 31,250 (its transfer makes no precompile call either).
-        assertEq(outToken(T.SHERPA, alice, bob, 100 * ONE, 0), id + 1);
+        hub.bridgeOut{value: ONE}(T.STEEM, bob, ONE, 0);
     }
 
     // ------------------------------------------------------------------ SVM-5
 
-    /// A repair proposed after SteemVM paused but before the pause reached BNB is refused there, yet blocks the same
-    /// proposal on SteemVM until 21 days have passed.
-    function test_SVM5_deadOnBnbButStillOpenHere() public {
+    /// A repair proposed after SteemVM paused but before the pause reached BNB is refused there. It blocked the same
+    /// proposal on SteemVM for 21 days, now for one.
+    function test_SVM5_deadOnBnbCanBeProposedAgain() public {
         uint256 p = vote(T.PAUSE, address(0), 0, who(0, 1, 2));
         vm.warp(block.timestamp + 60);
-        address code = address(new BridgeMinter());
+        address code = release("Minter", 2);
         uint256 u = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         vm.warp(block.timestamp + 60);
         carry(p);
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(u);
-        vm.warp(block.timestamp + 20 days);
         assertTrue(votes.isOpen(u));
         vm.prank(vals[0].signer);
         vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector);
         votes.propose(T.UPGRADE_REMOTE, address(minter), uint160(code));
+        vm.warp(block.timestamp + 1 days);
+        carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2)));
     }
 
     function carryExternal(uint256 n) external {
@@ -217,8 +212,8 @@ contract SvmAuditTest is BaseTest {
     // ------------------------------------------------------------------ SVM-6
 
     /// SteemVM took the unpause and nobody carried it for 14 days: BNB stays paused, and the vote for the same pause
-    /// can't be opened again.
-    function test_SVM6_unpauseThatNobodyCarriedCantBeRepeated() public {
+    /// couldn't be opened again.
+    function test_SVM6_unpauseThatNobodyCarriedCanBeRepeated() public {
         uint256 p = vote(T.PAUSE, address(0), 0, who(0, 1, 2));
         carry(p);
         uint256 u = vote(T.UNPAUSE, address(0), 0, who(0, 1, 2, 3));
@@ -228,13 +223,15 @@ contract SvmAuditTest is BaseTest {
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(u);
         uint256 latest = minter.lastPause(); // what `bridge unpause` names
-        vm.startPrank(vals[0].signer);
-        vm.expectRevert(SvmBridgeVotes.NotPaused.selector);
-        votes.propose(T.UNPAUSE, address(0), latest);
-        votes.propose(T.UNPAUSE, address(0), latest + 1); // a made-up number works
-        vm.stopPrank();
-        assertTrue(minter.paused());
+        u = vote(T.UNPAUSE, address(0), latest, who(0, 1, 2));
+        carry(u);
+        confirmAction(u, messenger, who(0, 1, 2));
+        assertFalse(minter.paused());
         assertFalse(hub.paused());
+        // Once BNB has it, there is nothing left to lift.
+        vm.expectRevert(SvmBridgeVotes.NotPaused.selector);
+        vm.prank(vals[0].signer);
+        votes.propose(T.UNPAUSE, address(0), latest);
     }
 
     // ------------------------------------------------------------------ SVM-9
@@ -288,32 +285,41 @@ contract SvmAuditTest is BaseTest {
 
     // ------------------------------------------------------------------ SVM-7
 
-    /// The messenger fee has no upper bound. Half of the weight that reports can set it so high that nobody can send,
-    /// while a pause would need 6700 and every other setting 7500. Here: 5000, with 2500 silent.
-    function test_SVM7_halfTheReportersStopTransfersToBnb() public {
+    /// Half of the weight that reports could set the messenger fee so high that nobody can send. It still can, but not at
+    /// once: the fee at most doubles in an hour. (BaseTest starts without a fee, which nobody would do.)
+    function test_SVM7_halfTheReportersNeedHours() public {
+        for (uint256 i; i < 3; ++i) {
+            vm.prank(vals[i].signer);
+            book.reportFee(ONE / 10);
+        }
+        vm.warp(block.timestamp + 1 hours);
         vm.prank(vals[2].signer);
         book.reportFee(ONE);
         for (uint256 i; i < 2; ++i) {
             vm.prank(vals[i].signer);
             book.reportFee(T.MAX_AMOUNT);
         }
-        assertEq(book.messengerFee(), T.MAX_AMOUNT);
-        vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSelector(SvmBridgeFees.FeeTooLow.selector, T.MAX_AMOUNT));
-        hub.bridgeOut{value: 101 * ONE}(T.STEEM, bob, ONE, 100 * ONE);
+        assertEq(book.messengerFee(), ONE / 5);
+        outSteem(alice, bob, ONE, ONE / 5);
     }
 
     // ------------------------------------------------------------------ SVM-8
 
-    /// Any validator can put a raise into effect here before BNB has it.
-    function test_SVM8_raiseHereBeforeBnbLocksATransfer() public {
+    /// Any validator could put a raise into effect here before BNB had it. Then a transfer was locked that BNB refused.
+    function test_SVM8_raiseWaitsForBnb() public {
         uint256 n = vote(T.SET_DAILY_LIMIT, address(0), 10_000 * ONE, who(0, 1, 2));
-        vm.prank(vals[4].signer); // weight 1
+        vm.expectRevert(SvmBridgeVotes.TooEarly.selector);
+        vm.prank(vals[4].signer);
+        hub.applyVote(n);
+        carry(n);
+        confirmAction(n, messenger, who(0, 1, 2));
+        vm.prank(vals[4].signer);
         hub.applyVote(n);
         vm.warp(block.timestamp + 48 hours);
+        vm.prank(messenger);
+        minter.applySetting(N(n));
         uint256 id = outSteem(alice, bob, 8_000 * ONE, 0);
         signWithdrawal(id, who(0, 1, 2));
-        vm.expectRevert(BridgeMinter.DailyLimitExceeded.selector);
         this.deliverExternal(id);
     }
 
@@ -346,23 +352,25 @@ contract SvmGasTest is BaseTest {
         vm.prank(messenger);
         g = gasleft();
         hub.startSetUpdate();
-        emit log_named_uint("startSetUpdate, 100 members", g - gasleft());
+        emit log_named_uint("startSetUpdate, 50 members of 100 validators", g - gasleft());
     }
 
-    /// The other functions whose work grows with the set, right after a change of the set, for 100 members.
+    /// The other functions whose work grows with the set, right after a change of the set, for the 50 members there can be.
     function test_gas100Others() public {
         // Everybody confirms the same ten transfers; the last one recounts all of them.
+        // The set: the three largest, then 53 to 99.
         uint256[] memory ids = new uint256[](10);
         for (uint256 i; i < 10; ++i) {
             ids[i] = outSteem(alice, bob, ONE, 0);
         }
         uint256 worst;
-        for (uint256 k; k < 100; ++k) {
+        for (uint256 k; k < 50; ++k) {
+            uint256 v = k < 3 ? k : k + 50;
             T.Sig[] memory s = new T.Sig[](10);
             for (uint256 i; i < 10; ++i) {
-                s[i] = sign(vals[k].signer, hub.withdrawalDigest(ids[i]));
+                s[i] = sign(vals[v].signer, hub.withdrawalDigest(ids[i]));
             }
-            if (k == 99) {
+            if (k == 49) {
                 // Pretend the tallies are from an older set: a new hash with the same members.
                 bytes32 h = sets.activeHash();
                 for (uint256 i; i < 10; ++i) {
@@ -373,33 +381,34 @@ contract SvmGasTest is BaseTest {
             }
             vm.cool(address(hub));
             vm.cool(address(sets));
-            vm.prank(vals[k].signer);
+            vm.prank(vals[v].signer);
             uint256 g = gasleft();
             hub.signWithdrawals(ids, s);
             g -= gasleft();
             if (g > worst) worst = g;
         }
-        emit log_named_uint("signWithdrawals, 10 at once, 100 voters, recount", worst);
-        for (uint256 k; k < 100; ++k) {
+        emit log_named_uint("signWithdrawals, 10 at once, 50 voters, recount", worst);
+        for (uint256 k; k < 50; ++k) {
+            uint256 v = k < 3 ? k : k + 50;
             vm.cool(address(book));
             vm.cool(address(sets));
-            vm.prank(vals[k].signer);
+            vm.prank(vals[v].signer);
             uint256 g = gasleft();
             book.reportFee(ONE + (100 - k));
             g -= gasleft();
-            if (k == 99) emit log_named_uint("reportFee, 100 reports", g);
+            if (k == 49) emit log_named_uint("reportFee, 50 reports", g);
         }
-        // A pool for 100 validators who were never credited before.
+        // A pool for 50 validators who were never credited before.
         vm.deal(address(custody), address(custody).balance + ONE);
         vm.store(address(custody), keccak256(abi.encode(uint256(0), uint256(9))), bytes32(ONE));
         vm.prank(address(hub));
         book.deliveredBy(messenger, 0, ONE, 0);
         vm.cool(address(book));
         vm.cool(address(sets));
-        vm.prank(vals[50].signer);
+        vm.prank(vals[99].signer);
         uint256 g2 = gasleft();
-        hub.claimFees(vals[50].op, 0);
-        emit log_named_uint("claimFees, split between 100", g2 - gasleft());
+        hub.claimFees(vals[99].op, 0);
+        emit log_named_uint("claimFees, split between 50", g2 - gasleft());
     }
 }
 

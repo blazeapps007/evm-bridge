@@ -7,6 +7,7 @@
 | **Oracle and specification** | [SteemVirtualMachine-EVM](https://github.com/blazeapps007/SteemVirtualMachine-EVM/tree/release/v0.0.9a) at `0d8cffa`: the Go oracle's bridge part (about 6,000 lines) and `SPEC.md` draft 6 |
 | **Also checked** | The live contracts on BNB testnet, the build, the deployment tool, and the contracts running inside SteemVM's real code |
 | **Result** | **Not ready for mainnet.** 5 High findings must be fixed first |
+| **After this** | [State of the fixes](FIXES.md) |
 | **Before this** | [First audit](../2026-12-23-internal/README.md) of 23 December and [its fixes](../2026-12-23-internal/FIXES.md) |
 
 > **This is an internal audit, run by AI (Claude) for the project's own team. It is not an independent audit** and doesn't replace one. The same

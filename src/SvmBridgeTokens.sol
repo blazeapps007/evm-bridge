@@ -79,6 +79,7 @@ contract SvmBridgeTokens is Upgradable {
     error TooSmall(uint256 least);
     error BadRecipient();
     error Closed();
+    error NoPrice();
 
     modifier onlyHub() {
         if (msg.sender != hub) revert OnlyHub();
@@ -174,7 +175,8 @@ contract SvmBridgeTokens is Upgradable {
         Row storage r = _rows[asset];
         if (!r.open && r.info.chainId == block.chainid) revert Closed();
         if (amount == 0 || amount > custody.dailyLimitOf(asset)) revert BadAmount();
-        uint256 least = minimumOf(asset);
+        (uint256 least, bool known) = _minimumOf(asset);
+        if (!known) revert NoPrice();
         if (amount < least) revert TooSmall(least);
         if (to == address(0) || to == minter || to == remoteVault || _isRemoteToken[to]) revert BadRecipient();
     }
@@ -182,11 +184,22 @@ contract SvmBridgeTokens is Upgradable {
     /// @notice Least of a token that can leave for BNB now: `minUsd` worth of it, but never less than its fixed
     /// minimum. The price moves every hour, so apps should ask for a little more. Coming back has only the fixed one.
     function minimumOf(uint32 asset) public view returns (uint256 least) {
+        (least,) = _minimumOf(asset);
+    }
+
+    function minAmountOf(uint32 asset) external view returns (uint256) {
+        return _rows[asset].minAmount;
+    }
+
+    /// @dev `known` is false if the price couldn't be asked for, as opposed to there being none. A caller can cause
+    /// that by using up the calls to built-in contracts that one transaction has.
+    function _minimumOf(uint32 asset) private view returns (uint256 least, bool known) {
         least = _rows[asset].minAmount;
         PriceRule storage p = priceRule[asset];
-        if (minUsd == 0 || p.feed == 0 || p.rate == 0) return least;
-        uint256 price = priceNow(p.feed);
-        if (price == 0) return least;
+        if (minUsd == 0 || p.feed == 0 || p.rate == 0) return (least, true);
+        uint256 price;
+        (price, known) = _priceNow(p.feed);
+        if (price == 0) return (least, known);
         // price * rate has 36 decimals.
         uint256 worth = Math.ceilDiv(minUsd * 1e18 * 10 ** _rows[asset].info.decimals, price * p.rate);
         if (worth > least) least = worth;
@@ -194,7 +207,11 @@ contract SvmBridgeTokens is Upgradable {
 
     /// @notice A dollar price validators published on SteemVM, with 18 decimals. Zero if there is none from the last
     /// day.
-    function priceNow(bytes32 feed) public view returns (uint256) {
+    function priceNow(bytes32 feed) public view returns (uint256 price) {
+        (price,) = _priceNow(feed);
+    }
+
+    function _priceNow(bytes32 feed) private view returns (uint256 price, bool answered) {
         uint256 n;
         while (n < 32 && feed[n] != 0) ++n;
         bytes memory name = new bytes(n);
@@ -202,10 +219,10 @@ contract SvmBridgeTokens is Upgradable {
             name[i] = feed[i];
         }
         (bool ok, bytes memory out) = PRICES.staticcall{gas: PRICE_GAS}(abi.encodeWithSignature("getPrice(string)", name));
-        if (!ok || out.length < 96) return 0;
+        if (!ok || out.length < 96) return (0, ok);
         (uint256 rate,, uint256 at) = abi.decode(out, (uint256, uint256, uint256));
-        if (rate > BridgeTypes.MAX_AMOUNT || at > block.timestamp || block.timestamp - at > PRICE_LIFETIME) return 0;
-        return rate;
+        if (rate > BridgeTypes.MAX_AMOUNT || at > block.timestamp || block.timestamp - at > PRICE_LIFETIME) return (0, true);
+        return (rate, true);
     }
 
     function isListed(uint256 asset) public view returns (bool) {

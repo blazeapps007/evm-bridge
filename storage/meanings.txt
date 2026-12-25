@@ -1,0 +1,95 @@
+BridgeMinter: uint256 CLOCK_SKEW = 1 hours
+BridgeMinter: uint256 ACTION_LIFETIME = 14 days
+BridgeMinter: uint256 PAUSE_LIFETIME = 2 days
+BridgeMinter: keccak256(abi.encode(kind, target))
+BridgeMinter: keccak256(abi.encode(m.setHash(), m.setNonce(), m.domainSeparator()))
+SvmBridgeCustody: enum AssetKind { None, Steem, Home, Wrapped }
+SvmBridgeCustody: uint256 PAYOUT_GAS = 100_000
+SvmBridgeFees: uint256 TREASURY_SHARE = 2_500
+SvmBridgeFees: uint256 VALIDATOR_SHARE = 2_500
+SvmBridgeFees: uint256 REPORT_LIFETIME = 1 days
+SvmBridgeFees: uint256 REPORT_QUORUM = 6_700
+SvmBridgeHub: enum MessengerStatus { None, Pending, Listed, Leaving }
+SvmBridgeHub: keccak256(abi.encode("return", f))
+SvmBridgeHub: keccak256(abi.encode("delivery", f))
+SvmBridgeHub: keccak256(abi.encode("action", f))
+SvmBridgeHub: keccak256(abi.encode("set", setHash, messenger))
+SvmBridgeRpcs: uint256 MIN_PROVIDERS = 3
+SvmBridgeRpcs: keccak256(bytes(_rpcs[_active[i]].provider))
+SvmBridgeRpcs: keccak256(abi.encode(provider, url))
+SvmBridgeSets: IStaking STAKING = IStaking(0x0000000000000000000000000000000000000800)
+SvmBridgeSets: uint256 TOLERANCE = 50
+SvmBridgeSets: uint256 MAX_MEMBERS = 50
+SvmBridgeSets: uint256 MAX_LOOKUPS = 8
+SvmBridgeSets: uint256 RETRY_AFTER = 1 hours
+SvmBridgeSets: uint256 BARRED_FOR = 2 days
+SvmBridgeSets: keccak256(abi.encode(BridgeTypes.REGISTER_TYPEHASH, operator, key, keyNonce[operator]++))
+SvmBridgeSets: keccak256(abi.encode(op))
+SvmBridgeTokens: address PRICES = 0x0000000000000000000000000000000000000902
+SvmBridgeTokens: uint256 PRICE_LIFETIME = 1 days
+SvmBridgeTokens: uint256 PRICE_GAS = 200_000
+SvmBridgeTokens: keccak256(abi.encodePacked(type(WrappedToken).creationCode, abi.encode(t.name, t.symbol, t.decimals)))
+SvmBridgeTokens: keccak256(abi.encodePacked(hex"ff", remoteVault, uint256(asset), code))
+SvmBridgeTokens: keccak256(abi.encode(t.chainId, t.token))
+SvmBridgeVotes: uint256 VOTE_LIFETIME = 7 days
+SvmBridgeVotes: uint256 PAUSE_VOTE_LIFETIME = 1 days
+SvmBridgeVotes: uint256 USE_LIFETIME = 21 days
+SvmBridgeVotes: uint256 CARRY_LIFETIME = 14 days
+SvmBridgeVotes: uint256 REPLACE_AFTER = 1 days
+SvmBridgeVotes: uint256 MAX_MIN_USD = 1_000e18
+SvmBridgeVotes: uint256 PER_DAY = 10
+SvmBridgeVotes: keccak256(abi.encode(kind, target, value))
+SvmBridgeVotes: keccak256(abi.encode(kind, target, kind == BridgeTypes.ADD_RPC ? value : 0))
+BridgeTypes: uint256 TOTAL_WEIGHT = 10_000
+BridgeTypes: uint256 THRESHOLD = 7_500
+BridgeTypes: uint256 PAUSE_THRESHOLD = 6_700
+BridgeTypes: uint256 FAST_UNPAUSE_THRESHOLD = 9_000
+BridgeTypes: uint256 MIN_VOTE_WAIT = 48 hours
+BridgeTypes: uint256 MIN_SET_WAIT = 6 hours
+BridgeTypes: uint256 MIN_SET_INTERVAL = 12 hours
+BridgeTypes: uint256 MAX_AMOUNT = type(uint128).max
+BridgeTypes: uint256 MAX_BRIDGE_FEE = 100
+BridgeTypes: uint256 MAX_TOKENS = 50
+BridgeTypes: uint32 STEEM = 0
+BridgeTypes: uint32 SBD = 1
+BridgeTypes: uint32 SHERPA = 2
+BridgeTypes: uint8 PAUSE = 1
+BridgeTypes: uint8 UNPAUSE = 2
+BridgeTypes: uint8 SET_CAP = 3
+BridgeTypes: uint8 SET_DAILY_LIMIT = 4
+BridgeTypes: uint8 SET_MIN_AMOUNT = 5
+BridgeTypes: uint8 ADD_MESSENGER = 6
+BridgeTypes: uint8 REMOVE_MESSENGER = 7
+BridgeTypes: uint8 UPGRADE_REMOTE = 8
+BridgeTypes: uint8 ADD_TOKEN = 9
+BridgeTypes: uint8 SET_TOKEN_OPEN = 10
+BridgeTypes: uint8 SET_MESSENGER_MIN_BALANCE = 20
+BridgeTypes: uint8 ADD_RPC = 22
+BridgeTypes: uint8 REMOVE_RPC = 23
+BridgeTypes: uint8 SET_BRIDGE_FEE = 24
+BridgeTypes: uint8 SET_MIN_USD = 25
+BridgeTypes: uint8 SET_PRICE_FEED = 26
+BridgeTypes: uint8 SET_PRICE_RATE = 27
+BridgeTypes: uint8 UPGRADE_LOCAL = 28
+BridgeTypes: bytes32 DOMAIN_TYPEHASH = keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)")
+BridgeTypes: bytes32 DELIVER_TYPEHASH = keccak256("Deliver(uint256 id,uint32 asset,address to,uint256 amount)")
+BridgeTypes: bytes32 SET_TYPEHASH = keccak256("UpdateValidatorSet(uint64 nonce,address[] signers,uint16[] weights)")
+BridgeTypes: bytes32 ACTION_TYPEHASH = keccak256("Action(uint256 nonce,uint8 kind,address target,uint256 value)")
+BridgeTypes: bytes32 REGISTER_TYPEHASH = keccak256("RegisterBridgeKey(address operator,address bridgeKey,uint256 nonce)")
+BridgeTypes: keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)")
+BridgeTypes: keccak256("Deliver(uint256 id,uint32 asset,address to,uint256 amount)")
+BridgeTypes: keccak256("UpdateValidatorSet(uint64 nonce,address[] signers,uint16[] weights)")
+BridgeTypes: keccak256("Action(uint256 nonce,uint8 kind,address target,uint256 value)")
+BridgeTypes: keccak256("RegisterBridgeKey(address operator,address bridgeKey,uint256 nonce)")
+BridgeTypes: keccak256( abi.encode(DOMAIN_TYPEHASH, keccak256(bytes(name)), keccak256("1"), chainId, verifyingContract) )
+BridgeTypes: keccak256(bytes(name))
+BridgeTypes: keccak256("1")
+BridgeTypes: keccak256(abi.encodePacked(hex"1901", domainSeparator, structHash))
+BridgeTypes: keccak256(abi.encode(DELIVER_TYPEHASH, id, asset, to, amount))
+BridgeTypes: keccak256(abi.encode(ACTION_TYPEHASH, nonce, kind, target, value))
+BridgeTypes: keccak256(abi.encode(t))
+BridgeTypes: keccak256( abi.encode( SET_TYPEHASH, s.nonce, keccak256(abi.encodePacked(s.signers)), keccak256(abi.encodePacked(s.weights)) ) )
+BridgeTypes: keccak256(abi.encodePacked(s.signers))
+BridgeTypes: keccak256(abi.encodePacked(s.weights))
+BridgeTypes: keccak256(abi.encode(s.nonce, s.signers, s.weights))
+RollingNet: block.timestamp / 1 hours

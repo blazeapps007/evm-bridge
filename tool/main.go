@@ -10,6 +10,7 @@
 //	bridgetool code   <dir> <contract> [test]    deploy new code to vote for; "test" makes it differ from the release's
 //	bridgetool gas    <dir> <validator> <amount> [back]
 //	bridgetool stake  <dir> <validator> <amount> give a validator more stake
+//	bridgetool unstake <dir> <validator> <amount>  take some of it back
 //	bridgetool attack <dir>                      strangers call everything they shouldn't
 //	bridgetool drill  <dir>                      a thief with 75% of the keys mints until stopped
 //	bridgetool takeover <dir>                    the same thief removes the messengers and plants its own validator set
@@ -51,6 +52,7 @@ import (
 
 // Config describes one deployment.
 type Config struct {
+	Mainnet       bool   `json:"mainnet"` // needed on the real chains, where only deploy and minter work
 	LocalRPC      string `json:"local_rpc"`
 	RemoteRPC     string `json:"remote_rpc"`
 	RemoteChainID uint64 `json:"remote_chain_id"`
@@ -114,7 +116,8 @@ type deployment struct {
 	Minter       common.Address            `json:"minter"`
 	Vault        common.Address            `json:"vault"`
 	Tokens       []common.Address          `json:"tokens"`
-	Code         map[string]common.Address `json:"code"` // what runs behind the addresses above, when deployed
+	Code         map[string]common.Address `json:"code"`    // what runs behind the addresses above, when deployed
+	Created      map[string]common.Hash    `json:"created"` // the transactions that made them, for `bridge verify-deployment`
 	RemoteNonce  uint64                    `json:"remote_nonce"`
 	Transactions []string                  `json:"transactions"`
 }
@@ -146,14 +149,14 @@ func run(args []string) error {
 		return err
 	}
 	t := &tool{dir: dir, cfg: c}
-	need := map[string]int{"out": 3, "back": 2, "mock": 4, "code": 1, "gas": 2, "stake": 2, "again": 1, "race": 2}[cmd]
+	need := map[string]int{"out": 3, "back": 2, "mock": 4, "code": 1, "gas": 2, "stake": 2, "unstake": 2, "again": 1, "race": 2}[cmd]
 	if len(args) < need {
 		return fmt.Errorf("%s needs %d more argument(s)", cmd, need)
 	}
 	if cmd == "keys" {
 		return t.makeKeys()
 	}
-	if err := t.open(); err != nil {
+	if err := t.open(cmd == "deploy" || cmd == "minter"); err != nil {
 		return err
 	}
 	switch cmd {
@@ -172,7 +175,9 @@ func run(args []string) error {
 	case "gas":
 		return t.gas(args[0], args[1], len(args) > 2)
 	case "stake":
-		return t.stake(args[0], args[1])
+		return t.stake(args[0], args[1], false)
+	case "unstake":
+		return t.stake(args[0], args[1], true)
 	case "again":
 		return t.again(args[0])
 	case "race":
@@ -349,6 +354,22 @@ func deployerKey() (*ecdsa.PrivateKey, error) {
 	return k, nil
 }
 
+func (t *tool) deployer() (*ecdsa.PrivateKey, error) {
+	if !t.cfg.Mainnet {
+		return deployerKey()
+	}
+	// An account made for this and nothing else, from a file only its owner can read.
+	b, err := os.ReadFile(os.Getenv("DEPLOYER_KEY_FILE"))
+	if err != nil {
+		return nil, errors.New("DEPLOYER_KEY_FILE must name a file with the private key of an account made for this deployment")
+	}
+	k, err := crypto.HexToECDSA(strings.TrimPrefix(strings.TrimSpace(string(b)), "0x"))
+	if err != nil {
+		return nil, errors.New("DEPLOYER_KEY_FILE holds no private key")
+	}
+	return k, nil
+}
+
 // ---------------------------------------------------------------- transactions
 
 type chain struct {
@@ -367,6 +388,11 @@ func dial(name, url string) (chain, error) {
 }
 
 func (c chain) send(key *ecdsa.PrivateKey, to *common.Address, value *big.Int, data []byte) (*types.Receipt, error) {
+	return c.sendNoted(key, to, value, data, func(*types.Transaction) error { return nil })
+}
+
+// sendNoted shows the signed transaction to note before it goes out, which can stop it.
+func (c chain) sendNoted(key *ecdsa.PrivateKey, to *common.Address, value *big.Int, data []byte, note func(*types.Transaction) error) (*types.Receipt, error) {
 	from := crypto.PubkeyToAddress(key.PublicKey)
 	gas, err := c.c.EstimateGas(ctx, ethereum.CallMsg{From: from, To: to, Value: value, Data: data})
 	if err != nil {
@@ -387,6 +413,9 @@ func (c chain) send(key *ecdsa.PrivateKey, to *common.Address, value *big.Int, d
 	if err != nil {
 		return nil, err
 	}
+	if err := note(tx); err != nil {
+		return nil, err
+	}
 	if err := c.c.SendTransaction(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -400,7 +429,7 @@ func (c chain) send(key *ecdsa.PrivateKey, to *common.Address, value *big.Int, d
 		}
 		time.Sleep(time.Second)
 	}
-	return nil, fmt.Errorf("%s: transaction %s not mined", c.name, tx.Hash())
+	return nil, fmt.Errorf("%s: transaction %s isn't mined yet, but still may be: run the same command again later", c.name, tx.Hash())
 }
 
 func reason(err error) error {
@@ -418,8 +447,11 @@ type tool struct {
 	local, remote chain
 }
 
-func (t *tool) open() error {
-	if err := load(t.dir, "keys.json", &t.keys); err != nil {
+func (t *tool) open(deploying bool) error {
+	if t.cfg.Mainnet && !deploying {
+		return errors.New("this only works on a testnet")
+	}
+	if err := load(t.dir, "keys.json", &t.keys); err != nil && !t.cfg.Mainnet {
 		return err
 	}
 	if err := load(t.dir, "deploy.json", &t.dep); err != nil && !os.IsNotExist(err) {
@@ -432,7 +464,7 @@ func (t *tool) open() error {
 	if t.remote, err = dial("remote", t.cfg.RemoteRPC); err != nil {
 		return err
 	}
-	if t.local.id.Uint64() == 81630 || t.remote.id.Uint64() != t.cfg.RemoteChainID {
+	if (t.local.id.Uint64() == 81630) != t.cfg.Mainnet || (t.remote.id.Uint64() == 56) != t.cfg.Mainnet || t.remote.id.Uint64() != t.cfg.RemoteChainID {
 		return fmt.Errorf("wrong chains: %s and %s", t.local.id, t.remote.id)
 	}
 	return nil
@@ -485,8 +517,7 @@ func (t *tool) proxy(c chain, dk *ecdsa.PrivateKey, name string, want, upgrader 
 	if c.name == t.local.name {
 		by = gov
 	}
-	fmt.Print(name, ": ")
-	return t.create(c, dk, "BridgeProxy", want, t.dep.Code[name], upgrader, by, in)
+	return t.create(c, dk, name, "BridgeProxy", want, t.dep.Code[name], upgrader, by, in)
 }
 
 // codes deploys the code of several contracts.
@@ -496,12 +527,14 @@ func (t *tool) codes(c chain, dk *ecdsa.PrivateKey, list ...string) error {
 	}
 	me := crypto.PubkeyToAddress(dk.PublicKey)
 	for _, name := range list {
-		n, err := c.c.PendingNonceAt(ctx, me)
-		if err != nil {
-			return err
+		if t.dep.Code[name] == (common.Address{}) {
+			n, err := c.c.PendingNonceAt(ctx, me)
+			if err != nil {
+				return err
+			}
+			t.dep.Code[name] = crypto.CreateAddress(me, n)
 		}
-		t.dep.Code[name] = crypto.CreateAddress(me, n)
-		if err := t.create(c, dk, names[name], t.dep.Code[name]); err != nil {
+		if err := t.create(c, dk, name+" code", names[name], t.dep.Code[name]); err != nil {
 			return err
 		}
 	}
@@ -541,7 +574,16 @@ func (t *tool) code(name string, test bool) error {
 	return nil
 }
 
-func (t *tool) create(c chain, key *ecdsa.PrivateKey, name string, want common.Address, args ...any) error {
+// create makes one contract at the address worked out for it. What it does is saved
+// before the transaction goes out, so running the same command again after a failure goes
+// on where it stopped.
+func (t *tool) create(c chain, key *ecdsa.PrivateKey, what, name string, want common.Address, args ...any) error {
+	if there, err := c.c.CodeAt(ctx, want, nil); err != nil {
+		return err
+	} else if len(there) > 0 {
+		fmt.Printf("%s: %s is there already\n", what, want)
+		return nil
+	}
 	a, err := t.artifact(name, name)
 	if err != nil {
 		return err
@@ -550,15 +592,25 @@ func (t *tool) create(c chain, key *ecdsa.PrivateKey, name string, want common.A
 	if err != nil {
 		return err
 	}
-	r, err := c.send(key, nil, nil, append(a.Bytecode, in...))
+	r, err := c.sendNoted(key, nil, nil, append(a.Bytecode, in...), func(tx *types.Transaction) error {
+		if at := crypto.CreateAddress(crypto.PubkeyToAddress(key.PublicKey), tx.Nonce()); at != want {
+			return fmt.Errorf("it would land at %s instead of %s: the deployer sent something else, or a transaction still waits. "+
+				"If nothing waits, start over with an empty deploy.json", at, want)
+		}
+		if t.dep.Created == nil {
+			t.dep.Created = map[string]common.Hash{}
+		}
+		t.dep.Created[what] = tx.Hash()
+		t.dep.Transactions = append(t.dep.Transactions, fmt.Sprintf("%s %s", what, tx.Hash()))
+		return save(t.dir, "deploy.json", t.dep)
+	})
 	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return fmt.Errorf("%s: %w", what, err)
 	}
 	if r.ContractAddress != want {
-		return fmt.Errorf("%s landed at %s, expected %s", name, r.ContractAddress, want)
+		return fmt.Errorf("%s landed at %s, expected %s", what, r.ContractAddress, want)
 	}
-	fmt.Printf("%s %s\n", name, want)
-	t.dep.Transactions = append(t.dep.Transactions, fmt.Sprintf("%s %s", name, r.TxHash))
+	fmt.Printf("%s %s\n", what, want)
 	return nil
 }
 
@@ -603,30 +655,32 @@ func (t *tool) priceRules() []priceRule {
 // everyone uses. Each needs the others' addresses, and the other chain's, so all are
 // worked out first.
 func (t *tool) deploy() error {
-	if t.dep.Hub != (common.Address{}) {
-		return errors.New("deploy.json exists: already deployed")
-	}
-	dk, err := deployerKey()
+	dk, err := t.deployer()
 	if err != nil {
 		return err
 	}
 	me := crypto.PubkeyToAddress(dk.PublicKey)
-	if t.dep.RemoteNonce, err = t.remote.c.PendingNonceAt(ctx, me); err != nil {
-		return err
+	if t.dep.Minter == (common.Address{}) {
+		if t.dep.RemoteNonce, err = t.remote.c.PendingNonceAt(ctx, me); err != nil {
+			return err
+		}
 	}
 	// On the other chain: two codes, then the vault and the minter.
 	t.dep.Vault, t.dep.Minter = crypto.CreateAddress(me, t.dep.RemoteNonce+2), crypto.CreateAddress(me, t.dep.RemoteNonce+3)
 	if err := t.codes(t.local, dk, "custody", "tokens", "fees", "sets", "rpcs", "votes", "hub"); err != nil {
 		return err
 	}
-	n, err := t.local.c.PendingNonceAt(ctx, me)
-	if err != nil {
-		return err
-	}
 	d := &t.dep
-	for i, a := range []*common.Address{&d.Custody, &d.TokenList, &d.Fees, &d.Sets, &d.Rpcs, &d.Votes, &d.Hub} {
-		*a = crypto.CreateAddress(me, n+uint64(i)) //nolint:gosec // small
+	if d.Hub == (common.Address{}) {
+		n, err := t.local.c.PendingNonceAt(ctx, me)
+		if err != nil {
+			return err
+		}
+		for i, a := range []*common.Address{&d.Custody, &d.TokenList, &d.Fees, &d.Sets, &d.Rpcs, &d.Votes, &d.Hub} {
+			*a = crypto.CreateAddress(me, n+uint64(i)) //nolint:gosec // small
+		}
 	}
+	d.Tokens = nil
 	first := t.firstTokens()
 	var addrs []common.Address
 	var caps, limits []*big.Int
@@ -700,14 +754,17 @@ func (t *tool) delays() [4]*big.Int {
 // minter starts the hub once enough stake has registered, then deploys the
 // other chain's contracts with exactly that validator set.
 func (t *tool) minter() error {
-	dk, err := deployerKey()
+	dk, err := t.deployer()
 	if err != nil {
 		return err
 	}
-	if n, err := t.remote.c.PendingNonceAt(ctx, crypto.PubkeyToAddress(dk.PublicKey)); err != nil || n != t.dep.RemoteNonce {
-		return fmt.Errorf("the deployer's next nonce on the other chain is %d, the hub expects %d (%v)", n, t.dep.RemoteNonce, err)
+	if t.dep.Hub == (common.Address{}) {
+		return errors.New("deploy comes first")
 	}
-	bk := key(t.keys.Validators[0].Bridge)
+	bk := dk
+	if !t.cfg.Mainnet {
+		bk = key(t.keys.Validators[0].Bridge)
+	}
 	h, err := t.hub(bk)
 	if err != nil {
 		return err
@@ -716,6 +773,9 @@ func (t *tool) minter() error {
 	v, err := h.View(ctx)
 	if err != nil {
 		return err
+	}
+	if v.Active.Nonce == 0 && t.cfg.Mainnet {
+		return errors.New("a validator has to start the hub first, once those with 90% of the stake have registered: bridge start")
 	}
 	if v.Active.Nonce == 0 {
 		data, _ := hubABI.Pack("start")
@@ -910,16 +970,20 @@ func (t *tool) gas(name, amount string, back bool) error {
 	return err
 }
 
-const stakingABI = `[{"type":"function","name":"delegate","inputs":[{"name":"d","type":"address"},{"name":"v","type":"string"},{"name":"a","type":"uint256"}],"outputs":[{"type":"bool"}],"stateMutability":"nonpayable"}]`
+const stakingABI = `[{"type":"function","name":"delegate","inputs":[{"name":"d","type":"address"},{"name":"v","type":"string"},{"name":"a","type":"uint256"}],"outputs":[{"type":"bool"}],"stateMutability":"nonpayable"},{"type":"function","name":"undelegate","inputs":[{"name":"d","type":"address"},{"name":"v","type":"string"},{"name":"a","type":"uint256"}],"outputs":[{"type":"int64"}],"stateMutability":"nonpayable"}]`
 
-func (t *tool) stake(name, amount string) error {
+// stake adds to a validator's stake from the user's account. With take, the operator takes some of its own out.
+func (t *tool) stake(name, amount string, take bool) error {
 	for _, v := range t.keys.Validators {
 		if v.Name != name {
 			continue
 		}
 		a, _ := abi.JSON(strings.NewReader(stakingABI))
-		k := key(t.keys.User)
-		data, err := a.Pack("delegate", crypto.PubkeyToAddress(k.PublicKey), sdk.MustBech32ifyAddressBytes("steemvaloper", v.Address[:]), units(amount))
+		k, method := key(t.keys.User), "delegate"
+		if take {
+			k, method = key(v.Operator), "undelegate"
+		}
+		data, err := a.Pack(method, crypto.PubkeyToAddress(k.PublicKey), sdk.MustBech32ifyAddressBytes("steemvaloper", v.Address[:]), units(amount))
 		if err != nil {
 			return err
 		}

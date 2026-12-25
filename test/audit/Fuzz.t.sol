@@ -2,9 +2,10 @@
 pragma solidity ^0.8.28;
 
 import "../Base.t.sol";
+import {MinterRelease} from "../Releases.sol";
 
-/// What stateful fuzzing (audits/2026-12-24-internal/fuzz) turned up, as short tests on the unchanged contracts.
-/// All of it is minor: each test also shows the way out.
+/// What stateful fuzzing (audits/2026-12-24-internal/fuzz) turned up, as short tests. FUZZ-1 (L-18) and FUZZ-2 (L-17)
+/// are fixed, and these tests fail if they come back. FUZZ-3 (I-33) is harmless and wasn't changed.
 contract FuzzFindingsTest is BaseTest {
     address constant A0 = address(0);
 
@@ -34,8 +35,8 @@ contract FuzzFindingsTest is BaseTest {
         assertTrue(hub.paused() && minter.paused());
     }
 
-    /// FUZZ-1: SteemVM is running again, but nobody carried the unpause to BNB within 14 days. The same unpause can't
-    /// be voted again, though SteemVM would still show the old one. Naming a later number works.
+    /// FUZZ-1: SteemVM is running again, but nobody carried the unpause to BNB within 14 days. The same unpause can be
+    /// voted again.
     function test_FUZZ1_unpauseNotCarriedInTime() public {
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(block.timestamp + 48 hours);
@@ -46,11 +47,14 @@ contract FuzzFindingsTest is BaseTest {
         this.carryExternal(u);
         uint256 last = votes.pauseNonce();
         assertEq(last, minter.lastPause());
+        uint256 again = vote(T.UNPAUSE, A0, last, who(0, 1, 2));
+        carry(again);
+        assertFalse(hub.paused() || minter.paused());
+        // Once BNB has it, there is nothing left to lift.
+        confirmAction(again, messenger, who(0, 1, 2));
         vm.prank(vals[0].signer);
         vm.expectRevert(SvmBridgeVotes.NotPaused.selector);
         votes.propose(T.UNPAUSE, A0, last);
-        carry(vote(T.UNPAUSE, A0, last + 1, who(0, 1, 2)));
-        assertFalse(hub.paused() || minter.paused());
     }
 
     /// FUZZ-1, with what the operator command can do: pause again, wait 48 hours, unpause again.
@@ -68,23 +72,21 @@ contract FuzzFindingsTest is BaseTest {
     }
 
     /// FUZZ-2: an upgrade voted after the pause on SteemVM but before that pause reached BNB is refused there for
-    /// good, while SteemVM keeps the vote open for 21 days and takes no second one for the same code. A second copy of
-    /// the code works at once.
+    /// good. A day after it passed, the same code can be voted again.
     function test_FUZZ2_upgradeBetweenTheTwoPauses() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         vm.warp(block.timestamp + 10);
-        address code = address(new BridgeMinter());
+        address code = address(new MinterRelease(minter.bridgeRelease() + 1));
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         vm.warp(block.timestamp + 30);
         carry(p);
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(n);
-        vm.warp(block.timestamp + 20 days);
         vm.prank(vals[0].signer);
         vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector);
         votes.propose(T.UPGRADE_REMOTE, address(minter), uint160(code));
-        address copy = address(new BridgeMinter());
-        upgradeRemote(address(minter), copy, who(0, 1, 2));
-        assertEq(BridgeProxy(payable(address(minter))).currentCode(), copy);
+        vm.warp(block.timestamp + 1 days);
+        upgradeRemote(address(minter), code, who(0, 1, 2));
+        assertEq(BridgeProxy(payable(address(minter))).currentCode(), code);
     }
 }

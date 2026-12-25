@@ -424,8 +424,7 @@ contract TokensTest is BaseTest {
 
     function test_laterTokenLimits() public {
         uint32 id = addToken(extraRow());
-        uint256 n = vote(T.SET_CAP, T.assetTarget(id), 900e8, who(0, 1, 2));
-        carry(n);
+        uint256 n = voteAndCarry(T.SET_CAP, T.assetTarget(id), 900e8);
         vm.prank(vals[0].signer);
         hub.applyVote(n);
         assertEq(custody.capOf(id), 500e8);

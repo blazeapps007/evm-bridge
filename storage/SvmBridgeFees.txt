@@ -6,3 +6,5 @@
 5/0 validatorPool mapping(uint32 => uint256)
 6/0 _payee mapping(address => address)
 7/0 reports mapping(address => struct SvmBridgeFees.Report 32{0/0 fee uint128; 0/16 at uint64})
+8/0 hourStart uint64
+9/0 hourFee uint256

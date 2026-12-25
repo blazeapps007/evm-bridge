@@ -50,7 +50,7 @@ contract UpgradeRehearsalTest is BaseTest {
         uint256 lower = vote(T.SET_MIN_AMOUNT, T.assetTarget(T.STEEM), 2 * ONE, who(0, 1)); // still collecting
 
         uint256 t0 = vm.getBlockTimestamp(); // via-IR would read block.timestamp again later
-        uint256 a = vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new MinterNext())), who(0, 1, 2));
+        uint256 a = vote(T.UPGRADE_REMOTE, address(minter), uint160(deployCode("MinterNext.sol:MinterNext")), who(0, 1, 2));
         carry(a);
         vm.warp(block.timestamp + 48 hours - 3 hours);
         // Stake moves, and a new set is waiting on BNB while the code changes.
@@ -92,7 +92,7 @@ contract UpgradeRehearsalTest is BaseTest {
         // Now the hub. Open transfers and votes keep their old signatures.
         uint256 waiting = outSteem(alice, bob, 3 * ONE, 0);
         signWithdrawal(waiting, who(0, 1));
-        uint256 b = vote(T.UPGRADE_LOCAL, address(hub), uint160(address(new HubNext())), who(0, 1, 2));
+        uint256 b = vote(T.UPGRADE_LOCAL, address(hub), uint160(deployCode("HubNext.sol:HubNext")), who(0, 1, 2));
         vm.warp(block.timestamp + 48 hours);
         uint256 last = outSteem(alice, bob, 4 * ONE, 0); // just before the switch
         vm.prank(vals[4].signer);
@@ -110,7 +110,7 @@ contract UpgradeRehearsalTest is BaseTest {
         os[0] = sign(vals[0].signer, T.digest(minter.domainSeparator(), T.hashDeliver(fresh, T.STEEM, bob, 6 * ONE)));
         uint256[] memory ids = new uint256[](1);
         ids[0] = fresh;
-        vm.expectRevert(T.BadSignature.selector);
+        vm.expectRevert(SvmBridgeHub.NotValidator.selector); // nobody's signature of the new one
         vm.prank(vals[0].signer);
         hub.signWithdrawals(ids, os);
         signWithdrawal(fresh, who(0, 1, 2));
@@ -135,8 +135,8 @@ contract UpgradeRehearsalTest is BaseTest {
     function test_rehearsal_bothAtOnceSplitsTheBridge() public {
         sendOut(T.STEEM, bob, 100 * ONE);
         uint256 t0 = vm.getBlockTimestamp(); // via-IR would read block.timestamp again later
-        address code = address(new MinterNext());
-        uint256 b = vote(T.UPGRADE_LOCAL, address(hub), uint160(address(new HubNext())), who(0, 1, 2));
+        address code = deployCode("MinterNext.sol:MinterNext");
+        uint256 b = vote(T.UPGRADE_LOCAL, address(hub), uint160(deployCode("HubNext.sol:HubNext")), who(0, 1, 2));
         uint256 a = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         vm.warp(block.timestamp + 5 minutes);
         carry(a);
@@ -182,7 +182,7 @@ contract UpgradeRehearsalTest is BaseTest {
         vm.prank(bob);
         minter.returnTokens(T.SHERPA, 1_000 * ONE, treasury);
         confirmReturn(1, who(0, 1, 2));
-        upgradeLocal(address(custody), address(new CustodyWrongEnum()), who(0, 1, 2));
+        upgradeLocal(address(custody), deployCode("CustodyWrongEnum.sol:CustodyWrongEnum"), who(0, 1, 2));
         pay(1);
         assertEq(treasury.balance, 1_000 * ONE);
         assertEq(sherpa.balanceOf(treasury), 0);
@@ -192,8 +192,8 @@ contract UpgradeRehearsalTest is BaseTest {
     /// With the release's settings, both still fit under the 24,576 bytes.
     function test_sizes() public {
         emit log_named_uint("hub now", codeOf(address(hub)).code.length);
-        emit log_named_uint("hub next", address(new HubNext()).code.length);
+        emit log_named_uint("hub next", deployCode("HubNext.sol:HubNext").code.length);
         emit log_named_uint("minter now", codeOf(address(minter)).code.length);
-        emit log_named_uint("minter next", address(new MinterNext()).code.length);
+        emit log_named_uint("minter next", deployCode("MinterNext.sol:MinterNext").code.length);
     }
 }

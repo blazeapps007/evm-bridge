@@ -65,11 +65,20 @@ contract MinimumTest is BaseTest {
         assertEq(tokens.minimumOf(T.STEEM), ONE);
         PRICES.set("STEEM/USD_External", type(uint256).max, block.timestamp);
         assertEq(tokens.minimumOf(T.STEEM), ONE);
+        sendOut(T.STEEM, bob, ONE);
         vm.etch(address(PRICES), hex"");
         assertEq(tokens.minimumOf(T.STEEM), ONE);
+        sendOut(T.STEEM, bob, ONE);
+    }
+
+    /// Whoever makes the question itself fail, for example by using up the calls to built-in contracts first, can't
+    /// send at all: the price is there, only not asked for.
+    function test_L16_unansweredPriceStopsTheTransfer() public {
         vm.etch(address(PRICES), hex"fe"); // fails and burns its gas
         assertEq(tokens.minimumOf(T.STEEM), ONE);
-        sendOut(T.STEEM, bob, ONE);
+        vm.expectRevert(SvmBridgeTokens.NoPrice.selector);
+        vm.prank(alice);
+        hub.bridgeOut{value: 200 * ONE}(T.STEEM, bob, 200 * ONE, 0);
     }
 
     /// Later, when SHERPA has a price of its own: one vote for the price, one for the rate.

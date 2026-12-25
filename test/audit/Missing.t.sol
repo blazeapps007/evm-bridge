@@ -83,7 +83,7 @@ contract MissingTest is BaseTest {
 
     /// Every part of the configuration is compared, not only the first one.
     function test_everyWrongPartIsRefused() public {
-        address code_ = address(new SvmBridgeHub());
+        address code_ = deployCode("SvmBridgeHub.sol:SvmBridgeHub");
         address me = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 18);
         SvmBridgeHub.Config memory good = hubConfig(address(minter));
         SvmBridgeRpcs otherRpcs;
@@ -95,18 +95,18 @@ contract MissingTest is BaseTest {
             l[0] = ONE;
             T.Token[] memory one = new T.Token[](1);
             one[0] = T.Token(LOCAL, A0, 18, "STEEM", "STEEM", ONE, ONE, 1);
-            good.custody = newCustody(me, 1, a, l, l); // 2 contracts each
+            good.custody = newCustody(me, 48 hours, a, l, l); // 2 contracts each
             good.tokens = newTokens(me, good.custody, bob, one);
             good.feeBook = newFees(me, bob, 0, 0);
-            good.sets = SvmBridgeSets(proxy(address(new SvmBridgeSets()), me, GOV, abi.encodeCall(SvmBridgeSets.init, (me, 1))));
+            good.sets = SvmBridgeSets(proxy(deployCode("SvmBridgeSets.sol:SvmBridgeSets"), me, GOV, abi.encodeCall(SvmBridgeSets.init, (me, 1))));
             good.rpcs = newRpcs(me, rpcList());
             otherRpcs = newRpcs(me, rpcList());
             otherTokens = newTokens(me, good.custody, bob, one);
-            otherSets = SvmBridgeSets(proxy(address(new SvmBridgeSets()), me, GOV, abi.encodeCall(SvmBridgeSets.init, (me, 1))));
+            otherSets = SvmBridgeSets(proxy(deployCode("SvmBridgeSets.sol:SvmBridgeSets"), me, GOV, abi.encodeCall(SvmBridgeSets.init, (me, 1))));
         }
         good.votes = SvmBridgeVotes(address(new BridgeProxy(
             address(votesCode()), me, GOV,
-            abi.encodeCall(SvmBridgeVotes.init, (me, good.custody, good.sets, good.rpcs, good.tokens, 1, 1))
+            abi.encodeCall(SvmBridgeVotes.init, (me, good.custody, good.sets, good.rpcs, good.tokens, 48 hours, 48 hours))
         )));
         assertEq(vm.computeCreateAddress(address(this), vm.getNonce(address(this))), me, "count the contracts above again");
         uint256 snap = vm.snapshotState();
@@ -143,24 +143,24 @@ contract MissingTest is BaseTest {
             l[0] = ONE;
             T.Token[] memory one = new T.Token[](1);
             one[0] = T.Token(LOCAL, A0, 18, "STEEM", "STEEM", ONE, ONE, 1);
-            c.custody = newCustody(wrong == 0 ? bob : me, 1, a, l, l);
+            c.custody = newCustody(wrong == 0 ? bob : me, 48 hours, a, l, l);
             c.tokens = newTokens(wrong == 1 ? bob : me, c.custody, bob, one);
             c.feeBook = newFees(wrong == 2 ? bob : me, bob, 0, 0);
             c.sets = SvmBridgeSets(
-                proxy(address(new SvmBridgeSets()), me, GOV, abi.encodeCall(SvmBridgeSets.init, (wrong == 3 ? bob : me, 1)))
+                proxy(deployCode("SvmBridgeSets.sol:SvmBridgeSets"), me, GOV, abi.encodeCall(SvmBridgeSets.init, (wrong == 3 ? bob : me, 1)))
             );
             c.rpcs = newRpcs(wrong == 4 ? bob : me, rpcList());
             c.votes = SvmBridgeVotes(
                 proxy(
-                    address(new SvmBridgeVotes()),
+                    deployCode("SvmBridgeVotes.sol:SvmBridgeVotes"),
                     me,
                     GOV,
                     abi.encodeCall(
-                        SvmBridgeVotes.init, (wrong == 5 ? bob : me, c.custody, c.sets, c.rpcs, c.tokens, 1, 1)
+                        SvmBridgeVotes.init, (wrong == 5 ? bob : me, c.custody, c.sets, c.rpcs, c.tokens, 48 hours, 48 hours)
                     )
                 )
             );
-            address code_ = address(new SvmBridgeHub());
+            address code_ = deployCode("SvmBridgeHub.sol:SvmBridgeHub");
             if (wrong < 6) vm.expectRevert(SvmBridgeHub.BadConfig.selector);
             address made = address(new BridgeProxy(code_, A0, GOV, abi.encodeCall(SvmBridgeHub.init, (c))));
             if (wrong == 6) assertEq(made, me); // nothing wrong: accepted
@@ -234,11 +234,13 @@ contract MissingTest is BaseTest {
     /// The same for upgrades on BNB, where only one waits at a time: a newer one ends an older one, for whichever contract.
     function test_newerRemoteUpgradeEndsTheOlder() public {
         uint256 a = vote(T.UPGRADE_REMOTE, address(minter), uint160(bob), who(0));
-        uint256 b = vote(T.UPGRADE_REMOTE, address(vault), uint160(address(new BridgeVault())), who(0, 1, 2));
+        uint256 other = vote(T.UPGRADE_REMOTE, address(vault), uint160(bob), who(0));
+        uint256 b = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 2)), who(0, 1, 2));
         assertTrue(votes.isOpen(a));
         carry(b);
         confirmAction(b, messenger, who(0, 1, 2));
         assertFalse(votes.isOpen(a));
+        assertTrue(votes.isOpen(other)); // of the other contract
     }
 
     /// Messenger votes come from the hub only, whatever the value looks like.
@@ -266,7 +268,13 @@ contract MissingTest is BaseTest {
         apply_(vote(T.UNPAUSE, A0, high, who(0, 1, 2, 3)));
         assertEq(votes.lifted(), high);
         for (uint256 i; i < 3; ++i) {
-            uint256 value = i == 0 ? high : i == 1 ? high - 1 : votes.pauseNonce();
+            uint256 value = i == 0 ? high - 1 : votes.pauseNonce();
+            if (i == 2) { // BNB isn't told yet, so this one still makes sense
+                value = high;
+                uint256 again = vote(T.UNPAUSE, A0, high, who(0, 1, 2, 3));
+                carry(again);
+                confirmAction(again, messenger, who(0, 1, 2));
+            }
             vm.expectRevert(SvmBridgeVotes.NotPaused.selector);
             vm.prank(vals[0].signer);
             votes.propose(T.UNPAUSE, A0, value);
@@ -288,7 +296,7 @@ contract MissingTest is BaseTest {
 
     /// What was signed in the second of the pause is older than the pause, for upgrades on BNB too.
     function test_upgradeFromTheSecondOfThePause() public {
-        address code_ = address(new BridgeVault());
+        address code_ = release("Vault", 2);
         uint256 nonce = at(500);
         (T.ValidatorSet memory set, T.Sig[] memory s) = direct(nonce, T.UPGRADE_REMOTE, address(vault), uint160(code_));
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
@@ -357,7 +365,7 @@ contract MissingTest is BaseTest {
 
     /// Each first token has exactly one price rule.
     function test_oneRulePerToken() public {
-        address code_ = address(new SvmBridgeTokens());
+        address code_ = deployCode("SvmBridgeTokens.sol:SvmBridgeTokens");
         T.Token[] memory list = firstTokens();
         for (uint256 n = 2; n < 5; n += 2) {
             SvmBridgeTokens.PriceRule[] memory rules = new SvmBridgeTokens.PriceRule[](n);
@@ -387,7 +395,7 @@ contract MissingTest is BaseTest {
     function test_sameRpcTwiceAtTheStart() public {
         SvmBridgeRpcs.Rpc[] memory list = rpcList();
         list[1] = list[0];
-        address code_ = address(new SvmBridgeRpcs());
+        address code_ = deployCode("SvmBridgeRpcs.sol:SvmBridgeRpcs");
         vm.expectRevert(SvmBridgeRpcs.BadRpc.selector);
         new BridgeProxy(code_, A0, GOV, abi.encodeCall(SvmBridgeRpcs.init, (address(hub), list)));
     }
@@ -413,16 +421,16 @@ contract MissingTest is BaseTest {
 
     /// Settings that make no sense are refused at the start, and the largest that do aren't.
     function test_firstSettings() public {
-        address code_ = address(new BridgeVault());
+        address code_ = deployCode("BridgeVault.sol:BridgeVault");
         vm.expectRevert(BridgeVault.BadController.selector);
         new BridgeProxy(code_, A0, A0, abi.encodeCall(BridgeVault.init, (A0)));
         address[] memory a = new address[](1);
         uint256[] memory cap = new uint256[](1);
         uint256[] memory limit = new uint256[](1);
         (cap[0], limit[0]) = (ONE, ONE + 1);
-        code_ = address(new SvmBridgeCustody());
+        code_ = deployCode("SvmBridgeCustody.sol:SvmBridgeCustody");
         vm.expectRevert(SvmBridgeCustody.BadAsset.selector);
-        new BridgeProxy(code_, A0, GOV, abi.encodeCall(SvmBridgeCustody.init, (bob, GOV, 1, a, cap, limit)));
+        new BridgeProxy(code_, A0, GOV, abi.encodeCall(SvmBridgeCustody.init, (bob, GOV, 48 hours, a, cap, limit)));
         SvmBridgeFees f = newFees(address(hub), bob, 100, T.MAX_AMOUNT);
         assertEq(f.bridgeFeeBps(), 100);
     }
@@ -529,7 +537,7 @@ contract MissingTest is BaseTest {
 
     /// An upgrade runs once.
     function test_upgradeAppliedOnce() public {
-        upgradeRemote(address(vault), address(new BridgeVault()), who(0, 1, 2));
+        upgradeRemote(address(vault), release("Vault", 2), who(0, 1, 2));
         vm.expectRevert(BridgeMinter.NotReady.selector);
         vm.prank(messenger);
         minter.applyUpgrade();
@@ -619,7 +627,7 @@ contract MissingTest is BaseTest {
 
     /// The proxy checks new code itself, whoever asks. This is also the gov address's only protection.
     function test_proxyRefusesOtherCode() public {
-        address wrong = address(new BridgeVault());
+        address wrong = deployCode("BridgeVault.sol:BridgeVault");
         vm.expectRevert(BridgeProxy.BadCode.selector);
         vm.prank(address(hub));
         BridgeProxy(payable(address(custody))).upgradeCode(wrong);
@@ -629,6 +637,16 @@ contract MissingTest is BaseTest {
         vm.expectRevert(BridgeProxy.BadCode.selector);
         vm.prank(GOV);
         BridgeProxy(payable(address(hub))).upgradeCode(bob);
+        // By vote only the next release; gov may also go back.
+        address third = release("Custody", 3);
+        vm.expectRevert(BridgeProxy.BadCode.selector);
+        vm.prank(address(hub));
+        BridgeProxy(payable(address(custody))).upgradeCode(third);
+        vm.startPrank(GOV);
+        BridgeProxy(payable(address(custody))).upgradeCode(third);
+        BridgeProxy(payable(address(custody))).upgradeCode(release("Custody", 1));
+        vm.stopPrank();
+        assertEq(custody.bridgeRelease(), 1);
     }
 
     /// `s` may be exactly half the order, and not one more. The key is made to fit the signature.

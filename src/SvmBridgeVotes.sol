@@ -36,6 +36,8 @@ contract SvmBridgeVotes is Upgradable {
     uint256 internal constant VOTE_LIFETIME = 7 days; // to reach the threshold
     uint256 internal constant PAUSE_VOTE_LIFETIME = 1 days;
     uint256 internal constant USE_LIFETIME = 21 days; // to take effect, counted from the proposal
+    uint256 internal constant CARRY_LIFETIME = 14 days; // to reach BNB, which counts the same
+    uint256 internal constant REPLACE_AFTER = 1 days; // for one that passed and that nobody could carry
     uint256 internal constant MAX_MIN_USD = 1_000e18;
     uint256 internal constant PER_DAY = 10; // proposals per validator; pausing and unpausing always work
 
@@ -55,6 +57,7 @@ contract SvmBridgeVotes is Upgradable {
     mapping(bytes32 key => uint256 number) internal _openAction;
     mapping(bytes32 group => uint256 number) internal _latest; // newest that took effect on either chain
     mapping(address validator => uint256) internal _busyUntil;
+    uint256 public carriedLift; // the latest pause that BNB knows is over
 
     event ActionCreated(uint256 indexed number, uint8 indexed kind, address target, uint256 value, address by);
 
@@ -87,7 +90,8 @@ contract SvmBridgeVotes is Upgradable {
         uint256 upgradeDelay_
     ) external initializer {
         (hub, custody, sets, rpcs, tokens) = (hub_, custody_, sets_, rpcs_, tokens_);
-        (raiseDelay, upgradeDelay) = (raiseDelay_, upgradeDelay_);
+        raiseDelay = BridgeTypes.checkWait(raiseDelay_, BridgeTypes.MIN_VOTE_WAIT);
+        upgradeDelay = BridgeTypes.checkWait(upgradeDelay_, BridgeTypes.MIN_VOTE_WAIT);
     }
 
     function bridgePart() external pure override returns (bytes32) {
@@ -97,20 +101,25 @@ contract SvmBridgeVotes is Upgradable {
     // ------------------------------------------------------------- validators
 
     /// @notice Opens a vote. It counts for nothing until validators sign it on the hub, the proposer too.
-    /// Messenger changes are proposed through the hub instead.
+    /// Messenger changes are proposed through the hub instead. An operator address may propose for its bridge key,
+    /// which could have been robbed of the STEEM it needs for gas.
     /// For an unpause, `value` is the nonce of the latest pause it lifts: `pauseNonce`, or a higher one that
     /// only BNB knows.
     function propose(uint8 kind, address target, uint256 value) external returns (uint256 number) {
-        (, uint16 weight) = sets.activeWeight(msg.sender);
-        if (weight == 0) revert NotValidator();
+        address by = _member(msg.sender);
         if (IHubState(hub).retired()) revert IsRetired();
         _check(kind, target, value);
-        // One open vote per change, so votes don't split.
+        // One open vote per change, so votes don't split. BNB may refuse one for good, if its own pause came after the
+        // proposal; then the same change needs a new vote.
         uint256 same = _openAction[keccak256(abi.encode(kind, target, value))];
-        if (same != 0 && isOpen(same)) revert AlreadyDone();
-        bool always = kind == BridgeTypes.PAUSE || (kind == BridgeTypes.UNPAUSE && value == pauseNonce);
-        if (!always) _spend(msg.sender);
-        return _create(kind, target, value, msg.sender);
+        if (same != 0 && isOpen(same)) {
+            uint256 passedAt = _actions[same - 1].passedAt;
+            if (!_onlyRemote(kind) || passedAt == 0 || block.timestamp < passedAt + REPLACE_AFTER) revert AlreadyDone();
+        }
+        bool always = kind == BridgeTypes.PAUSE
+            || (kind == BridgeTypes.UNPAUSE && value == pauseNonce && IHubState(hub).paused());
+        if (!always) _spend(by);
+        return _create(kind, target, value, by);
     }
 
     // -------------------------------------------------------------------- hub
@@ -130,7 +139,7 @@ contract SvmBridgeVotes is Upgradable {
             a.applied = true;
             pauseNonce = _nonce(number, a);
         } else if (a.kind == BridgeTypes.UNPAUSE) {
-            lifted = a.value;
+            if (a.value > lifted) lifted = a.value;
         }
         return true;
     }
@@ -141,12 +150,14 @@ contract SvmBridgeVotes is Upgradable {
         if (a.applied) revert AlreadyDone();
         if (a.passedAt == 0) revert NotPassed();
         (kind, target, value) = (a.kind, a.target, a.value);
-        if (_isRaise(kind, target, value) && IHubState(hub).paused()) revert IsPaused();
+        bool raise = _isRaise(kind, target, value);
+        if (raise && IHubState(hub).paused()) revert IsPaused();
         if (!_counts(number, a)) revert Expired();
-        if (
-            kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE
-                || kind == BridgeTypes.SET_BRIDGE_FEE
-        ) {
+        // BNB pays these out, so it goes first. Otherwise something could be locked here that BNB refuses.
+        if (raise && !a.carried && custody.kindOf(uint32(uint160(target))) != SvmBridgeCustody.AssetKind.Wrapped) {
+            revert TooEarly();
+        }
+        if (_waits(kind)) {
             if (block.timestamp < a.passedAt + raiseDelay) revert TooEarly();
         } else if (
             // A vote for the code already in use changes nothing, but stops an older upgrade that still waits.
@@ -164,6 +175,7 @@ contract SvmBridgeVotes is Upgradable {
         Action storage a = _action(number);
         a.carried = true;
         (kind, target) = (a.kind, a.target);
+        if (kind == BridgeTypes.UNPAUSE && a.value > carriedLift) carriedLift = a.value;
         bytes32 group = _group(kind, target, a.value);
         if (number > _latest[group]) _latest[group] = number;
     }
@@ -221,11 +233,12 @@ contract SvmBridgeVotes is Upgradable {
 
     /// @dev False once something newer took its place, or it's simply too old. BNB decides the same way.
     function _counts(uint256 number, Action storage a) private view returns (bool) {
-        if (block.timestamp > a.createdAt + USE_LIFETIME) return false;
+        if (block.timestamp > a.createdAt + (_onlyRemote(a.kind) ? CARRY_LIFETIME : USE_LIFETIME)) return false;
         if (a.kind == BridgeTypes.PAUSE) return _nonce(number, a) > lifted;
         if (a.kind == BridgeTypes.UNPAUSE) return a.value >= pauseNonce;
-        // A pause ends every raise and upgrade proposed before it. An upgrade proposed later works while paused.
-        bool ends = a.kind == BridgeTypes.UPGRADE_LOCAL || a.kind == BridgeTypes.UPGRADE_REMOTE
+        // A pause ends everything that waits and was proposed before it: whoever passed it may have used stolen keys.
+        // An upgrade proposed later works while paused.
+        bool ends = a.kind == BridgeTypes.UPGRADE_LOCAL || a.kind == BridgeTypes.UPGRADE_REMOTE || _waits(a.kind)
             || _isRaise(a.kind, a.target, a.value);
         if (ends && a.createdAt <= IHubState(hub).pausedAt()) return false;
         return number >= _latest[_group(a.kind, a.target, a.value)];
@@ -235,14 +248,36 @@ contract SvmBridgeVotes is Upgradable {
     function _group(uint8 kind, address target, uint256 value) private pure returns (bytes32) {
         if (kind == BridgeTypes.REMOVE_MESSENGER) kind = BridgeTypes.ADD_MESSENGER;
         else if (kind == BridgeTypes.REMOVE_RPC) kind = BridgeTypes.ADD_RPC;
-        else if (kind == BridgeTypes.UPGRADE_REMOTE) target = address(0); // BNB lets one wait at a time
         return keccak256(abi.encode(kind, target, kind == BridgeTypes.ADD_RPC ? value : 0));
+    }
+
+    /// @dev Settings that wait `raiseDelay` whichever way they go.
+    function _waits(uint8 kind) private pure returns (bool) {
+        return kind == BridgeTypes.ADD_RPC || kind == BridgeTypes.SET_MESSENGER_MIN_BALANCE
+            || kind == BridgeTypes.SET_BRIDGE_FEE;
+    }
+
+    /// @dev Votes that do nothing here until BNB has them.
+    function _onlyRemote(uint8 kind) private pure returns (bool) {
+        return kind == BridgeTypes.ADD_MESSENGER || kind == BridgeTypes.REMOVE_MESSENGER
+            || kind == BridgeTypes.UPGRADE_REMOTE || kind == BridgeTypes.ADD_TOKEN;
     }
 
     function _isRaise(uint8 kind, address target, uint256 value) private view returns (bool) {
         uint32 asset = uint32(uint160(target));
         return (kind == BridgeTypes.SET_CAP && value > custody.capOf(asset))
             || (kind == BridgeTypes.SET_DAILY_LIMIT && value > custody.dailyLimitOf(asset));
+    }
+
+    /// @dev The signer in the active set that this address is, or operates.
+    function _member(address who) private view returns (address) {
+        (bytes32 active, uint16 weight) = sets.activeWeight(who);
+        if (weight != 0) return who;
+        SvmBridgeSets.SetData memory s = sets.getSet(active);
+        for (uint256 i; i < s.operators.length; ++i) {
+            if (s.operators[i] == who) return s.signers[i];
+        }
+        revert NotValidator();
     }
 
     /// @dev Ten at once, then one every 2.4 hours. More would only slow every oracle down.
@@ -267,11 +302,16 @@ contract SvmBridgeVotes is Upgradable {
             if (target != address(0) || value < pauseNonce || BridgeTypes.timeOf(value) > block.timestamp) {
                 revert BadAction();
             }
-            // While SteemVM runs, only a pause it doesn't know can be lifted.
-            if (!IHubState(hub).paused() && (value == pauseNonce || value <= lifted)) revert NotPaused();
+            // While SteemVM runs, only a pause it doesn't know can be lifted, or one that BNB may still be in: nobody
+            // carried the last unpause.
+            if (!IHubState(hub).paused() && (value < lifted || value <= carriedLift)) revert NotPaused();
         } else if (kind >= BridgeTypes.SET_CAP && kind <= BridgeTypes.SET_MIN_AMOUNT) {
             if (!tokens.isListed(uint160(target)) || value > BridgeTypes.MAX_AMOUNT) revert BadAction();
             if (kind == BridgeTypes.SET_MIN_AMOUNT && value > custody.dailyLimitOf(uint32(uint160(target)))) {
+                revert BadAction();
+            }
+            // Nothing could come back through a limit below the minimum.
+            if (kind == BridgeTypes.SET_DAILY_LIMIT && value < tokens.minAmountOf(uint32(uint160(target)))) {
                 revert BadAction();
             }
             if (_isRaise(kind, target, value) && IHubState(hub).paused()) revert IsPaused();
@@ -279,7 +319,13 @@ contract SvmBridgeVotes is Upgradable {
             if (!tokens.canList(uint160(target), bytes32(value))) revert BadAction();
         } else if (kind == BridgeTypes.SET_TOKEN_OPEN) {
             if (!tokens.isListed(uint160(target)) || value > 1) revert BadAction();
-            if (tokens.isOpen(uint32(uint160(target))) == (value == 1)) revert NoChange();
+            if (tokens.isOpen(uint32(uint160(target))) == (value == 1)) {
+                // Again only if the last one took effect here and is too old for BNB, where nobody carried it.
+                uint256 last = _latest[_group(kind, target, value)];
+                if (last == 0) revert NoChange();
+                Action storage a = _actions[last - 1];
+                if (a.carried || block.timestamp <= a.createdAt + CARRY_LIFETIME) revert NoChange();
+            }
         } else if (kind == BridgeTypes.UPGRADE_REMOTE) {
             // The code is on BNB, so only the oracles and BNB itself can check it.
             if (target != IHubState(hub).minter() && target != tokens.remoteVault()) revert BadAction();

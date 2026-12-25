@@ -296,7 +296,11 @@ contract Steps is World {
             if (reportOf[s.signers[j]] < now_) below += s.weights[j];
             if (reportOf[s.signers[j]] <= now_) upTo += s.weights[j];
         }
-        if (total < NEED_PAUSE ? now_ != old : (2 * below > total || 2 * upTo < total)) _fail(P.Fees, 16);
+        // It may at most double in an hour, and then stays below the middle.
+        bool held = now_ == 2 * book.hourFee();
+        if (total < NEED_PAUSE ? now_ != old : (2 * below > total || (2 * upTo < total && !held))) _fail(P.Fees, 16);
+        if (clock >= hourAt + 1 hours) (hourAt, hourFrom) = (clock, old);
+        if (now_ > 2 * hourFrom && now_ != old) _fail(P.Fees, 17);
     }
 
     // -------------------------------------------------- votes
@@ -305,7 +309,6 @@ contract Steps is World {
     function _subject(uint8 kind, address target, uint256 value) internal pure returns (bytes32) {
         if (kind == T.REMOVE_MESSENGER) kind = T.ADD_MESSENGER;
         if (kind == T.REMOVE_RPC) kind = T.ADD_RPC;
-        if (kind == T.UPGRADE_REMOTE) target = address(0);
         return keccak256(abi.encode(kind, target, kind == T.ADD_RPC ? value : 0));
     }
 
@@ -346,7 +349,7 @@ contract Steps is World {
     }
 
     /// A raise of a cap or daily limit on SteemVM, seen from now.
-    function _isRaise(SvmBridgeVotes.Action memory a) private view returns (bool) {
+    function _isRaise(SvmBridgeVotes.Action memory a) internal view returns (bool) {
         uint32 id = uint32(uint160(a.target));
         return (a.kind == T.SET_CAP && a.value > custody.capOf(id))
             || (a.kind == T.SET_DAILY_LIMIT && a.value > custody.dailyLimitOf(id));
@@ -364,6 +367,9 @@ contract Steps is World {
         if (a.passedAt == 0 || a.applied) _fail(P.Threshold, 5);
         if (clock > a.createdAt + 21 days) _fail(P.Timelocks, 16);
         if (raise && (hubPaused || hubPauses != seen[n].hubPauses)) _fail(P.Timelocks, 9);
+        // BNB takes a raise first, unless the token is a wrapped one here.
+        bool wrapped = custody.kindOf(uint32(uint160(a.target))) == SvmBridgeCustody.AssetKind.Wrapped;
+        if (raise && !wrapped && carriedBy[n] == address(0)) _fail(P.Timelocks, 19);
         bytes32 g = _subject(a.kind, a.target, a.value);
         if (a.kind != T.UNPAUSE) {
             if (n < latestSvm[g]) _fail(P.Settings, 3);
@@ -418,7 +424,7 @@ contract Steps is World {
 
     function _need(uint8 kind) internal view returns (uint256) {
         if (kind == T.PAUSE) return NEED_PAUSE;
-        return kind == T.UNPAUSE && _bnow() < bnbPausedAt + WAIT ? NEED_FAST : NEED;
+        return kind == T.UNPAUSE && (!bnbPaused || _bnow() < bnbPausedAt + WAIT) ? NEED_FAST : NEED;
     }
 
     function _carryData(uint256 nonce, uint8 kind, address target, uint256 value, T.ValidatorSet memory set, T.Sig[] memory s)
@@ -481,7 +487,8 @@ contract Steps is World {
             if (next != 0) _fail(P.Timelocks, 18);
         } else if (a.kind == T.UNPAUSE) {
             ++done[uint8(Op.BnbUnpaused)];
-            if (!bnbPaused || a.value < bnbPauseNonce) _fail(P.PauseHolds, 11);
+            // With 90% also ahead of the pause it lifts, which then no longer counts.
+            if (a.value < bnbPauseNonce) _fail(P.PauseHolds, 11);
             bnbPaused = false;
         } else if (a.kind == T.SET_CAP || a.kind == T.SET_DAILY_LIMIT) {
             Rules storage r = bnbRules[id];
@@ -681,6 +688,14 @@ contract Steps is World {
             _confirmA(n, j);
         }
         return minter.isMessenger(vals[i].op);
+    }
+
+    function _firstOpening() internal override returns (bool) {
+        uint256 n = _open(T.UNPAUSE, address(0), 0, 0);
+        for (uint256 j; n != 0 && j < vals.length; ++j) {
+            _signA(n, j);
+        }
+        return n != 0 && _applyV(n, _member(0)) && !hub.paused();
     }
 
     function _describe(uint256 c, bool unlimited) internal returns (bool ok) {

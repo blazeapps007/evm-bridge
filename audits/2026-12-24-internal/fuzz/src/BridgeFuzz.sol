@@ -264,8 +264,8 @@ contract BridgeFuzz is Live {
             kind = kind == 14 ? T.UPGRADE_LOCAL : T.UPGRADE_REMOTE;
             // The code in use (that cancels), code for another part, or a new copy or version.
             if (value % 7 == 0) value = uint160(_codeOf(t));
-            else if (value % 11 == 0) value = uint160(_newCode((part + 1) % 9, false));
-            else value = uint160(_newCode(part, value % 2 == 0));
+            else if (value % 11 == 0) value = uint160(_newCode((part + 1) % 9));
+            else value = uint160(_newCode(part));
         }
         for (uint256 i; i < vals.length; ++i) {
             if (!_in(mask, i)) continue;
@@ -732,7 +732,7 @@ contract BridgeFuzz is Live {
             : kind == T.REMOVE_MESSENGER ? vals[0].op : kind == T.UPGRADE_REMOTE ? address(minter) : address(0);
         uint256 value = kind == T.SET_CAP ? 1 : 0;
         if (kind == T.UNPAUSE) value = trick == 7 && minter.lastPause() > 0 ? minter.lastPause() - 1 : minter.lastPause();
-        if (kind == T.UPGRADE_REMOTE) value = uint160(_newCode(7, true));
+        if (kind == T.UPGRADE_REMOTE) value = uint160(_newCode(7));
         T.Sig[] memory s =
             _forge(set, trick > 4 ? 255 : mask, trick > 4 ? 10_001 : _need(kind), _digest(T.hashAction(nonce, kind, target, value)), trick);
         if (s.length == 0) return "";
@@ -856,7 +856,7 @@ contract BridgeFuzz is Live {
             else if (what == 37) data = abi.encodeCall(tokens.list, (uint32(pick % tokens.count())));
             else if (what == 38) data = abi.encodeCall(tokens.describe, (tokens.token(1).info));
             else if (what == 39) (to, data) = (address(sets), abi.encodeCall(sets.start, ()));
-            else if (what == 40) (to, data) = (address(sets), abi.encodeCall(sets.propose, ()));
+            else if (what == 40) (to, data) = (address(sets), abi.encodeCall(sets.propose, (mallory, 0, false)));
             else if (what == 41) (to, data) = (address(sets), abi.encodeCall(sets.activate, (sets.pendingHash())));
             else if (what == 42) (to, data) = (address(rpcs), abi.encodeCall(rpcs.setActive, (_rpc(pick), pick % 8 < 4)));
             else if (what == 43) (to, data) = (address(rpcs), abi.encodeCall(rpcs.describe, ("evil", "https://evil.example")));
@@ -874,7 +874,7 @@ contract BridgeFuzz is Live {
                 (to, data) = (address(book), abi.encodeCall(book.reportFee, (1)));
             } else {
                 to = _part(what % 9);
-                data = abi.encodeWithSignature("upgradeCode(address)", _newCode(what % 9, true));
+                data = abi.encodeWithSignature("upgradeCode(address)", _newCode(what % 9));
             }
         } else {
             to = address(minter);

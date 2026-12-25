@@ -150,8 +150,8 @@ contract RetestTest is BaseTest {
         assertEq(rpcs.list().length, 4);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(vm.getBlockTimestamp() + 1);
-        upgradeRemote(address(vault), address(new BridgeVault()), who(0, 1, 2));
-        upgradeLocal(address(votes), address(new SvmBridgeVotes()), who(0, 1, 2));
+        upgradeRemote(address(vault), release("Vault", 2), who(0, 1, 2));
+        upgradeLocal(address(votes), release("Votes", 2), who(0, 1, 2));
         uint256 u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2));
         apply_(u);
         carry(u);
@@ -178,8 +178,7 @@ contract RetestTest is BaseTest {
 
     // -------------------------------------------------------------- H-3, M-1
 
-    /// SteemVM is unpaused, but nobody carried the vote to BNB within 14 days. The same vote can't be repeated; pausing once
-    /// more is the way out.
+    /// SteemVM is unpaused, but nobody carried the vote to BNB within 14 days. The same vote can be repeated.
     function test_H3_unpauseCarriedTooLate() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         carry(p);
@@ -189,14 +188,7 @@ contract RetestTest is BaseTest {
         vm.warp(block.timestamp + 13 days);
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(u);
-        uint256 same = votes.pauseNonce();
-        vm.expectRevert(SvmBridgeVotes.NotPaused.selector);
-        vm.prank(vals[0].signer);
-        votes.propose(T.UNPAUSE, A0, same);
-        carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
-        u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2, 3)); // 9999: at once
-        apply_(u);
-        carry(u);
+        carry(vote(T.UNPAUSE, A0, 0, who(0, 1, 2)));
         assertFalse(hub.paused() || minter.paused());
     }
 
@@ -207,8 +199,8 @@ contract RetestTest is BaseTest {
         uint256 u = vote(T.UNPAUSE, A0, 0, who(0));
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(block.timestamp + 1);
-        upgradeLocal(address(votes), address(new SvmBridgeVotes()), who(0, 1, 2));
-        upgradeLocal(address(hub), address(new SvmBridgeHub()), who(0, 1, 2));
+        upgradeLocal(address(votes), release("Votes", 2), who(0, 1, 2));
+        upgradeLocal(address(hub), release("Hub", 2), who(0, 1, 2));
         assertFalse(votes.isOpen(u));
         u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2));
         apply_(u);
@@ -231,9 +223,9 @@ contract RetestTest is BaseTest {
         assertTrue(hub.paused() && minter.paused());
     }
 
-    /// M-1 in another shape. Two unpause votes with different values both pass; the later one is lower and takes `lifted`
-    /// back down. A pause vote from between them comes alive again: SteemVM pauses with it, BNB refuses it.
-    function test_M1_open_liftedCanGoDown() public {
+    /// M-1 in another shape. Two unpause votes with different values both pass; the later one is lower and took `lifted`
+    /// back down, so that a pause vote from between them came alive again. It only goes up now.
+    function test_M1_liftedOnlyGoesUp() public {
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2))); // both sides know this one
         uint256 low = votes.pauseNonce();
         uint256 a = vote(T.UNPAUSE, A0, low, who(0)); // opened, not passed yet
@@ -248,18 +240,10 @@ contract RetestTest is BaseTest {
         apply_(b);
         carry(b);
         voteOpen(a, who(1, 2)); // the other one passes as well
-        assertEq(votes.lifted(), low);
-        assertTrue(votes.isOpen(stray)); // and the stray pause vote is back
-        vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector); // it even keeps a new one from starting
-        vm.prank(vals[0].signer);
-        votes.propose(T.PAUSE, A0, 0);
-        voteOpen(stray, who(0, 1, 2));
-        assertTrue(hub.paused());
-        vm.expectRevert(BridgeMinter.StaleNonce.selector);
-        this.carryExternal(stray);
-        assertFalse(minter.paused());
-        carry(vote(T.PAUSE, A0, 0, who(0, 1, 2))); // voting once more works
-        assertTrue(minter.paused());
+        assertEq(votes.lifted(), high);
+        assertFalse(votes.isOpen(stray));
+        carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
+        assertTrue(hub.paused() && minter.paused());
     }
 
     // --------------------------------------------------------------- H-4, M-5
@@ -378,11 +362,12 @@ contract RetestTest is BaseTest {
 
     /// Oracles accept 50 points of difference to the state before or after the block. Someone who delegates just before
     /// startSetUpdate and takes it back just after it, in one block, makes a set that differs from both by more. No oracle
-    /// signs it, and the next try is a day later. A messenger can do all three in one transaction (EIP-7702).
-    function test_M6_open_sandwichedStake() public {
-        for (uint256 day; day < 3; ++day) {
+    /// signs it, and the next try was a day later; now it's an hour, by somebody else. A messenger can do all three in one
+    /// transaction (EIP-7702).
+    function test_M6_sandwichedStakeCostsAnHour() public {
+        {
             vm.warp(block.timestamp + 24 hours);
-            STAKING.set(vals[3].op, (2_000 + day) * ONE, 3); // a good reason for an update
+            STAKING.set(vals[3].op, 2_000 * ONE, 3); // a good reason for an update
             (, uint256[] memory beforeBlock) = sets.stakesNow();
             STAKING.set(vals[0].op, 2_600 * ONE, 3); // 1% of the stake
             vm.prank(messenger);
@@ -398,11 +383,18 @@ contract RetestTest is BaseTest {
             uint256 honest = 2_500 * ONE * 10_000 / total;
             uint256 made = sets.weightIn(sets.pendingHash(), vals[0].signer);
             assertGt(made - honest, 50 + 20); // over the tolerance, rounding aside
-            vm.expectRevert(SvmBridgeHub.TooEarly.selector);
+            vm.warp(vm.getBlockTimestamp() + 1 hours);
+            vm.expectRevert(SvmBridgeSets.TooEarly.selector);
             vm.prank(messenger);
             hub.startSetUpdate();
+            vm.prank(vals[1].signer);
+            hub.startSetUpdate();
+            made = sets.weightIn(sets.pendingHash(), vals[0].signer);
+            assertLe(made > honest ? made - honest : honest - made, 1);
         }
-        assertEq(sets.getSet(sets.activeHash()).nonce, 1); // still the first set
+        bytes32 h = signNext(who(0, 1, 2));
+        confirmSet(h, who(0, 1, 2));
+        assertEq(sets.activeHash(), h);
     }
 
     // -------------------------------------------------------------------- M-7
@@ -410,9 +402,8 @@ contract RetestTest is BaseTest {
     /// "None" is the largest number there is, so going back to it is a raise like any other.
     function test_M7_raiseToNoneIsCancelledToo() public {
         apply_(vote(T.SET_CAP, A0, 10_000 * ONE, who(0, 1, 2)));
-        uint256 none = vote(T.SET_CAP, A0, T.MAX_AMOUNT, who(0, 1, 2));
+        uint256 none = voteAndCarry(T.SET_CAP, A0, T.MAX_AMOUNT);
         apply_(none);
-        carry(none);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(block.timestamp + 72 hours);
         uint256 u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2));
@@ -424,9 +415,9 @@ contract RetestTest is BaseTest {
         minter.applySetting(N(none));
     }
 
-    /// A pause ends raises and upgrades. The other votes that wait 48 hours go on, even while paused, and there's no vote
-    /// that stops one: an RPC address, the bridge fee, the messenger's minimum balance.
-    function test_M7_open_otherWaitingVotesSurviveAPause() public {
+    /// A pause ended raises and upgrades only. Now it ends every vote that waits: an RPC address, the bridge fee, the
+    /// messenger's minimum balance.
+    function test_M7_pauseEndsTheOtherWaitingVotes() public {
         bytes32 id = keccak256(abi.encode("evil", "https://evil.example"));
         vm.prank(vals[TINY].signer);
         hub.describeRpc("evil", "https://evil.example");
@@ -438,19 +429,23 @@ contract RetestTest is BaseTest {
         vm.prank(vals[0].signer);
         votes.propose(T.REMOVE_RPC, A0, uint256(id));
         vm.warp(block.timestamp + 48 hours);
-        apply_(rpc);
+        uint256[3] memory n = [rpc, fee, min];
+        for (uint256 i; i < 3; ++i) {
+            vm.expectRevert(SvmBridgeVotes.Expired.selector);
+            vm.prank(vals[0].signer);
+            hub.applyVote(n[i]);
+        }
+        assertFalse(rpcs.get(id).active);
+        // One proposed later works, also while paused.
+        fee = vote(T.SET_BRIDGE_FEE, A0, 100, who(0, 1, 2));
+        vm.warp(block.timestamp + 48 hours);
         apply_(fee);
-        apply_(min);
-        assertTrue(hub.paused());
-        assertTrue(rpcs.get(id).active);
         assertEq(book.bridgeFeeBps(), 100);
-        assertEq(hub.messengerMinBalance(), T.MAX_AMOUNT);
     }
 
-    /// What a thief can leave behind. Votes for RPC addresses pass with the stolen keys before the pause. They outlive the
-    /// pause and the new keys, and an honest messenger puts them into effect by itself, as the oracle does with every passed
-    /// vote. Oracles then read BNB through providers the thief runs; two that agree are enough for them.
-    function test_M7_open_lyingProvidersOutliveThePauseAndTheKeys() public {
+    /// What a thief could leave behind. Votes for RPC addresses pass with the stolen keys before the pause. They outlived the
+    /// pause and the new keys, and an honest messenger put them into effect by itself. The pause ends them now.
+    function test_M7_lyingProvidersDontOutliveThePause() public {
         uint256[3] memory n;
         for (uint256 i; i < 3; ++i) {
             string memory name = string.concat("evil", vm.toString(i));
@@ -483,11 +478,12 @@ contract RetestTest is BaseTest {
         vm.warp(block.timestamp + 48 hours);
         assertTrue(hub.paused());
         for (uint256 i; i < 3; ++i) {
+            vm.expectRevert(SvmBridgeVotes.Expired.selector);
             vm.prank(messenger);
             hub.applyVote(n[i]);
         }
-        assertEq(rpcs.list().length, 7);
-        assertEq(rpcs.providersWithout(0), 6); // half of them are the thief's
+        assertEq(rpcs.list().length, 4);
+        assertEq(rpcs.providersWithout(0), 3);
     }
 
     // -------------------------------------------------------------------- M-8
@@ -531,9 +527,9 @@ contract RetestTest is BaseTest {
 
     // ------------------------------------------------------------------- M-10
 
-    /// The upgrade version of M-10: BridgeMinter takes any code that says it's a "minter". If that code can't upgrade itself,
-    /// nothing on BNB can be repaired any more, the vault included. On SteemVM the gov address could; on BNB nobody can.
-    function test_M10_open_faultyMinterCantBeReplaced() public {
+    /// The upgrade version of M-10: BridgeMinter took any code that says it's a "minter". If that code couldn't upgrade
+    /// itself, nothing on BNB could be repaired any more, the vault included. It's tried first now.
+    function test_M10_faultyMinterIsRefused() public {
         MockToken usdt = new MockToken("Tether USD", "USDT", 18);
         usdt.mint(alice, 1_000 * ONE);
         uint32 id = addToken(T.Token(REMOTE, address(usdt), 18, "Tether USD", "USDT", 1_000 * ONE, 500 * ONE, ONE));
@@ -541,8 +537,12 @@ contract RetestTest is BaseTest {
         usdt.approve(address(vault), 1_000 * ONE);
         minter.depositTokens(id, 300 * ONE, bob);
         vm.stopPrank();
-        upgradeRemote(address(minter), address(new EmptyMinter()), who(0, 1, 2));
-        address good = address(new BridgeMinter());
+        carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new EmptyMinter())), who(0, 1, 2)));
+        vm.warp(block.timestamp + 48 hours);
+        vm.expectRevert();
+        vm.prank(messenger);
+        minter.applyUpgrade();
+        address good = release("Minter", 2);
         address[5] memory all_ = [GOV, address(hub), messenger, bscDeployer(), address(vault)];
         for (uint256 i; i < all_.length; ++i) {
             vm.startPrank(all_[i]);
@@ -552,9 +552,9 @@ contract RetestTest is BaseTest {
             BridgeProxy(payable(address(vault))).upgradeCode(good);
             vm.stopPrank();
         }
-        vm.expectRevert();
-        minter.applyUpgrade();
-        assertEq(usdt.balanceOf(address(vault)), 300 * ONE); // for ever
+        assertEq(usdt.balanceOf(address(vault)), 300 * ONE);
+        upgradeRemote(address(minter), good, who(0, 1, 2)); // the repaired one takes its place
+        assertEq(BridgeProxy(payable(address(minter))).currentCode(), good);
     }
 
     // ------------------------------------------------------------------- M-11
@@ -586,7 +586,7 @@ contract RetestTest is BaseTest {
     /// A set that waits on BNB survives an upgrade there, and both sides still end up with the same one.
     function test_M14_setWaitsThroughAnUpgrade() public {
         vm.warp(block.timestamp + 24 hours);
-        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new BridgeMinter())), who(0, 1, 2));
+        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 2)), who(0, 1, 2));
         carry(n);
         vm.warp(block.timestamp + 48 hours);
         STAKING.set(vals[4].op, 1_000 * ONE, 3);
@@ -613,7 +613,7 @@ contract RetestTest is BaseTest {
 
     /// L-2: the pause and today's flow stay through an upgrade, because the storage does.
     function test_L2_upgradeKeepsPauseAndDailyWindow() public {
-        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new BridgeMinter())), who(0, 1, 2));
+        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 2)), who(0, 1, 2));
         carry(n);
         vm.warp(block.timestamp + 48 hours);
         sendOut(T.STEEM, bob, 4_000 * ONE);
@@ -626,7 +626,7 @@ contract RetestTest is BaseTest {
         this.deliverExternal(id);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(block.timestamp + 1);
-        upgradeRemote(address(minter), address(new BridgeMinter()), who(0, 1, 2));
+        upgradeRemote(address(minter), release("Minter", 3), who(0, 1, 2));
         assertTrue(minter.paused());
     }
 
@@ -668,40 +668,42 @@ contract RetestTest is BaseTest {
 
     // --------------------------------------------------------------- I-7, I-9
 
-    /// I-7: a minimum above the daily limit closes a token for transfers out. The fixed minimum is checked against that when
-    /// it's voted on; the dollar minimum and a later, lower limit aren't.
-    function test_I7_open_minimumAboveTheLimit() public {
-        apply_(vote(T.SET_DAILY_LIMIT, A0, ONE / 2, who(0, 1, 2)));
-        assertGt(tokens.minimumOf(0), custody.dailyLimitOf(0));
-        vm.expectRevert(SvmBridgeTokens.BadAmount.selector);
-        vm.prank(alice);
-        hub.bridgeOut{value: ONE}(0, bob, ONE, 0);
-        vm.expectRevert(abi.encodeWithSelector(SvmBridgeTokens.TooSmall.selector, ONE));
-        vm.prank(alice);
-        hub.bridgeOut{value: ONE / 2}(0, bob, ONE / 2, 0);
+    /// I-7: a minimum above the daily limit closes a token for transfers out. Neither the fixed minimum nor the limit can be
+    /// voted there any more. The dollar minimum still can end up above it (I-29).
+    function test_I7_minimumAboveTheLimitRefused() public {
+        vm.startPrank(vals[0].signer);
+        vm.expectRevert(SvmBridgeVotes.BadAction.selector);
+        votes.propose(T.SET_DAILY_LIMIT, A0, ONE - 1);
+        vm.expectRevert(SvmBridgeVotes.BadAction.selector);
+        votes.propose(T.SET_MIN_AMOUNT, A0, 5_000 * ONE + 1);
+        votes.propose(T.SET_DAILY_LIMIT, A0, ONE);
+        votes.propose(T.SET_MIN_AMOUNT, A0, 5_000 * ONE);
+        vm.stopPrank();
     }
 
-    /// I-9: hub, custody and chain ID are checked at the start, the four delays aren't. With delays of zero the set a thief
-    /// signs counts in the same block, and so does its code.
-    function test_I9_open_delaysAreNotChecked() public {
+    /// I-9: the four delays weren't checked at the start. With delays of zero the set a thief signs would count in the same
+    /// block, and so would its code. On BNB Chain each has a minimum now, and everywhere a maximum.
+    function test_I9_delaysAreChecked() public {
+        T.ValidatorSet memory set = activeSet();
         vm.chainId(REMOTE);
-        uint256[4] memory none;
-        (BridgeMinter m,) =
-            newMinter(address(this), activeSet(), address(hub), address(custody), LOCAL, new T.Token[](0), none);
-        assertEq(m.setDelay() + m.upgradeDelay() + m.raiseDelay() + m.unpauseDelay(), 0);
-        address me = makeAddr("thief");
-        T.ValidatorSet memory cur = activeSet();
-        T.Sig[] memory s = bundle(cur, T.digest(m.domainSeparator(), T.hashAction(at(1), T.ADD_MESSENGER, me, 0)), who(0, 1, 2));
-        T.ValidatorSet memory mine = T.ValidatorSet(cur.nonce + 1, new address[](1), new uint16[](1));
-        (mine.signers[0], mine.weights[0]) = (me, 10_000);
-        T.Sig[] memory s2 = bundle(cur, T.digest(m.domainSeparator(), T.hashSetStruct(mine)), who(0, 1, 2));
-        vm.startPrank(me);
-        m.addMessenger(at(1), me, cur, s);
-        m.updateValidatorSet(mine, cur, s2);
-        m.applySet();
-        vm.stopPrank();
-        assertEq(m.setHash(), T.setHash(mine));
+        for (uint256 i; i < 4; ++i) {
+            uint256[4] memory wait = delays();
+            wait[i] -= 1;
+            vm.expectRevert(T.BadWait.selector);
+            this.minterWith(set, wait);
+            wait[i] = 60 days + 1;
+            vm.expectRevert(T.BadWait.selector);
+            this.minterWith(set, wait);
+            wait[i] = 60 days;
+            this.minterWith(set, wait);
+        }
+        vm.chainId(97); // a testnet may be faster
+        this.minterWith(set, [uint256(1), 1, 1, 1]);
         vm.chainId(LOCAL);
+    }
+
+    function minterWith(T.ValidatorSet memory set, uint256[4] memory wait) external {
+        newMinter(address(this), set, address(hub), address(custody), LOCAL, new T.Token[](0), wait);
     }
 }
 
@@ -770,12 +772,24 @@ contract CallsBack {
     }
 }
 
-contract EvilMinter is BridgeMinter {}
+contract EvilMinter is BridgeMinter {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+}
 
-contract EvilVault is BridgeVault {}
+contract EvilVault is BridgeVault {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+}
 
 /// Says it's a minter and can do nothing.
 contract EmptyMinter is Upgradable {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function bridgePart() external pure override returns (bytes32) {
         return "minter";
     }

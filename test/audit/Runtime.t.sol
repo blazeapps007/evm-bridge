@@ -3,8 +3,8 @@ pragma solidity ^0.8.28;
 
 import "../Base.t.sol";
 
-/// Audit 2, area "deployment": the hub takes transfers as soon as it has started, while BridgeMinter's address on BNB is
-/// still only a prediction from the deployer's next nonces.
+/// Audit 2, area "deployment": the hub took transfers as soon as it had started, while BridgeMinter's address on BNB was
+/// still only a prediction from the deployer's next nonces. It starts paused now, until validators open it by vote.
 contract RuntimeTest is BaseTest {
     function setUp() public override {
         vm.chainId(LOCAL);
@@ -24,14 +24,45 @@ contract RuntimeTest is BaseTest {
         vm.deal(alice, 1_000 * ONE);
     }
 
-    function test_audit2_transfersOpenBeforeTheOtherSideExists() public {
+    /// L-35. 75% of the weight 48 hours after the deployment, or 90% at once.
+    function test_L35_transfersOpenByVoteOnly() public {
         address expected = hub.minter();
         assertEq(expected.code.length, 0);
-        uint256 id = outSteem(alice, bob, 100 * ONE, 0); // accepted
-        signWithdrawal(id, who(0, 1, 2)); // and signed
-        assertEq(custody.locked(0), 100 * ONE);
-        assertFalse(hub.paused());
+        vm.expectRevert(SvmBridgeHub.IsPaused.selector);
+        vm.prank(alice);
+        hub.bridgeOut{value: 100 * ONE}(T.STEEM, bob, 100 * ONE, 0);
+        assertTrue(hub.paused());
+        assertEq(votes.pauseNonce(), 0);
 
+        uint256 snap = vm.snapshotState();
+        uint256 n = vote(T.UNPAUSE, address(0), 0, who(0, 1, 2));
+        vm.expectRevert(SvmBridgeHub.TooEarly.selector);
+        vm.prank(vals[0].signer);
+        hub.applyVote(n);
+        vm.warp(block.timestamp + 48 hours);
+        vm.prank(vals[0].signer);
+        hub.applyVote(n);
+        assertFalse(hub.paused());
+        outSteem(alice, bob, 100 * ONE, 0);
+        vm.revertToState(snap);
+
+        n = vote(T.UNPAUSE, address(0), 0, who(0, 1, 2, 3));
+        vm.prank(vals[0].signer);
+        hub.applyVote(n);
+        assertFalse(hub.paused());
+        // Nothing is left of it: the first real pause and its end work as always.
+        vm.warp(block.timestamp + 1);
+        vote(T.PAUSE, address(0), 0, who(0, 1, 2));
+        assertTrue(hub.paused());
+        n = vote(T.UNPAUSE, address(0), 0, who(0, 1, 2, 3));
+        vm.prank(vals[0].signer);
+        hub.applyVote(n);
+        assertFalse(hub.paused());
+    }
+
+    /// Why that matters: the address BridgeMinter was expected at can become unreachable.
+    function test_expectedAddressCanBeLost() public {
+        address expected = hub.minter();
         // One more transaction from the deployer on BNB, and nothing can ever be created at the expected address.
         address d = bscDeployer();
         uint64 n = vm.getNonce(d);

@@ -125,6 +125,12 @@ contract FeesTest is BaseTest {
         report(1, 2 * ONE);
         assertEq(book.messengerFee(), GAS_FEE, "50% isn't enough");
         report(2, 1_000 * ONE);
+        assertEq(book.messengerFee(), 2 * GAS_FEE, "at most twice as much in an hour");
+        vm.warp(block.timestamp + 1 hours);
+        report(2, 1_000 * ONE);
+        assertEq(book.messengerFee(), 4 * GAS_FEE);
+        vm.warp(block.timestamp + 1 hours);
+        report(2, 1_000 * ONE);
         assertEq(book.messengerFee(), 2 * ONE, "one that lies can't move it far");
         report(3, 1);
         assertEq(book.messengerFee(), 2 * ONE, "nor one at the other end");
@@ -147,10 +153,14 @@ contract FeesTest is BaseTest {
 
     /// Against a slow but obvious way to work out the middle.
     function testFuzz_middle(uint64[5] memory fees) public {
-        for (uint256 i; i < 5; ++i) {
-            report(i, uint256(fees[i]) + 1);
+        uint256 m = type(uint256).max;
+        while (book.messengerFee() != m) { // it at most doubles in an hour
+            m = book.messengerFee();
+            vm.warp(vm.getBlockTimestamp() + 1 hours);
+            for (uint256 i; i < 5; ++i) {
+                report(i, uint256(fees[i]) + 1);
+            }
         }
-        uint256 m = book.messengerFee();
         uint256 below;
         uint256 upTo;
         for (uint256 i; i < 5; ++i) {
@@ -159,6 +169,21 @@ contract FeesTest is BaseTest {
             if (uint256(fees[i]) + 1 <= m) upTo += w;
         }
         assertTrue(below < 5_000 && upTo >= 5_000, "not the middle");
+    }
+
+    /// Half the weight can't set a fee that nobody can pay: others have hours to notice.
+    function testFuzz_L19_feeAtMostDoublesPerHour(uint128 lie, uint16[8] memory gaps) public {
+        lie = uint128(bound(lie, 0, T.MAX_AMOUNT - 1));
+        uint256 start = book.messengerFee();
+        uint256 t = vm.getBlockTimestamp();
+        for (uint256 k; k < 8; ++k) {
+            vm.warp(vm.getBlockTimestamp() + gaps[k] % 2 hours);
+            for (uint256 i; i < 3; ++i) {
+                report(i, uint256(lie) + 1);
+            }
+            // Each hour that began since the start allows one more doubling.
+            assertLe(book.messengerFee(), start << (1 + (vm.getBlockTimestamp() - t) / 1 hours));
+        }
     }
 
     // ------------------------------------------------------------------- rights

@@ -10,6 +10,7 @@ evm_version = "cancun" # OpenZeppelin 5.7 needs mcopy; SteemVM, BNB Chain and Se
 optimizer = true
 optimizer_runs = 1 # smallest code: the hub is close to the 24 KB limit
 via_ir = true
+dynamic_test_linking = true # tests load the contracts instead of containing them: a change in src/ doesn't rebuild every test
 bytecode_hash = "none"
 cbor_metadata = false
 extra_output = ["storageLayout"] # for check-storage.sh
@@ -27,3 +28,16 @@ shrink_run_limit = 100
 
 [fmt]
 line_length = 120
+
+# For work on the tests: FOUNDRY_PROFILE=quick ./forge.sh test. Compiles much faster and makes larger code, so gas and size
+# only count with the default profile.
+[profile.quick]
+out = "out/quick"
+cache_path = "cache/quick"
+code_size_limit = 200000
+
+[profile.quick.optimizer_details]
+yul = true
+[profile.quick.optimizer_details.yulDetails]
+stackAllocation = true
+optimizerSteps = ":"

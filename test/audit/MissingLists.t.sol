@@ -41,7 +41,7 @@ contract MissingListsTest is BaseTest {
     function test_setDataIsComplete() public {
         SvmBridgeSets.SetData memory d = sets.getSet(sets.activeHash());
         assertEq(d.nonce, 1);
-        assertEq(d.height, 700_000);
+        assertEq(d.height, block.number);
         assertEq(d.createdAt, 1_800_000_000);
         assertEq(sets.activatedAt(), 1_800_000_000);
         assertEq(sets.lastChange(), 1_800_000_000);

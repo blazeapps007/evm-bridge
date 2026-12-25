@@ -9,3 +9,7 @@
 8/0 keyOf mapping(address => address)
 9/0 operatorOfKey mapping(address => address)
 10/0 keyNonce mapping(address => uint256)
+11/0 _keyBefore mapping(address => address)
+12/0 _keyChangedAt mapping(address => uint256)
+13/0 starter address
+14/0 barredUntil mapping(address => uint256)

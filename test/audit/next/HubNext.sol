@@ -120,13 +120,17 @@ contract HubNext is Upgradable, ReentrancyGuard {
 
     address[] internal _messengerList;
     mapping(address operator => MessengerInfo) internal _messengers;
-
     uint256 public nextFormatFrom; // transfers from this one on are signed with their time
     bytes32 internal constant DELIVER_NEXT = keccak256("Deliver(uint256 id,uint32 asset,address to,uint256 amount,uint64 createdAt)");
 
     function onUpgrade() external override reinitializer(2) {
         nextFormatFrom = custody.lastId() + 1;
     }
+
+    function bridgeRelease() external pure override returns (uint256) {
+        return 2;
+    }
+
 
     // ----------------------------------------------------------------- events
 
@@ -194,7 +198,11 @@ contract HubNext is Upgradable, ReentrancyGuard {
         ) revert BadConfig();
         (custody, sets, rpcs, tokens, feeBook, votes) = (c.custody, c.sets, c.rpcs, c.tokens, c.feeBook, c.votes);
         (gov, remoteChainId, minter) = (c.gov, c.remoteChainId, c.minter);
-        (unpauseDelay, setInterval, messengerMinBalance) = (c.unpauseDelay, c.setInterval, c.messengerMinBalance);
+        unpauseDelay = BridgeTypes.checkWait(c.unpauseDelay, BridgeTypes.MIN_VOTE_WAIT);
+        setInterval = BridgeTypes.checkWait(c.setInterval, BridgeTypes.MIN_SET_INTERVAL);
+        messengerMinBalance = c.messengerMinBalance;
+        // Transfers open by vote, once validators have checked what was deployed on both chains.
+        (paused, pausedAt) = (true, uint64(block.timestamp));
     }
 
     function bridgePart() external pure override returns (bytes32) {
@@ -258,7 +266,10 @@ contract HubNext is Upgradable, ReentrancyGuard {
 
     // ------------------------------------------------------------- signatures
 
-    /// @notice Stores the caller's signatures for withdrawals, by id.
+    // Anyone may hand in a validator's signature. So a validator whose bridge key was robbed of its STEEM can still vote
+    // to pause.
+
+    /// @notice Stores a validator's signatures for withdrawals, by id.
     function signWithdrawals(uint256[] calldata ids, BridgeTypes.Sig[] calldata sigs) external live {
         if (ids.length != sigs.length || ids.length == 0) revert BadAmount();
         for (uint256 i; i < ids.length; ++i) {
@@ -267,7 +278,7 @@ contract HubNext is Upgradable, ReentrancyGuard {
         }
     }
 
-    /// @notice Stores the caller's signature for a pending validator set.
+    /// @notice Stores a validator's signature for a pending validator set.
     function signSet(bytes32 setHash, BridgeTypes.Sig calldata sig) external live {
         if (setHash != sets.pendingHash()) revert Unknown();
         if (_sign(setDigest(setHash), sig)) _setSigned[setHash] = true;
@@ -276,7 +287,6 @@ contract HubNext is Upgradable, ReentrancyGuard {
     /// @notice Signs, and so votes for, what was proposed as vote `number`. The signature is also the proof
     /// on BNB. A pause takes effect here as soon as it has 6700 weight.
     function signAction(uint256 number, BridgeTypes.Sig calldata sig) external live {
-        if (!_isMember(msg.sender)) revert NotValidator();
         (bytes32 h, uint8 kind) = votes.toSign(number);
         bytes32 d = _remoteDigest(h);
         _sign(d, sig);
@@ -412,13 +422,16 @@ contract HubNext is Upgradable, ReentrancyGuard {
     // --------------------------------------------------------- validator sets
 
     /// @notice Computes new weights from live stake. Nobody can pass their own numbers. Listed messengers
-    /// can call it `setInterval` after the last update; any validator can after twice that. It works while
-    /// paused, so stolen bridge keys can be replaced.
+    /// can call it `setInterval` after the last update; any validator can after twice that, or after an hour if the
+    /// validators don't sign what somebody else started. It works while paused, so stolen bridge keys can be replaced.
     function startSetUpdate() external live {
-        bool messenger = _messengers[sets.operatorOf(msg.sender)].status == MessengerStatus.Listed;
-        if (!messenger && !_isMember(msg.sender)) revert NotValidator();
-        if (block.timestamp < sets.lastChange() + (messenger ? setInterval : 2 * setInterval)) revert TooEarly();
-        sets.propose();
+        address op = sets.operatorOf(msg.sender);
+        bool member = _isMember(msg.sender);
+        // Not with a bridge key that was replaced and isn't in the set anymore.
+        bool messenger = (member || msg.sender == op || msg.sender == sets.keyOf(op))
+            && _messengers[op].status == MessengerStatus.Listed;
+        if (!messenger && !member) revert NotValidator();
+        sets.propose(op, messenger ? setInterval : 2 * setInterval, _setSigned[sets.pendingHash()]);
     }
 
     // --------------------------------------------------------------- messengers
@@ -542,16 +555,16 @@ contract HubNext is Upgradable, ReentrancyGuard {
         return sets.count(setHash, t.voters);
     }
 
-    /// @dev Adds the caller to a tally and returns whether it now holds 7500 of the active set. After a set
+    /// @dev Adds a validator to a tally and returns whether it now holds 7500 of the active set. After a set
     /// change the tally is recounted; someone who already voted may call again to trigger that.
-    function _vote(Tally storage t) private returns (bool) {
-        (bytes32 active, uint16 weight) = sets.activeWeight(msg.sender);
+    function _vote(Tally storage t, address voter) private returns (bool) {
+        (bytes32 active, uint16 weight) = sets.activeWeight(voter);
         bool stale = t.setHash != active;
-        if (t.voted[msg.sender]) {
+        if (t.voted[voter]) {
             if (!stale) revert AlreadyDone();
         } else {
-            t.voted[msg.sender] = true;
-            t.voters.push(msg.sender);
+            t.voted[voter] = true;
+            t.voters.push(voter);
             if (!stale) t.weight += weight;
         }
         if (stale) {
@@ -565,19 +578,21 @@ contract HubNext is Upgradable, ReentrancyGuard {
 
     function _confirm(bytes32 fact) private returns (bool) {
         if (!_isMember(msg.sender)) revert NotValidator();
-        return _vote(_tally[fact]);
+        return _vote(_tally[fact], msg.sender);
     }
 
     /// @dev Stores a signature. Members of the pending set may sign too: BNB may already hold that set.
-    /// Returns whether this signature made it ready.
+    /// Returns whether this signature made it ready. One that's already here changes nothing, so nobody can make a
+    /// validator's batch fail by handing in part of it first.
     function _sign(bytes32 digest, BridgeTypes.Sig calldata sig) private returns (bool) {
-        if (!sets.canSign(msg.sender)) revert NotValidator();
-        if (BridgeTypes.recover(digest, sig.v, sig.r, sig.s) != msg.sender) revert BridgeTypes.BadSignature();
+        address signer = BridgeTypes.recover(digest, sig.v, sig.r, sig.s);
+        if (!sets.canSign(signer)) revert NotValidator();
         Tally storage t = _tally[digest];
+        if (t.voted[signer] && t.setHash == sets.activeHash()) return false;
         bool before = t.reachedAt != 0;
-        _sigs[digest][msg.sender] = sig;
-        bool ready = _vote(t);
-        emit Signed(digest, msg.sender, t.weight);
+        _sigs[digest][signer] = sig;
+        bool ready = _vote(t, signer);
+        emit Signed(digest, signer, t.weight);
         return ready && !before;
     }
 

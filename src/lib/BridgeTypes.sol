@@ -9,6 +9,11 @@ library BridgeTypes {
     uint256 internal constant PAUSE_THRESHOLD = 6_700;
     uint256 internal constant FAST_UNPAUSE_THRESHOLD = 9_000;
 
+    // The least each wait can be on a main chain.
+    uint256 internal constant MIN_VOTE_WAIT = 48 hours; // raises, upgrades and lifting a pause
+    uint256 internal constant MIN_SET_WAIT = 6 hours; // a validator set on BNB
+    uint256 internal constant MIN_SET_INTERVAL = 12 hours; // between two sets
+
     uint256 internal constant MAX_AMOUNT = type(uint128).max; // keeps sums and signed conversions safe
     uint256 internal constant MAX_BRIDGE_FEE = 100; // 1%, in hundredths of a percent
     uint256 internal constant MAX_TOKENS = 50; // oracles read them all in one call
@@ -76,6 +81,7 @@ library BridgeTypes {
     }
 
     error BadSignature();
+    error BadWait();
 
     function domain(string memory name, uint256 chainId, address verifyingContract) internal pure returns (bytes32) {
         return keccak256(
@@ -139,6 +145,17 @@ library BridgeTypes {
 
     function timeOf(uint256 nonce) internal pure returns (uint256) {
         return nonce >> 32;
+    }
+
+    /// @dev Whether real money is here. Test chains may use shorter waits and start without validators.
+    function isMainnet() internal view returns (bool) {
+        return block.chainid == 81630 || block.chainid == 56;
+    }
+
+    /// @dev Refuses a waiting time that is too short on a main chain, for example because it was left out.
+    function checkWait(uint256 wait, uint256 least) internal view returns (uint256) {
+        if (wait > 60 days || (wait < least && isMainnet())) revert BadWait();
+        return wait;
     }
 
     /// @dev A contract's new code in a vote's value. Zero if the value is no address.

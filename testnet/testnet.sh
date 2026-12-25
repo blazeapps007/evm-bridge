@@ -5,8 +5,9 @@
 #   ./testnet.sh build            compile the testnet node, the oracle and the tool
 #   ./testnet.sh create           keys, then the chain from the snapshot volume (snapshot.sh makes that)
 #   ./testnet.sh up | down        start or stop the five nodes
-#   ./testnet.sh deploy <run>     deploy the bridge, start the oracles ("local", "sepolia" or "bsctest")
-#   ./testnet.sh tool <run> ...   run bridgetool (out, back, gas, stake, attack, show)
+#   ./testnet.sh deploy <run>     deploy the bridge, start the oracles ("local", "sepolia" or "bsctest"), check it and
+#                                 open it by vote. After a failure, run it again: it goes on where it stopped
+#   ./testnet.sh tool <run> ...   run bridgetool (out, back, gas, stake, unstake, attack, show)
 #   ./testnet.sh cli <run> <n> …  run an operator command as validator n
 #   ./testnet.sh oracles <run>    (re)start the oracles; ./testnet.sh logs <n> [lines]
 #   ./testnet.sh destroy          delete this testnet's containers and volumes (the keys stay)
@@ -19,7 +20,7 @@ BASE=$(win "${TESTNET_DIR:-$HOME/steemvm-bridge-testnet}")
 DEPLOYER_ENV=$(win "${TESTNET_DEPLOYER_ENV:-$HOME/steemvm-bridge-testnet.env}")
 CHAIN=SteemVM-Testnet-81631
 IMG=steemblazer/steemvmd:v0.0.9
-GOIMG=golang:1.26.11-trixie
+GOIMG=golang:1.26.12-trixie
 SNAPSHOT=svm-bridge-testnet-snapshot
 BIN=svm-bridge-testnet-bin
 P=svm-bridge-testnet
@@ -98,13 +99,16 @@ deploy)
   cp "$BASE/keys.json" "$R/keys.json"
   [ "$RUN_NAME" != local ] || { dc --profile local up -d anvil; sleep 4; . "$DEPLOYER_ENV"
     docker exec ${P}-anvil-1 cast rpc anvil_setBalance "$TESTNET_DEPLOYER_ADDRESS" 0x8ac7230489e80000 >/dev/null; }
-  [ -f "$R/deploy.json" ] || tool "$RUN_NAME" deploy
+  tool "$RUN_NAME" deploy
   HUB=$(jq -r .hub "$R/deploy.json" 2>/dev/null || node -p "require('$R/deploy.json').hub")
   { echo "ORACLE_BRIDGE_ENABLED=true"; echo "ORACLE_BRIDGE_HUB=$HUB"; cat "$HERE/$RUN_NAME.env"; } > "$R/oracle.env"
   for n in 1 2 3 4 5; do [ -f "$R/oracle$n.extra.env" ] || echo "ORACLE_MESSENGER_ENABLED=false" > "$R/oracle$n.extra.env"; done
   dc --profile oracles up -d oracle1 oracle2 oracle3 oracle4 oracle5
   echo "waiting for the validators to register their bridge keys"; sleep 25
   tool "$RUN_NAME" minter
+  cp "$R/deploy.json" "$R/state1/deploy.json"
+  "$HERE/testnet.sh" cli "$RUN_NAME" 1 verify-deployment /oracle-data/deploy.json
+  for n in 1 2 3 4 5; do "$HERE/testnet.sh" cli "$RUN_NAME" $n unpause; done # the bridge starts paused
   ;;
 oracles) RUN_NAME=${2:?run name}; shift 2; dc --profile oracles up -d --force-recreate ${@:-oracle1 oracle2 oracle3 oracle4 oracle5} ;;
 tool) shift; tool "$@" ;;
@@ -115,5 +119,5 @@ cli)
   ;;
 logs) docker logs --tail "${3:-30}" ${P}-oracle${2:?number}-1 ;;
 destroy) RUN_NAME=local dc --profile oracles --profile local down -v ;;
-*) sed -n '2,16p' "$0" ;;
+*) sed -n '2,17p' "$0" ;;
 esac

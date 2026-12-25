@@ -3,8 +3,8 @@ pragma solidity ^0.8.28;
 
 import "../Base.t.sol";
 
-/// Audit of the BNB side, 24 December 2026. BNB01 to BNB09 are findings; a passing test means the finding is real.
-/// `ok` tests found no problem.
+/// Audit of the BNB side, 24 December 2026. BNB01 to BNB09 are findings; where one was fixed since, the test shows the
+/// fix. `ok` tests found no problem.
 contract BnbSideTest is BaseTest {
     address constant A0 = address(0);
 
@@ -107,7 +107,7 @@ contract BnbSideTest is BaseTest {
     function test_BNB01_stolenPauseKeysStopRepairsToo() public {
         address[] memory thief = stolen();
         T.ValidatorSet memory cur = activeSet();
-        address code = address(new BridgeMinter());
+        address code = release("Minter", 2);
         for (uint256 i = 1; i < 10; ++i) {
             thiefPauses(thief, stamp(1000 + i));
             vm.warp(vm.getBlockTimestamp() + 1);
@@ -181,55 +181,75 @@ contract BnbSideTest is BaseTest {
 
     // ------------------------------------------------------------------ BNB-02
 
-    /// SteemVM is paused, and BNB ten minutes later. A repair proposed in between is refused by BNB for good, but
-    /// SteemVM still counts it as open and refuses the same proposal until it's 21 days old.
-    function test_BNB02_deadVoteBlocksTheSameVote() public {
+    /// SteemVM is paused, and BNB ten minutes later. A repair proposed in between is refused by BNB for good. SteemVM
+    /// counted it as open and refused the same proposal until it was 21 days old; now it takes one a day later.
+    function test_BNB02_deadVoteIsReplacedAfterADay() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         vm.warp(vm.getBlockTimestamp() + 5 minutes);
-        address code = address(new BridgeMinter());
+        address code = release("Minter", 2);
         uint256 u = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         vm.warp(vm.getBlockTimestamp() + 5 minutes);
         carry(p);
         vm.warp(vm.getBlockTimestamp() + 1);
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(u);
-        vm.warp(vm.getBlockTimestamp() + 20 days);
         vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector);
         this.proposeExternal(T.UPGRADE_REMOTE, address(minter), uint160(code));
         vm.warp(vm.getBlockTimestamp() + 1 days);
         this.proposeExternal(T.UPGRADE_REMOTE, address(minter), uint160(code));
     }
 
-    /// A close that took effect on SteemVM but reached BNB too late can't be voted again: "no change".
-    function test_BNB02_closeThatMissedBnbCantBeRepeated() public {
+    /// A close that took effect on SteemVM but reached BNB too late couldn't be voted again: "no change".
+    function test_BNB02_closeThatMissedBnbCanBeRepeated() public {
         uint256 n = vote(T.SET_TOKEN_OPEN, T.assetTarget(T.SHERPA), 0, who(0, 1, 2));
         vm.prank(vals[0].signer);
         hub.applyVote(n);
-        vm.warp(vm.getBlockTimestamp() + 14 days + 1);
+        uint256 made = vm.getBlockTimestamp();
+        vm.warp(made + 14 days);
+        vm.expectRevert(SvmBridgeVotes.NoChange.selector); // BNB still takes the first one
+        this.proposeExternal(T.SET_TOKEN_OPEN, T.assetTarget(T.SHERPA), 0);
+        vm.warp(made + 14 days + 1);
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(n);
         assertTrue(minter.assetInfo(T.SHERPA).open);
+        n = voteAndCarry(T.SET_TOKEN_OPEN, T.assetTarget(T.SHERPA), 0);
+        assertFalse(minter.assetInfo(T.SHERPA).open);
+        vm.warp(made + 60 days);
         vm.expectRevert(SvmBridgeVotes.NoChange.selector);
         this.proposeExternal(T.SET_TOKEN_OPEN, T.assetTarget(T.SHERPA), 0);
     }
 
     // ------------------------------------------------------------------ BNB-03
 
-    /// A pause lifted on SteemVM before anyone carried it: one validator with the least weight can still pause BNB
-    /// with it for two days, and BNB can't be told in advance.
-    function test_BNB03_liftedPauseStillWorksOnBnb() public {
+    /// A pause lifted on SteemVM before anyone carried it: one validator with the least weight could still pause BNB with
+    /// it for two days. Now BNB can be told in advance, with the 90% that also lift a pause at once.
+    function test_BNB03_liftedPauseIsOverOnBnbToo() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         uint256 u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2, 3)); // 9999
         vm.prank(vals[0].signer);
         hub.applyVote(u);
         assertFalse(hub.paused());
+        carry(u);
+        vm.expectRevert(BridgeMinter.StaleNonce.selector);
+        this.carryExternal(p);
+        assertFalse(minter.paused());
+        // The same unpause does nothing twice, and doesn't stand in the way of the next pause.
         vm.expectRevert(BridgeMinter.NotPaused.selector);
         this.carryExternal(u);
-        vm.warp(vm.getBlockTimestamp() + 47 hours);
-        carryBy(p, vals[4].signer); // weight 1 of 10000
+        vm.warp(vm.getBlockTimestamp() + 1);
+        carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         assertTrue(minter.paused());
-        carry(u); // the 90% that lifted it can lift it here too
-        assertFalse(minter.paused());
+    }
+
+    /// 75% isn't enough for that while BNB runs: stolen keys could end pauses before they arrive.
+    function test_L23_inAdvanceNeeds90Percent() public {
+        vote(T.PAUSE, A0, 0, who(0, 1, 2));
+        uint256 u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2));
+        vm.warp(vm.getBlockTimestamp() + 48 hours);
+        vm.prank(vals[0].signer);
+        hub.applyVote(u);
+        vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7_500, 9_000));
+        this.carryExternal(u);
     }
 
     // ------------------------------------------------------------------ BNB-04
@@ -269,10 +289,17 @@ contract BnbSideTest is BaseTest {
 
     // ------------------------------------------------------------------ BNB-05
 
-    /// A daily limit under the minimum closes the way home as well. Undoing it takes 48 hours, or a lower minimum if the limit is not 0.
-    function test_BNB05_lowDailyLimitClosesTheWayHome() public {
+    /// A daily limit under the minimum closes the way home as well. BNB still obeys one that validators sign by hand, but it
+    /// can't be proposed any more.
+    function test_BNB05_dailyLimitUnderTheMinimumIsRefused() public {
         sendOut(T.STEEM, bob, 100 * ONE);
-        carry(vote(T.SET_DAILY_LIMIT, A0, ONE - 1, who(0, 1, 2)));
+        vm.expectRevert(SvmBridgeVotes.BadAction.selector);
+        this.proposeExternal(T.SET_DAILY_LIMIT, A0, ONE - 1);
+        T.ValidatorSet memory cur = activeSet();
+        uint256 nonce = stamp(99);
+        T.Sig[] memory s = raw(cur, T.hashAction(nonce, T.SET_DAILY_LIMIT, A0, ONE - 1), cur.signers);
+        vm.prank(messenger);
+        minter.queueSetting(nonce, T.SET_DAILY_LIMIT, A0, ONE - 1, cur, s);
         vm.startPrank(bob);
         vm.expectRevert(BridgeMinter.BadAmount.selector);
         minter.returnTokens(T.STEEM, ONE, bob);
@@ -285,7 +312,7 @@ contract BnbSideTest is BaseTest {
 
     /// What waits on BNB never expires: SteemVM's 21 days don't exist here.
     function test_BNB06_queuedChangesNeverExpire() public {
-        address code = address(new BridgeMinter());
+        address code = release("Minter", 2);
         uint256 r = vote(T.SET_CAP, A0, 30_000 * ONE, who(0, 1, 2));
         carry(r);
         carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2)));
@@ -300,7 +327,7 @@ contract BnbSideTest is BaseTest {
 
     // ------------------------------------------------------------------ BNB-07
 
-    /// `init` accepts a vault that somebody else can upgrade, and no view shows who that is.
+    /// `init` accepts a vault that somebody else can upgrade. `proxyRights` shows it; `bridge verify-deployment` checks it.
     function test_BNB07_vaultWithAnotherUpgraderIsAccepted() public {
         address deployer = makeAddr("other-deployer");
         T.ValidatorSet memory set = activeSet();
@@ -320,9 +347,12 @@ contract BnbSideTest is BaseTest {
             )
         );
         assertEq(address(m), at_);
-        v.upgradeCode(address(new BridgeVault())); // no vote, no wait
+        v.upgradeCode(release("Vault", 2)); // no vote, no wait
         vm.stopPrank();
         assertTrue(v.mayUpgrade(deployer));
+        (address upgrader, address other,) = v.proxyRights();
+        assertEq(upgrader, address(m));
+        assertEq(other, deployer);
     }
 
     // ------------------------------------------------------------------ BNB-08

@@ -85,7 +85,7 @@ contract SvmBridgeCustody is Upgradable, ReentrancyGuard {
     ) external initializer {
         controller = controller_;
         gov = gov_;
-        raiseDelay = raiseDelay_;
+        raiseDelay = BridgeTypes.checkWait(raiseDelay_, BridgeTypes.MIN_VOTE_WAIT);
         for (uint32 a; a < tokens.length; ++a) {
             if ((a == BridgeTypes.STEEM) != (tokens[a] == address(0))) revert BadAsset();
             _add(a, tokens[a], a == BridgeTypes.STEEM ? AssetKind.Steem : AssetKind.Home, caps[a], dailyLimits[a]);

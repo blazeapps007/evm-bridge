@@ -3,6 +3,7 @@ pragma solidity ^0.8.28;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {BridgeTypes as T} from "bridge/lib/BridgeTypes.sol";
+import {SvmBridgeCustody} from "bridge/SvmBridgeCustody.sol";
 import {SvmBridgeHub} from "bridge/SvmBridgeHub.sol";
 import {SvmBridgeVotes} from "bridge/SvmBridgeVotes.sol";
 import {BridgeMinter} from "bridge/BridgeMinter.sol";
@@ -65,8 +66,8 @@ abstract contract Live is Steps {
         if (what == P.LivePause) _doPause(what);
         else if (what == P.LiveUnpause) _doUnpause(what, true);
         else if (what == P.LiveSet) _doSet(pick);
-        else if (what == P.LiveHubUpgrade) _doHubUpgrade(pick);
-        else if (what == P.LiveMinterUpgrade) _doMinterUpgrade(pick);
+        else if (what == P.LiveHubUpgrade) _doHubUpgrade();
+        else if (what == P.LiveMinterUpgrade) _doMinterUpgrade();
         else if (what == P.LiveDeliver) _doDeliver(pick);
         else if (what == P.LivePay) _doPay(pick);
         else _doMessenger(pick);
@@ -345,21 +346,27 @@ abstract contract Live is Steps {
     }
 
     /// Also works while paused. What's proposed in the very second of a pause counts as older, so wait a little.
-    function _doHubUpgrade(uint256 pick) internal {
+    function _doHubUpgrade() internal {
         P what = P.LiveHubUpgrade;
         _pass(5 minutes);
-        address next = _newCode(0, pick % 2 == 0);
+        address next = _newCode(0);
         uint256 n = _voteAll(what, T.UPGRADE_LOCAL, address(hub), uint160(next));
         _pass(WAIT);
         if (!_applyV(n, _crewMember())) _dead(what, 60);
         if (_codeOf(address(hub)) != next) _dead(what, 61);
     }
 
-    function _doMinterUpgrade(uint256 pick) internal {
+    function _doMinterUpgrade() internal {
         P what = P.LiveMinterUpgrade;
         address m = _someMessenger(what);
         _pass(5 minutes);
-        address next = _newCode(7, pick % 2 == 0);
+        // One for the vault has to go first.
+        (uint256 ready,) = _waiting();
+        if (ready != 0 && upWaits.target != address(minter)) {
+            if (_bnow() < ready) _pass(ready - _bnow());
+            if (!_applyUp(m)) _dead(what, 65);
+        }
+        address next = _newCode(7);
         uint256 n = _voteAll(what, T.UPGRADE_REMOTE, address(minter), uint160(next));
         if (!_carry(n, m)) _dead(what, 62);
         _pass(WAIT);
@@ -431,8 +438,19 @@ abstract contract Live is Steps {
     /// A vote about STEEM, or about nothing in particular, that takes effect on SteemVM; if it's a raise, 48 hours later.
     function _applyNow(P what, uint8 kind, uint256 value) private {
         uint256 n = _voteAll(what, kind, address(0), value);
+        _bnbFirst(what, n);
         if (!_applyV(n, _crewMember())) _dead(what, 76);
         if (kind == T.SET_DAILY_LIMIT || kind == T.SET_CAP) _pass(WAIT);
+    }
+
+    /// A higher limit counts on SteemVM only once BNB has it, unless the token is a wrapped one there.
+    function _bnbFirst(P what, uint256 n) private {
+        SvmBridgeVotes.Action memory a = votes.action(n);
+        if (!_isRaise(a) || a.carried || custody.kindOf(uint32(uint160(a.target))) == SvmBridgeCustody.AssetKind.Wrapped) {
+            return;
+        }
+        if (!_carry(n, _someMessenger(what))) _dead(what, 77);
+        _crewConfirms(n);
     }
 
     function _deliverStored(uint256 id, address by) internal returns (bool) {
@@ -445,6 +463,7 @@ abstract contract Live is Steps {
     function _raiseSvm(uint8 kind, uint32 id, uint256 want) private {
         uint256 value = 2 * want + clock;
         uint256 n = _voteAll(P.LivePay, kind, address(uint160(id)), value > NONE ? NONE : value);
+        _bnbFirst(P.LivePay, n);
         if (!_applyV(n, _crewMember())) _dead(P.LivePay, 80);
         _pass(WAIT);
     }

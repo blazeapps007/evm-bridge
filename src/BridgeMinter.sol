@@ -206,7 +206,10 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
                 || vault_.controller() != address(this)
         ) revert BadTarget();
         (vault, svmHub, svmCustody, svmChainId) = (vault_, svmHub_, svmCustody_, svmChainId_);
-        (raiseDelay, unpauseDelay, upgradeDelay, setDelay) = (delays[0], delays[1], delays[2], delays[3]);
+        raiseDelay = BridgeTypes.checkWait(delays[0], BridgeTypes.MIN_VOTE_WAIT);
+        unpauseDelay = BridgeTypes.checkWait(delays[1], BridgeTypes.MIN_VOTE_WAIT);
+        upgradeDelay = BridgeTypes.checkWait(delays[2], BridgeTypes.MIN_VOTE_WAIT);
+        setDelay = BridgeTypes.checkWait(delays[3], BridgeTypes.MIN_SET_WAIT);
         domainSeparator = BridgeTypes.minterDomain(block.chainid, address(this));
         _checkSet(set);
         setNonce = set.nonce;
@@ -357,9 +360,9 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
     }
 
     /// @notice Queues new code for this contract or the vault. It runs from `applyUpgrade` on, after
-    /// `upgradeDelay`. A newer signed upgrade takes its place, and one to the code already in use only cancels. A
-    /// pause ends every upgrade proposed before it, but one proposed later works while paused: that's how a faulty
-    /// contract gets fixed.
+    /// `upgradeDelay`. A newer signed upgrade of the same contract takes its place, and one to the code already in use
+    /// only cancels. One of the other contract waits until this one is through. A pause ends every upgrade proposed
+    /// before it, but one proposed later works while paused: that's how a faulty contract gets fixed.
     function queueUpgrade(
         uint256 nonce,
         address target,
@@ -368,6 +371,7 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
         BridgeTypes.Sig[] calldata sigs
     ) external onlyMessenger {
         if (target != address(this) && target != address(vault)) revert BadTarget();
+        if (nextUpgrade.readyAt != 0 && nextUpgrade.target != target) revert AlreadyQueued();
         if (!BridgeProxy(payable(target)).acceptsCode(code)) revert BadTarget();
         if (BridgeTypes.timeOf(nonce) <= pausedAt) revert Expired();
         _action(nonce, BridgeTypes.UPGRADE_REMOTE, target, uint160(code), set, sigs, BridgeTypes.THRESHOLD);
@@ -378,12 +382,15 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
         emit UpgradeQueued(nonce, target, code, readyAt, msg.sender);
     }
 
-    /// @notice Puts the queued upgrade into effect once its wait is over.
+    /// @notice Puts the queued upgrade into effect once its wait is over. New code for this contract first has to show
+    /// that it still knows the validators and checks signatures: after a mistake there, no upgrade could repair it.
     function applyUpgrade() external onlyMessenger {
         NextUpgrade memory n = nextUpgrade;
         if (n.readyAt == 0 || block.timestamp < n.readyAt) revert NotReady();
         delete nextUpgrade;
+        (bytes32 domain, bytes32 state) = (domainSeparator, _identity(this)); // the upgrade could change both
         BridgeProxy(payable(n.target)).upgradeCode(n.code);
+        if (n.target == address(this)) _trySuccessor(domain, state);
         emit UpgradeApplied(n.nonce, n.target, n.code);
     }
 
@@ -449,12 +456,13 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
     }
 
     /// @notice 75% after `unpauseDelay`, or 90% at once. `pauseNonce` is the latest pause the validators lift.
-    /// If another one came after it, this is refused.
+    /// If another one came after it, this is refused. With 90% it also works while this side runs: a pause that
+    /// SteemVM lifted before anyone carried it here then no longer counts.
     function unpause(uint256 nonce, uint256 pauseNonce, BridgeTypes.ValidatorSet calldata set, BridgeTypes.Sig[] calldata sigs)
         external
         onlyMessenger
     {
-        if (!paused) revert NotPaused();
+        if (!paused && pauseNonce <= lifted) revert NotPaused();
         if (pauseNonce < lastPause() || BridgeTypes.timeOf(pauseNonce) > block.timestamp) revert StaleNonce();
         _action(
             nonce,
@@ -463,7 +471,7 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
             pauseNonce,
             set,
             sigs,
-            block.timestamp >= pausedAt + unpauseDelay
+            paused && block.timestamp >= pausedAt + unpauseDelay
                 ? BridgeTypes.THRESHOLD
                 : BridgeTypes.FAST_UNPAUSE_THRESHOLD
         );
@@ -564,6 +572,16 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
         }
     }
 
+    /// @notice The weight behind a message in a set of validators. The release before this one tries it before it hands
+    /// over, so it has to stay, and to check signatures the same way as everything else.
+    function weightOf(
+        bytes32 structHash,
+        BridgeTypes.ValidatorSet calldata set,
+        BridgeTypes.Sig[] calldata sigs
+    ) external view virtual returns (uint256) {
+        return _weigh(structHash, set, sigs, BridgeTypes.TOTAL_WEIGHT);
+    }
+
     function netMinted(uint32 asset) external view returns (int256) {
         return _net[asset].sum();
     }
@@ -647,7 +665,6 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
     /// unpause names the pause it lifts.
     function _group(uint8 kind, address target) private pure returns (bytes32) {
         if (kind == BridgeTypes.REMOVE_MESSENGER) kind = BridgeTypes.ADD_MESSENGER;
-        else if (kind == BridgeTypes.UPGRADE_REMOTE) target = address(0); // one upgrade at a time
         return keccak256(abi.encode(kind, target));
     }
 
@@ -683,8 +700,17 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
         uint256 need
     ) private view {
         if (BridgeTypes.setHash(set) != setHash) revert WrongSet();
+        uint256 weight = _weigh(structHash, set, sigs, need);
+        if (weight < need) revert NotEnoughWeight(weight, need);
+    }
+
+    function _weigh(
+        bytes32 structHash,
+        BridgeTypes.ValidatorSet calldata set,
+        BridgeTypes.Sig[] calldata sigs,
+        uint256 need
+    ) internal view returns (uint256 weight) {
         bytes32 digest = BridgeTypes.digest(domainSeparator, structHash);
-        uint256 weight;
         uint256 next; // indices must ascend, so nobody counts twice
         for (uint256 i; i < sigs.length && weight < need; ++i) {
             BridgeTypes.Sig calldata sig = sigs[i];
@@ -695,7 +721,31 @@ contract BridgeMinter is Upgradable, ReentrancyGuard {
             }
             weight += set.weights[sig.index];
         }
-        if (weight < need) revert NotEnoughWeight(weight, need);
+    }
+
+    /// @dev Which validators it knows, and whose signatures it takes.
+    function _identity(BridgeMinter m) private view returns (bytes32) {
+        return keccak256(abi.encode(m.setHash(), m.setNonce(), m.domainSeparator()));
+    }
+
+    /// @dev Runs in this code, after the proxy switched to the next one. Any two numbers are somebody's signature of a
+    /// message, so nobody has to sign for this.
+    function _trySuccessor(bytes32 domain, bytes32 state) private view {
+        BridgeMinter next = BridgeMinter(address(this));
+        BridgeTypes.Sig[] memory sigs = new BridgeTypes.Sig[](1);
+        // The first is the x coordinate of secp256k1's generator, so it's always a valid one.
+        sigs[0] = BridgeTypes.Sig(0, 27, 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798, bytes32(uint256(1)));
+        BridgeTypes.ValidatorSet memory set = BridgeTypes.ValidatorSet(1, new address[](1), new uint16[](1));
+        bytes32 message = bytes32(uint256(2)); // 1 would cancel out against s
+        set.signers[0] = BridgeTypes.recover(BridgeTypes.digest(domain, message), 27, sigs[0].r, sigs[0].s);
+        set.weights[0] = uint16(BridgeTypes.TOTAL_WEIGHT);
+        if (
+            _identity(next) != state || next.upgradeDelay() > 60 days
+                || next.weightOf(message, set, sigs) != BridgeTypes.TOTAL_WEIGHT
+        ) revert BadTarget();
+        try next.weightOf(bytes32(0), set, sigs) returns (uint256 weight) { // the same signature for something else
+            if (weight != 0) revert BadTarget();
+        } catch {}
     }
 
     function _checkSet(BridgeTypes.ValidatorSet memory set) private pure {

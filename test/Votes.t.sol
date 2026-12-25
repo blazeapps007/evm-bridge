@@ -81,8 +81,12 @@ contract VotesTest is BaseTest {
         vm.prank(vals[0].signer);
         hub.applyVote(n);
         voteOpen(n, who(4));
-        apply_(n);
+        vm.expectRevert(SvmBridgeVotes.TooEarly.selector); // BNB first
+        vm.prank(vals[0].signer);
+        hub.applyVote(n);
         carry(n);
+        confirmAction(n, messenger, who(0, 1, 2));
+        apply_(n);
         assertEq(custody.capOf(T.STEEM), 25_000 * ONE);
         assertEq(cap(), 25_000 * ONE);
         vm.warp(block.timestamp + 48 hours - 1);
@@ -102,9 +106,8 @@ contract VotesTest is BaseTest {
     }
 
     function test_lowerIsImmediateAndDropsWaitingRaise() public {
-        uint256 up = vote(T.SET_DAILY_LIMIT, A0, 9_000 * ONE, who(0, 1, 2));
+        uint256 up = voteAndCarry(T.SET_DAILY_LIMIT, A0, 9_000 * ONE);
         apply_(up);
-        carry(up);
         uint256 down = vote(T.SET_DAILY_LIMIT, A0, 1_000 * ONE, who(0, 1, 2));
         apply_(down);
         carry(down);
@@ -157,9 +160,8 @@ contract VotesTest is BaseTest {
         vm.prank(bob);
         minter.returnTokens(T.STEEM, 10 * ONE, alice);
         uint256 id = outSteem(alice, bob, 10 * ONE, ONE);
-        uint256 raise = vote(T.SET_CAP, A0, 50_000 * ONE, who(0, 1, 2));
+        uint256 raise = voteAndCarry(T.SET_CAP, A0, 50_000 * ONE);
         apply_(raise);
-        carry(raise);
         uint256 p = vote(T.PAUSE, address(0), 0, who(0, 1, 2));
         assertTrue(hub.paused());
         carry(p);
@@ -309,17 +311,53 @@ contract VotesTest is BaseTest {
         uint256 n = vote(T.SET_CAP, A0, 5 * ONE, who(0));
         bytes32 d = hub.actionDigest(n);
         T.Sig memory s = sign(vals[0].signer, d);
-        vm.expectRevert(SvmBridgeHub.AlreadyDone.selector);
         vm.prank(vals[0].signer);
         hub.signAction(n, s);
+        assertEq(signersOf(d), 1); // the second time changes nothing
         s = sign(vals[1].signer, T.digest(minter.domainSeparator(), T.hashAction(N(n), T.SET_CAP, A0, 6 * ONE)));
-        vm.expectRevert(T.BadSignature.selector); // what counts is what was proposed
+        vm.expectRevert(SvmBridgeHub.NotValidator.selector); // what counts is what was proposed
         vm.prank(vals[1].signer);
         hub.signAction(n, s);
         s = sign(vals[1].signer, d);
-        vm.expectRevert(T.BadSignature.selector);
-        vm.prank(vals[2].signer);
-        hub.signAction(n, s); // somebody else's signature
+        vm.prank(alice);
+        hub.signAction(n, s); // anyone may hand it in: it counts for whoever signed it
+        assertEq(signersOf(d), 2);
+        (address[] memory by,,) = hub.signaturesOf(d);
+        assertEq(by[1], vals[1].signer);
+    }
+
+    /// M-21. A thief takes every STEEM from a stolen bridge key. The operator address then proposes and pays, and the key's
+    /// signature counts.
+    function test_M21_operatorProposesForItsBridgeKey() public {
+        vm.prank(vals[3].op);
+        uint256 n = votes.propose(T.PAUSE, address(0), 0);
+        for (uint256 i; i < 3; ++i) {
+            T.Sig memory s = sign(vals[i].signer, hub.actionDigest(n));
+            vm.prank(vals[3].op);
+            hub.signAction(n, s);
+        }
+        assertTrue(hub.paused());
+        vm.expectRevert(SvmBridgeVotes.NotValidator.selector);
+        vm.prank(alice);
+        votes.propose(T.PAUSE, address(0), 0);
+        // Both share the validator's ten proposals.
+        vm.warp(block.timestamp + 1 days);
+        uint256 k = 1;
+        for (; k <= 10; ++k) {
+            vm.prank(k % 2 == 0 ? vals[0].op : vals[0].signer);
+            votes.propose(T.SET_MIN_USD, address(0), k);
+        }
+        vm.expectRevert(SvmBridgeVotes.TooMany.selector);
+        vm.prank(vals[0].op);
+        votes.propose(T.SET_MIN_USD, address(0), k);
+        vm.expectRevert(SvmBridgeVotes.TooMany.selector);
+        vm.prank(vals[0].signer);
+        votes.propose(T.SET_MIN_USD, address(0), k);
+    }
+
+    function signersOf(bytes32 digest) internal view returns (uint256) {
+        (address[] memory by,,) = hub.signaturesOf(digest);
+        return by.length;
     }
 
     function test_rpcList() public {

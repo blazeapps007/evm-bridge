@@ -3,8 +3,8 @@
 Smart contracts for the bridge between [SteemVM](https://github.com/blazeapps007/SteemVirtualMachine-EVM) (EVM chain ID 81630)
 and BNB Chain (56). SteemVM's validators sign every transfer, with weights that follow their stake.
 
-**Not ready for mainnet.** The [second internal audit](audits/2026-12-24-internal/README.md) (24 December 2026, run by AI, not independent) found no way to steal funds, but **5 High and 13 Medium problems that aren't fixed yet**,
-most of them about the bridge being stopped or its alarm failing. The High findings of the [first audit](audits/2026-12-23-internal/README.md) are [fixed](audits/2026-12-23-internal/FIXES.md). So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
+**Not ready for mainnet.** The [second internal audit](audits/2026-12-24-internal/README.md) (24 December 2026, run by AI, not independent) found no way to steal funds, but 5 High and 13 Medium problems,
+most of them about the bridge being stopped or its alarm failing. **[Most are fixed](audits/2026-12-24-internal/FIXES.md); one High and two Medium ones are still open**, and nobody independent has checked the fixes. The High findings of the [first audit](audits/2026-12-23-internal/README.md) are [fixed](audits/2026-12-23-internal/FIXES.md). So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 
 | Contract | Chain | Job |
 |---|---|---|
@@ -37,11 +37,17 @@ Validators can replace a contract's code by vote. Its address, funds and open tr
 
 - It takes 75% of the weight and a wait of 48 hours. There is no admin key.
 - A pause (67%) cancels every upgrade that waits.
+- Every contract has a release number (`bridgeRelease()`), and only the next one is accepted. So no release can be skipped, and an old one can't come back.
+- Before `BridgeMinter` hands over to new code, it checks that this still knows the validators and accepts their signatures.
 - Oracles vote only for code whose hash is in their own release.
-- Storage may only grow at the end. `./check-storage.sh` compares it with the last release.
+- Storage may only grow at the end. `./check-storage.sh` compares it with the last release, and demands a new release number for changed code.
 - wSTEEM and the other tokens can't be upgraded.
 
 The [second audit](audits/2026-12-24-internal/reviews/3-upgrades.md) covers the upgrades. It wasn't independent.
+
+## Opening a new bridge
+
+A new bridge starts paused. Validators first run `steem-oracle-go bridge verify-deployment`, which compares every contract with the released code and settings. Then they open it by vote: 90% of the weight at once, or 75% after 48 hours.
 
 ## No maximum
 

@@ -7,6 +7,10 @@ import "./Base.t.sol";
 contract HubV2 is SvmBridgeHub {
     uint256 public added;
 
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function onUpgrade() external override reinitializer(2) {
         added = 7;
     }
@@ -15,18 +19,30 @@ contract HubV2 is SvmBridgeHub {
 contract MinterV2 is BridgeMinter {
     uint256 public added;
 
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function onUpgrade() external override reinitializer(2) {
         added = 7;
     }
 }
 
 contract VaultV2 is BridgeVault {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function version() external pure returns (uint256) {
         return 2;
     }
 }
 
 contract CustodyV2 is SvmBridgeCustody {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function version() external pure returns (uint256) {
         return 2;
     }
@@ -34,12 +50,20 @@ contract CustodyV2 is SvmBridgeCustody {
 
 /// A release that breaks the hub: every call fails.
 contract BrokenHub is Upgradable {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function bridgePart() external pure override returns (bytes32) {
         return "hub";
     }
 }
 
 contract BadStep is BridgeMinter {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function onUpgrade() external pure override {
         revert("step failed");
     }
@@ -143,7 +167,7 @@ contract UpgradeTest is BaseTest {
         minter.queueUpgrade(at(50), address(minter), next, set, s);
         // And only for the code and the contract that were signed.
         s = bundle(set, T.digest(minter.domainSeparator(), h), who(0, 1, 2));
-        address other = address(new BridgeMinter());
+        address other = release("Minter", 2);
         vm.expectRevert(T.BadSignature.selector);
         vm.prank(messenger);
         minter.queueUpgrade(at(50), address(minter), other, set, s);
@@ -154,7 +178,7 @@ contract UpgradeTest is BaseTest {
 
     function test_wrongCodeRefusedOnBnb() public {
         address[5] memory bad =
-            [bob, address(new Permissive()), address(new BridgeVault()), address(wSTEEM), address(vault)];
+            [bob, address(new Permissive()), deployCode("BridgeVault.sol:BridgeVault"), address(wSTEEM), address(vault)];
         for (uint256 i; i < bad.length; ++i) {
             uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(bad[i]), who(0, 1, 2));
             vm.expectRevert(BridgeMinter.BadTarget.selector);
@@ -213,7 +237,7 @@ contract UpgradeTest is BaseTest {
         vm.expectRevert(BridgeMinter.NotReady.selector);
         vm.prank(messenger);
         minter.applyUpgrade();
-        uint256 old = vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new BridgeMinter())), who(0, 1, 2));
+        uint256 old = vote(T.UPGRADE_REMOTE, address(minter), uint160(release("Minter", 2)), who(0, 1, 2));
         carry(old);
         address next = address(new MinterV2());
         carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(next), who(0, 1, 2)));
@@ -221,8 +245,8 @@ contract UpgradeTest is BaseTest {
         vm.prank(messenger);
         minter.applyUpgrade();
         assertEq(code(address(minter)), next);
-        // The older one can't come back.
-        vm.expectRevert(BridgeMinter.StaleNonce.selector);
+        // The older one can't come back: it isn't the release after this one.
+        vm.expectRevert(BridgeMinter.BadTarget.selector);
         this.carryExternal(old);
     }
 
@@ -245,11 +269,11 @@ contract UpgradeTest is BaseTest {
         address[7] memory next = [
             address(new HubV2()),
             address(new CustodyV2()),
-            address(new SvmBridgeVotes()),
-            address(new SvmBridgeSets()),
-            address(new SvmBridgeRpcs()),
-            address(new SvmBridgeTokens()),
-            address(new SvmBridgeFees())
+            release("Votes", 2),
+            release("Sets", 2),
+            release("Rpcs", 2),
+            release("Tokens", 2),
+            release("Fees", 2)
         ];
         bytes32 set = sets.activeHash();
         uint256 count = votes.count();
@@ -297,7 +321,7 @@ contract UpgradeTest is BaseTest {
 
     function test_wrongCodeRefusedOnSteemVM() public {
         address next = address(new HubV2());
-        address[4] memory bad = [bob, address(new Permissive()), address(new SvmBridgeVotes()), A0];
+        address[4] memory bad = [bob, address(new Permissive()), deployCode("SvmBridgeVotes.sol:SvmBridgeVotes"), A0];
         vm.startPrank(vals[0].signer);
         for (uint256 i; i < bad.length; ++i) {
             vm.expectRevert(SvmBridgeVotes.BadAction.selector);
@@ -412,7 +436,7 @@ contract UpgradeTest is BaseTest {
 
     /// The proxy's own functions hide any with the same name behind it, so there must be none.
     function test_noNameTwice() public view {
-        string[4] memory own = ["upgradeCode(address)", "mayUpgrade(address)", "acceptsCode(address)", "currentCode()"];
+        string[5] memory own = ["upgradeCode(address)", "mayUpgrade(address)", "acceptsCode(address)", "currentCode()", "proxyRights()"];
         string[9] memory files = [
             "SvmBridgeHub", "SvmBridgeCustody", "SvmBridgeVotes", "SvmBridgeSets", "SvmBridgeRpcs", "SvmBridgeTokens",
             "SvmBridgeFees", "BridgeMinter", "BridgeVault"
@@ -431,7 +455,7 @@ contract UpgradeTest is BaseTest {
 
     /// The hub refuses to start with helpers that belong to another one.
     function test_hubChecksItsHelpers() public {
-        address code_ = address(new SvmBridgeHub());
+        address code_ = deployCode("SvmBridgeHub.sol:SvmBridgeHub");
         SvmBridgeHub.Config memory c = hubConfig(address(minter));
         vm.expectRevert(SvmBridgeHub.BadConfig.selector);
         new BridgeProxy(code_, A0, GOV, abi.encodeCall(SvmBridgeHub.init, (c)));
@@ -441,9 +465,9 @@ contract UpgradeTest is BaseTest {
     function test_publishedCode() public {
         string memory file = vm.readFile("../../oracle/evmbridge/code.json");
         address[9] memory code = [
-            address(new SvmBridgeHub()), address(new SvmBridgeSets()), address(new SvmBridgeRpcs()),
-            address(new SvmBridgeTokens()), address(new SvmBridgeCustody()), address(new SvmBridgeVotes()),
-            address(new SvmBridgeFees()), address(new BridgeMinter()), address(new BridgeVault())
+            deployCode("SvmBridgeHub.sol:SvmBridgeHub"), deployCode("SvmBridgeSets.sol:SvmBridgeSets"), deployCode("SvmBridgeRpcs.sol:SvmBridgeRpcs"),
+            deployCode("SvmBridgeTokens.sol:SvmBridgeTokens"), deployCode("SvmBridgeCustody.sol:SvmBridgeCustody"), deployCode("SvmBridgeVotes.sol:SvmBridgeVotes"),
+            deployCode("SvmBridgeFees.sol:SvmBridgeFees"), deployCode("BridgeMinter.sol:BridgeMinter"), deployCode("BridgeVault.sol:BridgeVault")
         ];
         string[9] memory names = [".hub", ".sets", ".rpcs", ".tokens", ".custody", ".votes", ".fees", ".minter", ".vault"];
         for (uint256 i; i < 9; ++i) {

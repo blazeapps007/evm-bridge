@@ -38,6 +38,8 @@ contract SvmBridgeFees is Upgradable {
     mapping(uint32 asset => uint256) public validatorPool; // not split between the validators yet
     mapping(address account => address) internal _payee;
     mapping(address signer => Report) public reports;
+    uint64 public hourStart; // the messenger fee can at most double in an hour
+    uint256 public hourFee; // what it was at `hourStart`
 
     event Credited(address indexed account, uint32 indexed asset, uint256 amount);
     event PayeeSet(address indexed account, address payee);
@@ -88,7 +90,8 @@ contract SvmBridgeFees is Upgradable {
     // ------------------------------------------------------------- validators
 
     /// @notice Reports what a delivery costs now, in STEEM: BNB gas plus 10%. The fee becomes the weighted
-    /// middle of the last day's reports, so nobody with less than half their weight can move it far.
+    /// middle of the last day's reports, so nobody with less than half their weight can move it far. It at most doubles
+    /// per hour: half the weight could otherwise set one that nobody can pay.
     function reportFee(uint256 fee) external {
         SvmBridgeSets sets = IHubSetsOnly(hub).sets();
         (bytes32 active, uint16 weight) = sets.activeWeight(msg.sender);
@@ -97,7 +100,10 @@ contract SvmBridgeFees is Upgradable {
         reports[msg.sender] = Report(uint128(fee), uint64(block.timestamp));
         emit FeeReported(msg.sender, fee);
         (uint256 middle, uint256 total) = _middle(sets.getSet(active));
-        if (total >= REPORT_QUORUM && middle != messengerFee) {
+        if (total < REPORT_QUORUM) return;
+        if (block.timestamp >= hourStart + 1 hours) (hourStart, hourFee) = (uint64(block.timestamp), messengerFee);
+        if (hourFee != 0 && middle > 2 * hourFee) middle = 2 * hourFee;
+        if (middle != messengerFee) {
             messengerFee = middle;
             emit MessengerFeeSet(middle);
         }

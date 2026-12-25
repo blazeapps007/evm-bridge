@@ -172,7 +172,7 @@ contract MissingHubTest is BaseTest {
         T.Sig memory s;
         for (uint256 i; i < 5; ++i) {
             s = sign(vals[1].signer, T.digest(dom, wrong[i]));
-            vm.expectRevert(T.BadSignature.selector);
+            vm.expectRevert(SvmBridgeHub.NotValidator.selector); // the signature of some other address
             as_(1);
             hub.signAction(n, s);
         }
@@ -239,7 +239,7 @@ contract MissingHubTest is BaseTest {
         uint32 id = tokens.describe(t);
         uint256 m = vote(T.UPGRADE_REMOTE, address(minter), uint160(address(x)), who(0, 1, 2));
         uint256 k = vote(T.ADD_TOKEN, T.assetTarget(id), uint256(T.tokenHash(t)), who(0, 1, 2));
-        vm.warp(block.timestamp + 20 days);
+        vm.warp(block.timestamp + 13 days);
         applyFails(m, SvmBridgeHub.BadAction.selector);
         applyFails(k, SvmBridgeHub.BadAction.selector);
         assertFalse(tokens.isListed(id));
@@ -309,6 +309,7 @@ contract MissingHubTest is BaseTest {
         vm.warp(block.timestamp + 7 days);
         voteOpen(u, who(2));
         apply_(u);
+        confirmAction(u, messenger, who(0, 1, 2)); // until BNB has it too, it could be voted again
         createFails(T.UNPAUSE, A0, votes.pauseNonce(), SvmBridgeVotes.NotPaused.selector);
         createFails(T.UNPAUSE, A0, 0, SvmBridgeVotes.BadAction.selector); // not the latest pause
     }

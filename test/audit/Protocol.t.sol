@@ -4,7 +4,7 @@ pragma solidity ^0.8.28;
 import "../Base.t.sol";
 import {Apportion} from "../../src/lib/Apportion.sol";
 
-/// Both chains together, seen by an attacker. Every test passes on the unchanged code and shows a problem.
+/// Both chains together, seen by an attacker. Proofs of the second audit; those that were fixed since show the fix.
 /// The five validators of BaseTest hold 2500, 2500, 2500, 2499 and 1 of 10000 staked.
 contract ProtocolAudit is BaseTest {
     address constant A0 = address(0);
@@ -97,11 +97,11 @@ contract ProtocolAudit is BaseTest {
         vm.expectRevert(SvmBridgeHub.Unknown.selector); // burned on BNB, never final here
         pay(back);
         // New code can't be voted in either, on any chain.
-        address code = address(new BridgeMinter());
+        address code = release("Minter", 2);
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), all5());
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7463, 7500));
         this.carryExternal(n);
-        n = vote(T.UPGRADE_LOCAL, address(hub), uint160(address(new SvmBridgeHub())), all5());
+        n = vote(T.UPGRADE_LOCAL, address(hub), uint160(release("Hub", 2)), all5());
         vm.warp(block.timestamp + 48 hours);
         vm.expectRevert(SvmBridgeVotes.NotPassed.selector);
         vm.prank(vals[0].signer);
@@ -167,7 +167,7 @@ contract ProtocolAudit is BaseTest {
             vm.prank(was[i]);
             hub.signSet(h, s);
         }
-        address code = address(new BridgeMinter());
+        address code = release("Minter", 2);
         uint256 number = 1_000_000;
         for (uint256 round; round < 20; ++round) {
             this.queueSet(h); // all 10000 signed it
@@ -230,28 +230,37 @@ contract ProtocolAudit is BaseTest {
     }
 
     /// The validator with 1 of 10000 is a messenger. In one block it stakes 0.6% more, starts the set update, and takes
-    /// the stake back. The set matches the stake of no block, so no oracle signs it, and nobody may start another for 24
-    /// hours. It does that every day. (Go: TestAudit2_P3)
-    function test_P3_oneMessengerBlocksEverySetUpdate() public {
+    /// the stake back. The set matches the stake of no block, so no oracle signs it. Nobody could start another for 24
+    /// hours, and it did that every day. Now anybody else can after an hour, and it can't be first again for two days.
+    function test_P3_unsignedSetIsReplacedAfterAnHour() public {
         joinMessenger(4);
         STAKING.set(vals[3].op, 0, 1); // a validator with 25% left: this update is really needed
-        for (uint256 day; day < 30; ++day) {
-            vm.warp(sets.lastChange() + 24 hours); // the first possible second; honest oracles wait 5 more
-            assertTrue(sets.updateNeeded());
-            STAKING.set(vals[4].op, 61 * ONE, 3);
-            bytes32 h = start_(vals[4].op);
-            STAKING.set(vals[4].op, 1 * ONE, 3);
-            assertFalse(oracleSigns(h), "before, and at the end of the block, the stake was different");
-            vm.warp(block.timestamp + 24 hours - 1);
-            for (uint256 i; i < 3; ++i) {
-                vm.expectRevert(SvmBridgeHub.TooEarly.selector);
-                vm.prank(vals[i].signer);
-                hub.startSetUpdate();
-            }
-        }
-        assertEq(activeSet().nonce, 1);
-        assertEq(sets.weightIn(sets.activeHash(), vals[3].signer), 2499, "gone for a month, still a quarter");
-        // And the validators have no vote to take a messenger off the list.
+        vm.warp(sets.lastChange() + 24 hours); // the first possible second; honest oracles wait 5 more
+        STAKING.set(vals[4].op, 61 * ONE, 3);
+        bytes32 h = start_(vals[4].op);
+        STAKING.set(vals[4].op, 1 * ONE, 3);
+        assertFalse(oracleSigns(h), "before, and at the end of the block, the stake was different");
+        uint256 t = vm.getBlockTimestamp();
+        vm.warp(t + 1 hours - 1);
+        vm.expectRevert(SvmBridgeSets.TooEarly.selector);
+        this.startExternal(vals[1].signer);
+        vm.warp(t + 1 hours);
+        vm.expectRevert(SvmBridgeSets.TooEarly.selector); // not the one who made this one
+        this.startExternal(vals[4].op);
+        h = start_(vals[1].signer); // no messenger, and doesn't have to wait two days
+        assertTrue(oracleSigns(h));
+        vm.warp(t + 3 hours);
+        vm.expectRevert(SvmBridgeSets.TooEarly.selector); // barred
+        this.startExternal(vals[4].op);
+        signSet(h, who(0, 1, 2));
+        vm.expectRevert(SvmBridgeSets.TooEarly.selector); // the validators signed this one, so it stays
+        this.startExternal(vals[2].signer);
+        queueSet(h);
+        vm.warp(vm.getBlockTimestamp() + 6 hours);
+        applyQueued();
+        confirmSet(h, who(0, 1, 2));
+        assertEq(sets.weightIn(sets.activeHash(), vals[3].signer), 0);
+        // The validators have no vote to take a messenger off the list.
         vm.expectRevert(SvmBridgeVotes.BadAction.selector);
         vm.prank(vals[0].signer);
         votes.propose(T.REMOVE_MESSENGER, vals[4].op, 0);
@@ -260,8 +269,12 @@ contract ProtocolAudit is BaseTest {
         hub.dropMessenger(vals[4].op);
     }
 
-    /// Even a bridge key that was replaced may still start set updates, if its operator is a messenger.
-    function test_P3_replacedKeyStillStartsSetUpdates() public {
+    function startExternal(address by) external returns (bytes32) {
+        return start_(by);
+    }
+
+    /// A bridge key that was replaced could still start set updates, if its operator was a messenger.
+    function test_P3_replacedKeyCantStartSetUpdates() public {
         address old = vals[0].signer;
         (vals[0].signer, vals[0].key) = makeAddrAndKey("fresh");
         keyFor[vals[0].signer] = vals[0].key;
@@ -279,30 +292,30 @@ contract ProtocolAudit is BaseTest {
         assertEq(sets.weightIn(sets.activeHash(), old), 0);
         STAKING.set(vals[4].op, 500 * ONE, 3);
         vm.warp(block.timestamp + 24 hours);
-        assertTrue(start_(old) != 0, "the old, maybe stolen, key did it");
+        vm.expectRevert(SvmBridgeHub.NotValidator.selector);
+        this.startExternal(old);
+        start_(vals[0].signer);
     }
 
     // ------------------------------------------------------------------ P-4
 
     /// SteemVM counts from its own pause, BNB from when the pause arrived. An upgrade proposed in between passes and is
-    /// dead on BNB, and the same one can't be proposed again for 21 days.
-    function test_P4_upgradeBetweenTheTwoPausesIsStuck() public {
+    /// dead on BNB. The same one couldn't be proposed again for 21 days; now it can a day after it passed.
+    function test_P4_upgradeBetweenTheTwoPauses() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         vm.warp(block.timestamp + 10);
-        address code = address(new BridgeMinter());
+        address code = release("Minter", 2);
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         vm.warp(block.timestamp + 20);
         carry(p); // half a minute later
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(n);
         uint256 made = votes.action(n).createdAt;
-        for (uint256 day = 1; day <= 21; day += 5) {
-            vm.warp(made + day * 1 days);
-            vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector);
-            vm.prank(vals[1].signer);
-            votes.propose(T.UPGRADE_REMOTE, address(minter), uint160(code));
-        }
-        vm.warp(made + 21 days + 1);
+        vm.warp(made + 1 days - 1);
+        vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector);
+        vm.prank(vals[1].signer);
+        votes.propose(T.UPGRADE_REMOTE, address(minter), uint160(code));
+        vm.warp(made + 1 days);
         carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2)));
     }
 
@@ -436,11 +449,13 @@ contract SetUpdateGas100 is SetUpdateGas {
         return 100;
     }
 
-    /// P-9: SteemVM refuses a transaction with more than 16,777,216 gas.
-    function test_P9_aFullSetNeedsMoreGasThanOneTransactionMayHave() public {
+    /// P-9: SteemVM refuses a transaction with more than 16,777,216 gas. With 100 members this needed more; now the set
+    /// has at most 50.
+    function test_P9_aFullSetFitsInOneTransaction() public {
         uint256 cost = startCost();
         emit log_named_uint("startSetUpdate, 100 validators, without the precompile", cost);
-        assertGt(cost, TX_LIMIT);
+        assertLt(cost, TX_LIMIT * 2 / 3);
+        assertEq(setOf(sets.pendingHash()).signers.length, 50);
     }
 
     function test_measure_setUpdateOnBnb() public {

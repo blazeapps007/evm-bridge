@@ -38,12 +38,55 @@ contract Planter {
 }
 
 contract BrokenMinter is Upgradable {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function bridgePart() external pure override returns (bytes32) {
         return "minter";
     }
 }
 
+/// A complete next release of BridgeMinter with one mistake that would make every later upgrade impossible.
+contract FaultyMinter is BridgeMinter {
+    uint256 immutable fault;
+
+    constructor(uint256 fault_) {
+        fault = fault_;
+    }
+
+    function bridgeRelease() external pure override returns (uint256) {
+        return 2;
+    }
+
+    function onUpgrade() external override {
+        if (fault == 1) setHash = bytes32(0);
+        else if (fault == 2) setNonce = 0;
+        else if (fault == 3) domainSeparator = bytes32(0);
+        else if (fault == 4) upgradeDelay = 1_000 days;
+    }
+
+    function weightOf(bytes32 structHash, T.ValidatorSet calldata set, T.Sig[] calldata sigs)
+        external
+        view
+        override
+        returns (uint256)
+    {
+        if (fault == 5) return 0; // finds no signature
+        if (fault == 6) return T.TOTAL_WEIGHT; // takes everything
+        if (fault == 7) {
+            // forgets the domain
+            return T.recover(structHash, sigs[0].v, sigs[0].r, sigs[0].s) == set.signers[0] ? T.TOTAL_WEIGHT : 0;
+        }
+        return _weigh(structHash, set, sigs, T.TOTAL_WEIGHT);
+    }
+}
+
 contract BrokenHubA is Upgradable {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     function bridgePart() external pure override returns (bytes32) {
         return "hub";
     }
@@ -51,6 +94,10 @@ contract BrokenHubA is Upgradable {
 
 /// Three releases in a row. Each needs its own step once.
 contract HubTwo is SvmBridgeHub {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     uint256 public limitTwo;
 
     function onUpgrade() external virtual override reinitializer(2) {
@@ -59,6 +106,10 @@ contract HubTwo is SvmBridgeHub {
 }
 
 contract HubThree is SvmBridgeHub {
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 3;
+    }
+
     uint256 public limitTwo;
     uint256 public limitThree;
 
@@ -104,7 +155,7 @@ contract UpgradeAuditTest is BaseTest {
         for (uint256 i; i < 3; ++i) {
             (a[i], caps[i], limits[i]) = (list[i].token, list[i].cap, list[i].dailyLimit);
         }
-        address official = address(new SvmBridgeCustody());
+        address official = deployCode("SvmBridgeCustody.sol:SvmBridgeCustody");
         address planter = address(new Planter(official, thief, "custody", sherpa, sbd));
         custody = SvmBridgeCustody(
             proxy(
@@ -120,12 +171,12 @@ contract UpgradeAuditTest is BaseTest {
         tokens = newTokens(hubAddr, custody, vm.computeCreateAddress(bscDeployer(), far + 2), list);
         book = newFees(hubAddr, treasury, bridgeFeeBps, messengerFee);
         sets = SvmBridgeSets(
-            proxy(address(new SvmBridgeSets()), hubAddr, GOV, abi.encodeCall(SvmBridgeSets.init, (hubAddr, 14_400)))
+            proxy(deployCode("SvmBridgeSets.sol:SvmBridgeSets"), hubAddr, GOV, abi.encodeCall(SvmBridgeSets.init, (hubAddr, 14_400)))
         );
         rpcs = newRpcs(hubAddr, rpcList());
         votes = SvmBridgeVotes(
             proxy(
-                address(new SvmBridgeVotes()),
+                deployCode("SvmBridgeVotes.sol:SvmBridgeVotes"),
                 hubAddr,
                 GOV,
                 abi.encodeCall(SvmBridgeVotes.init, (hubAddr, custody, sets, rpcs, tokens, 48 hours, 48 hours))
@@ -133,7 +184,7 @@ contract UpgradeAuditTest is BaseTest {
         );
         hub = SvmBridgeHub(
             proxy(
-                address(new SvmBridgeHub()),
+                deployCode("SvmBridgeHub.sol:SvmBridgeHub"),
                 A0,
                 GOV,
                 abi.encodeCall(SvmBridgeHub.init, (hubConfig(vm.computeCreateAddress(bscDeployer(), far + 3))))
@@ -151,6 +202,7 @@ contract UpgradeAuditTest is BaseTest {
         }
         vm.prank(vals[0].signer);
         hub.start();
+        openBridge();
         deployMinter();
         sbd.mint(alice, 100 * ONE);
         sherpa.mint(alice, 1_000_000 * ONE);
@@ -183,7 +235,7 @@ contract UpgradeAuditTest is BaseTest {
     /// U-01, BNB. The same for the vault and any token that may be listed one day.
     function test_U01_sameForTheVault() public {
         MockToken usdt = new MockToken("Tether USD", "USDT", 18);
-        address official = address(new BridgeVault());
+        address official = release("Vault", 2);
         address planter = address(new Planter(official, thief, "vault", usdt, IERC20(A0)));
         address v = proxy(
             planter, address(this), A0, abi.encodeCall(Planter.plant, (abi.encodeCall(BridgeVault.init, (address(this)))))
@@ -202,11 +254,11 @@ contract UpgradeAuditTest is BaseTest {
 
     /// U-01, simpler variant: a second upgrader baked into the proxy. No getter names it.
     function test_U01_hiddenSecondUpgraderOnBnb() public {
-        address official = address(new BridgeVault());
+        address official = release("Vault", 2);
         address v = proxy(official, address(minter), thief, abi.encodeCall(BridgeVault.init, (address(minter))));
         assertEq(codeOf(v), official);
         assertTrue(v.codehash != address(vault).codehash); // only this shows it, and nothing publishes or checks it
-        address evil = address(new BridgeVault());
+        address evil = release("Vault", 2);
         vm.prank(thief);
         BridgeProxy(payable(v)).upgradeCode(evil); // no vote, no wait
         assertEq(codeOf(v), evil);
@@ -214,8 +266,9 @@ contract UpgradeAuditTest is BaseTest {
 
     // ------------------------------------------------------------------------------------------------ U-02
 
-    /// U-02. A faulty release of the hub can be repaired (gov); the same mistake on BNB is final.
-    function test_U02_brokenMinterCantBeRepaired() public {
+    /// U-02. A faulty release of the hub can be repaired (gov); the same mistake on BNB was final. BridgeMinter now tries
+    /// its successor first, and stays if that doesn't know the validators or doesn't check signatures.
+    function test_U02_brokenMinterIsRefused() public {
         MockToken usdt = new MockToken("Tether USD", "USDT", 18);
         usdt.mint(alice, 1_000 * ONE);
         uint32 id = addToken(T.Token(REMOTE, address(usdt), 18, "Tether USD", "USDT", 1_000 * ONE, 500 * ONE, ONE));
@@ -226,29 +279,47 @@ contract UpgradeAuditTest is BaseTest {
         sendOut(T.STEEM, bob, 100 * ONE);
         address good = codeOf(address(minter));
 
-        upgradeRemote(address(minter), address(new BrokenMinter()), who(0, 1, 2)); // nothing on chain objects
-
-        // Every way back goes through the broken contract.
-        uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(good), who(0, 1, 2, 3));
+        carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new BrokenMinter())), who(0, 1, 2)));
+        vm.warp(block.timestamp + 48 hours);
         vm.expectRevert();
-        this.carryExternal(n);
+        this.applyExternal();
+        assertEq(codeOf(address(minter)), good);
+
+        // The next one takes its place. Nobody else could have changed anything here.
         address[6] memory anyone = [GOV, address(vault), address(hub), messenger, bscDeployer(), vals[0].signer];
         for (uint256 i; i < anyone.length; ++i) {
             assertFalse(BridgeProxy(payable(address(minter))).mayUpgrade(anyone[i]));
             assertFalse(BridgeProxy(payable(address(vault))).mayUpgrade(anyone[i]));
         }
-        assertEq(usdt.balanceOf(address(vault)), 300 * ONE); // for good
-        vm.expectRevert();
+        assertEq(usdt.balanceOf(address(vault)), 300 * ONE);
         vm.prank(bob);
         minter.returnTokens(T.STEEM, ONE, bob);
-        assertEq(wSTEEM.minter(), address(minter));
+        upgradeRemote(address(minter), release("Minter", 2), who(0, 1, 2));
+        vm.prank(bob);
+        minter.returnTokens(T.STEEM, ONE, bob);
+    }
+
+    /// M-17. Each thing without which no later upgrade could be signed.
+    function test_M17_successorMustKeepWhatUpgradesNeed() public {
+        address before = codeOf(address(minter));
+        for (uint256 fault = 1; fault <= 7; ++fault) {
+            uint256 snap = vm.snapshotState();
+            carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new FaultyMinter(fault))), who(0, 1, 2)));
+            vm.warp(block.timestamp + 48 hours);
+            vm.expectRevert(BridgeMinter.BadTarget.selector);
+            this.applyExternal();
+            assertEq(codeOf(address(minter)), before);
+            vm.revertToState(snap);
+        }
+        upgradeRemote(address(minter), address(new FaultyMinter(0)), who(0, 1, 2)); // the same without a fault
+        assertTrue(codeOf(address(minter)) != before);
     }
 
     // ------------------------------------------------------------------------------------------------ U-03
 
-    /// U-03. "Cancel" is a vote for the code in use. If it passes a moment after the upgrade took effect, it isn't a
-    /// cancel any more: it's an upgrade back to the old code, on storage the new code has already changed.
-    function test_U03_lateCancelRollsBack_SteemVM() public {
+    /// U-03. "Cancel" is a vote for the code in use. If it passed a moment after the upgrade took effect, it became an
+    /// upgrade back to the old code, on storage the new code has already changed. An older release is now refused.
+    function test_U03_lateCancelDoesNothing_SteemVM() public {
         address old = codeOf(address(hub));
         uint256 up = vote(T.UPGRADE_LOCAL, address(hub), uint160(address(new HubTwo())), who(0, 1, 2));
         vm.warp(block.timestamp + 48 hours - 1 minutes);
@@ -259,83 +330,77 @@ contract UpgradeAuditTest is BaseTest {
         signOne(stop, 2); // the last signature arrives a block later
         assertGt(votes.action(stop).passedAt, 0);
         vm.warp(block.timestamp + 48 hours);
-        applyLocal(stop); // any validator; the oracles do it by themselves
-        assertEq(codeOf(address(hub)), old, "rolled back");
-
-        // And the release can't be used again: its step already ran.
-        uint256 again = vote(T.UPGRADE_LOCAL, address(hub), uint160(address(new HubTwo())), who(0, 1, 2));
-        vm.warp(block.timestamp + 48 hours);
-        vm.expectRevert(bytes4(keccak256("InvalidInitialization()")));
+        vm.expectRevert(BridgeProxy.BadCode.selector);
         vm.prank(vals[0].signer);
-        hub.applyVote(again);
+        hub.applyVote(stop);
+        assertEq(HubTwo(address(hub)).limitTwo(), 100);
+        // Nor can the same release be used again.
+        address again = address(new HubTwo());
+        vm.expectRevert(SvmBridgeVotes.BadAction.selector);
+        vm.prank(vals[0].signer);
+        votes.propose(T.UPGRADE_LOCAL, address(hub), uint160(again));
     }
 
     /// U-03 on BNB, where the cancel even passed in time on SteemVM and only its transaction came second.
-    function test_U03_lateCancelRollsBack_BNB() public {
+    function test_U03_lateCancelIsRefused_BNB() public {
         address old = codeOf(address(minter));
-        address next = address(new BridgeMinter());
+        address next = release("Minter", 2);
         carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(next), who(0, 1, 2)));
         vm.warp(block.timestamp + 48 hours - 6);
         uint256 stop = vote(T.UPGRADE_REMOTE, address(minter), uint160(old), who(0, 1, 2));
         vm.warp(block.timestamp + 6);
         applyRemote(); // somebody else's turn, on time
-        carry(stop);
+        vm.expectRevert(BridgeMinter.BadTarget.selector);
+        this.carryExternal(stop);
         assertEq(codeOf(address(minter)), next);
-        (,, uint64 readyAt, address code) = minter.nextUpgrade();
-        assertGt(readyAt, 0);
-        assertEq(code, old);
-        vm.warp(block.timestamp + 48 hours);
-        applyRemote();
-        assertEq(codeOf(address(minter)), old, "rolled back");
+        (,, uint64 readyAt,) = minter.nextUpgrade();
+        assertEq(readyAt, 0);
     }
 
     // ------------------------------------------------------------------------------------------------ U-04
 
-    /// U-04. A repair proposed after the pause passed on SteemVM but before it reached BNB is dead there, yet stays
-    /// open here for 21 days, so the same code can't be proposed again.
+    /// U-04. A repair proposed after the pause passed on SteemVM but before it reached BNB is dead there. It stayed open
+    /// here for 21 days, so the same code couldn't be proposed again. Now it can after a day.
     function test_U04_repairProposedBeforeThePauseReachesBnb() public {
         uint256 p = vote(T.PAUSE, A0, 0, who(0, 1, 2));
         vm.warp(block.timestamp + 6);
-        address fix = address(new BridgeMinter());
+        address fix = release("Minter", 2);
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(fix), who(0, 1, 2));
         vm.warp(block.timestamp + 6);
         carry(p);
         vm.expectRevert(BridgeMinter.Expired.selector);
         this.carryExternal(n);
-        vm.warp(block.timestamp + 20 days);
         assertTrue(votes.isOpen(n));
         vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector);
         vm.prank(vals[0].signer);
         votes.propose(T.UPGRADE_REMOTE, address(minter), uint160(fix));
-        // The way around: put the same code at another address.
-        uint256 m = vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new BridgeMinter())), who(0, 1, 2));
-        carry(m);
+        vm.warp(block.timestamp + 1 days);
+        carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(fix), who(0, 1, 2)));
     }
 
     // ------------------------------------------------------------------------------------------------ U-05
 
-    /// U-05. Minter and vault can't be upgraded together: the second vote silently drops the first, and SteemVM records
-    /// both as carried.
-    function test_U05_secondBnbUpgradeDropsTheFirst() public {
-        address m2 = address(new BridgeMinter());
-        address v2 = address(new BridgeVault());
+    /// U-05. Minter and vault can't be upgraded together. The second vote silently dropped the first; now it waits until
+    /// the first is through.
+    function test_U05_secondBnbUpgradeWaitsForTheFirst() public {
+        address m2 = release("Minter", 2);
+        address v2 = release("Vault", 2);
         uint256 a = vote(T.UPGRADE_REMOTE, address(minter), uint160(m2), who(0, 1, 2));
         uint256 b = vote(T.UPGRADE_REMOTE, address(vault), uint160(v2), who(0, 1, 2));
         carry(a);
-        carry(b);
-        confirmAction(a, messenger, who(0, 1, 2));
-        confirmAction(b, messenger, who(0, 1, 2));
+        vm.expectRevert(BridgeMinter.AlreadyQueued.selector);
+        this.carryExternal(b);
+        // Not even a vote that cancels one for the vault touches it.
+        uint256 c = vote(T.UPGRADE_REMOTE, address(vault), uint160(codeOf(address(vault))), who(0, 1, 2));
+        vm.expectRevert(BridgeMinter.AlreadyQueued.selector);
+        this.carryExternal(c);
         vm.warp(block.timestamp + 48 hours);
         applyRemote();
-        assertTrue(codeOf(address(vault)) == v2 && codeOf(address(minter)) != m2);
-        assertTrue(votes.action(a).carried); // looks done on SteemVM
-        vm.expectRevert(BridgeMinter.NotReady.selector);
-        this.applyExternal();
-        // "cancel" for one contract also drops what waits for the other.
-        carry(vote(T.UPGRADE_REMOTE, address(minter), uint160(address(new BridgeMinter())), who(0, 1, 2)));
-        carry(vote(T.UPGRADE_REMOTE, address(vault), uint160(v2), who(0, 1, 2)));
-        (,, uint64 readyAt,) = minter.nextUpgrade();
-        assertEq(readyAt, 0);
+        assertEq(codeOf(address(minter)), m2);
+        carry(b);
+        vm.warp(block.timestamp + 48 hours);
+        applyRemote();
+        assertEq(codeOf(address(vault)), v2);
     }
 
     function applyExternal() external {
@@ -344,20 +409,20 @@ contract UpgradeAuditTest is BaseTest {
 
     // ------------------------------------------------------------------------------------------------ U-06
 
-    /// U-06. A release that is skipped leaves its step undone, and nothing notices (as with Ronin in 2024).
-    function test_U06_skippedReleaseLeavesItsStepUndone() public {
-        upgradeLocal(address(hub), address(new HubThree()), who(0, 1, 2));
-        assertEq(HubThree(address(hub)).limitThree(), 200);
-        assertEq(HubThree(address(hub)).limitTwo(), 0); // meant to be 100
-        // It can't be repaired by going through the skipped one.
-        uint256 n = vote(T.UPGRADE_LOCAL, address(hub), uint160(address(new HubTwo())), who(0, 1, 2));
-        vm.warp(block.timestamp + 48 hours);
-        vm.expectRevert(bytes4(keccak256("InvalidInitialization()")));
+    /// U-06. A release that is skipped would leave its step undone (as with Ronin in 2024). It can't be skipped any more.
+    function test_U06_releasesCantBeSkipped() public {
+        address three = address(new HubThree());
+        vm.expectRevert(SvmBridgeVotes.BadAction.selector);
         vm.prank(vals[0].signer);
-        hub.applyVote(n);
+        votes.propose(T.UPGRADE_LOCAL, address(hub), uint160(three));
+        upgradeLocal(address(hub), address(new HubTwo()), who(0, 1, 2));
+        upgradeLocal(address(hub), three, who(0, 1, 2));
+        assertEq(HubThree(address(hub)).limitTwo(), 100);
+        assertEq(HubThree(address(hub)).limitThree(), 200);
     }
 
-    /// U-06. On a new deployment of a later release, only `init` runs. Its `onUpgrade` stays open to anyone.
+    /// U-06. On a new deployment of a later release, only `init` runs. Its `onUpgrade` stays open to anyone, unless
+    /// `init` closes it: Upgradable.sol says how, and the release checklist asks for it.
     function test_U06_onUpgradeIsOpenAfterAFreshDeployment() public {
         SvmBridgeHub x = SvmBridgeHub(
             proxy(address(new HubTwo()), A0, GOV, "") // set up later here only because the helpers belong to another hub
@@ -377,7 +442,7 @@ contract UpgradeAuditTest is BaseTest {
     /// U-08. The published hash covers the code, not how it got there. Without its constructor, the bare code can be set
     /// up by anyone. That changes nothing for the proxy, and it can't be destroyed.
     function test_U08_releasedCodeWithoutItsConstructor() public {
-        bytes memory run = address(new BridgeVault()).code;
+        bytes memory run = release("Vault", 2).code;
         bytes memory deploy = abi.encodePacked(hex"61", uint16(run.length), hex"80600a5f395ff3", run);
         address bare;
         assembly {
@@ -397,22 +462,20 @@ contract UpgradeAuditTest is BaseTest {
 
     // ------------------------------------------------------------------------------------------------ U-09
 
-    /// U-09. An account whose key can change its code at any time (EIP-7702) passes `acceptsCode`. Needs Prague.
+    /// U-09. An account whose key can change its code at any time (EIP-7702) passed `acceptsCode`. Needs Prague.
     /// forge-config: default.evm_version = "prague"
-    function test_U09_delegatedAccountAcceptedAsCode() public {
+    function test_U09_delegatedAccountRefusedAsCode() public {
         (address eoa, uint256 pk) = makeAddrAndKey("eoa");
-        address good = address(new BridgeVault());
+        address good = release("Vault", 2);
         vm.signAndAttachDelegation(good, pk);
         (bool ok,) = eoa.call(""); // carries the authorisation
         ok;
         assertEq(eoa.code.length, 23);
-        assertTrue(BridgeProxy(payable(address(vault))).acceptsCode(eoa));
-        upgradeRemote(address(vault), eoa, who(0, 1, 2));
-        assertEq(vault.controller(), address(minter));
-        // The key's owner points it somewhere else. No vote, no wait.
-        vm.signAndAttachDelegation(address(new TakeAll()), pk);
-        (ok,) = eoa.call("");
-        assertEq(TakeAll(address(vault)).hello(), "mine");
+        assertTrue(BridgeProxy(payable(address(vault))).acceptsCode(good));
+        assertFalse(BridgeProxy(payable(address(vault))).acceptsCode(eoa));
+        uint256 n = vote(T.UPGRADE_REMOTE, address(vault), uint160(eoa), who(0, 1, 2));
+        vm.expectRevert(BridgeMinter.BadTarget.selector);
+        this.carryExternal(n);
     }
 
     // ------------------------------------------------------------------------------------------------ no finding
@@ -421,12 +484,10 @@ contract UpgradeAuditTest is BaseTest {
     /// changes.
     function test_ok_proxyAsCodeFails() public {
         address old = codeOf(address(hub));
-        assertTrue(BridgeProxy(payable(address(hub))).acceptsCode(address(hub)));
-        uint256 n = vote(T.UPGRADE_LOCAL, address(hub), uint160(address(hub)), who(0, 1, 2));
-        vm.warp(block.timestamp + 48 hours);
+        assertFalse(BridgeProxy(payable(address(hub))).acceptsCode(address(hub))); // it answers with today's release
+        vm.expectRevert(SvmBridgeVotes.BadAction.selector);
         vm.prank(vals[0].signer);
-        (bool ok,) = address(hub).call{gas: 16_000_000}(abi.encodeCall(SvmBridgeHub.applyVote, (n)));
-        assertFalse(ok);
+        votes.propose(T.UPGRADE_LOCAL, address(hub), uint160(address(hub)));
         assertEq(codeOf(address(hub)), old);
         assertFalse(hub.paused());
     }
@@ -465,7 +526,7 @@ contract UpgradeAuditTest is BaseTest {
 
     /// Votes about upgrades of the contracts that take part in the vote itself.
     function test_ok_votesReplacesItself() public {
-        address next = address(new SvmBridgeVotes());
+        address next = release("Votes", 2);
         uint256 n = upgradeLocal(address(votes), next, who(0, 1, 2));
         assertTrue(votes.action(n).applied);
         vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector);
@@ -473,11 +534,5 @@ contract UpgradeAuditTest is BaseTest {
         hub.applyVote(n);
         vote(T.PAUSE, A0, 0, who(0, 1, 2));
         assertTrue(hub.paused());
-    }
-}
-
-contract TakeAll {
-    function hello() external pure returns (string memory) {
-        return "mine";
     }
 }

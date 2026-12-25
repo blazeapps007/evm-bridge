@@ -63,7 +63,7 @@ contract MissingMinterTest is BaseTest {
         minter.updateValidatorSet(next, cur, s);
         T.Token[] memory none = new T.Token[](0);
         vm.expectRevert(BridgeMinter.BadSet.selector);
-        this.newMinter(address(this), next, bob, bob, REMOTE, none, [uint256(1), 1, 1, 1]);
+        this.newMinter(address(this), next, bob, bob, REMOTE, none, delays());
     }
 
     // ---- the set
@@ -122,13 +122,13 @@ contract MissingMinterTest is BaseTest {
     }
 
     function test_startBlockAndSnapshotFlags() public {
-        assertEq(minter.setBlock(), 700_000);
+        assertEq(minter.setBlock(), block.number);
         BridgeMinter.Snapshot memory v = minter.snapshot(1, 0, 10, new uint256[](0));
         assertFalse(v.paused);
         assertEq(v.nextUpgrade.readyAt, 0);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         assertTrue(minter.snapshot(1, 0, 10, new uint256[](0)).paused);
-        address code = address(new BridgeMinter());
+        address code = release("Minter", 2);
         vm.warp(block.timestamp + 1); // proposed in the second of the pause, it would count as older
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), who(0, 1, 2));
         carry(n);

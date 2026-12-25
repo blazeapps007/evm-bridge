@@ -263,6 +263,8 @@ contract World {
     uint256 internal noted;
     bytes32 internal checkedSet;
     uint256 internal nextKey = 0x9000;
+    uint256 internal hourAt; // when the hour of the messenger fee began, and what it was then
+    uint256 internal hourFrom;
 
     // ------------------------------------------------------------- deployment
 
@@ -308,6 +310,9 @@ contract World {
             vm.prank(alice);
             coins[i].approve(address(vault), type(uint256).max);
         }
+        // A new bridge is closed until the validators open it.
+        (hubPaused, hubPausedAt) = (true, clock);
+        require(_firstOpening(), "opening");
         // Two messengers join and USDT is listed (with limits) the normal way, so runs start from a working bridge.
         require(_join(0) && _join(1), "messengers");
         require(_listCoin(2), "usdt");
@@ -448,17 +453,18 @@ contract World {
         return address(uint160(uint256(keccak256(abi.encodePacked(hex"d694", address(this), nonce)))));
     }
 
-    /// New code for a part: 0 hub, 1 custody, 2 votes, 3 sets, 4 rpcs, 5 tokens, 6 fees, 7 minter, 8 vault.
-    function _newCode(uint256 part, bool v2) internal returns (address) {
-        if (part == 0) return v2 ? address(new HubV2()) : address(new SvmBridgeHub());
-        if (part == 1) return v2 ? address(new CustodyV2()) : address(new SvmBridgeCustody());
-        if (part == 2) return v2 ? address(new VotesV2()) : address(new SvmBridgeVotes());
-        if (part == 3) return v2 ? address(new SetsV2()) : address(new SvmBridgeSets());
-        if (part == 4) return v2 ? address(new RpcsV2()) : address(new SvmBridgeRpcs());
-        if (part == 5) return v2 ? address(new TokensV2()) : address(new SvmBridgeTokens());
-        if (part == 6) return v2 ? address(new FeesV2()) : address(new SvmBridgeFees());
-        if (part == 7) return v2 ? address(new MinterV2()) : address(new BridgeMinter());
-        return v2 ? address(new VaultV2()) : address(new BridgeVault());
+    /// The next release of a part: 0 hub, 1 custody, 2 votes, 3 sets, 4 rpcs, 5 tokens, 6 fees, 7 minter, 8 vault.
+    function _newCode(uint256 part) internal returns (address) {
+        uint256 r = SvmBridgeHub(_part(part)).bridgeRelease() + 1;
+        if (part == 0) return address(new HubV2(r));
+        if (part == 1) return address(new CustodyV2(r));
+        if (part == 2) return address(new VotesV2(r));
+        if (part == 3) return address(new SetsV2(r));
+        if (part == 4) return address(new RpcsV2(r));
+        if (part == 5) return address(new TokensV2(r));
+        if (part == 6) return address(new FeesV2(r));
+        if (part == 7) return address(new MinterV2(r));
+        return address(new VaultV2(r));
     }
 
     function _part(uint256 part) internal view returns (address) {
@@ -826,5 +832,6 @@ contract World {
 
     /// Implemented with the other steps; the constructor needs them.
     function _join(uint256 i) internal virtual returns (bool) {}
+    function _firstOpening() internal virtual returns (bool) {}
     function _listCoin(uint256 c) internal virtual returns (bool) {}
 }
