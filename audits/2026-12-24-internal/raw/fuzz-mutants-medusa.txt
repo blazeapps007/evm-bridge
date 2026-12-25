@@ -1,0 +1,35 @@
+All bugs, version just before the final harness, 400 s each:
+01-double-delivery | CAUGHT | Once (code 1) Accounting (code 0) | 1436 calls
+02-double-payout | CAUGHT | | 251 calls
+03-custody-daily-limit | CAUGHT | Limits (code 5) | 16201 calls
+04-duplicate-signer | CAUGHT | Threshold (code 32) Accounting (code 0) | 761 calls
+05-hub-threshold | CAUGHT | Threshold (code 4) | 111 calls
+06-wrapped-not-burned | CAUGHT | Accounting (code 3) | 1887 calls
+07-validators-share-twice | CAUGHT | Fees (code 12) | 1859 calls
+08-weights-over-10000 | CAUGHT | LiveSet (code 52) | 4018 calls
+09-pause-keeps-raises | CAUGHT | Timelocks (code 8) | 1138 calls
+10-stranger-payout | NOT CAUGHT | | 33122 calls
+11-instant-unpause | NOT CAUGHT | | 31623 calls
+12-wrong-set-nonce | CAUGHT | LiveSet (code 52) | 463 calls
+13-upgrade-without-wait | CAUGHT | | 1658 calls
+14-payout-expires | CAUGHT | LivePay (code 83) | 4112 calls
+15-pause-keeps-upgrade | CAUGHT | | 294 calls
+16-pause-keeps-set | CAUGHT | | 1236 calls
+17-minimum-forgets-price | CAUGHT | Minimum (code 2) | 526 calls
+18-claim-again | NOT CAUGHT | | 33756 calls
+19-payout-with-little-gas | CAUGHT | | 4753 calls
+20-hub-upgrade-survives-pause | CAUGHT | Upgrades (code 2) | 1273 calls
+21-fees-paid-again | CAUGHT | Fees (code 100) | 1061 calls
+22-set-without-wait | CAUGHT | Timelocks (code 13) | 3647 calls
+23-no-hub-upgrade-while-paused | CAUGHT | LiveHubUpgrade (code 60) | 4667 calls
+24-no-minter-upgrade-while-paused | CAUGHT | | 1930 calls
+25-upgrade-step-resets-fee | CAUGHT | Upgrades (code 14) | 972 calls
+26-anyone-upgrades | CAUGHT | Strangers (code 52) | 336 calls
+27-fee-without-quorum | CAUGHT | Fees (code 16) | 0 calls
+28-no-set-update-while-paused | CAUGHT | LiveSet (code 51) | 290 calls
+29-old-upgrade-after-cancel | CAUGHT | | 1212 calls
+
+Final harness, 400 s each:
+10-stranger-payout | CAUGHT | Strangers (code 101) | 3821 calls
+11-instant-unpause | CAUGHT | Threshold (code 6) | 902 calls
+18-claim-again | CAUGHT | Payouts (code 13) Balances (code 0) | 4877 calls

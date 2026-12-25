@@ -1,0 +1,9 @@
+before, seed 20261224, 500 runs of 500
+[PASS] invariant_allPropertiesHold() (runs: 500, calls: 250000, reverts: 0)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1211.80s (1211.73s CPU time)
+before, seed 20261225, 700 runs of 500
+[PASS] invariant_allPropertiesHold() (runs: 700, calls: 350000, reverts: 0)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1828.54s (1828.48s CPU time)
+final, seed 20261226, 600 runs of 500
+[PASS] invariant_allPropertiesHold() (runs: 600, calls: 300000, reverts: 0)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1726.47s (1726.42s CPU time)

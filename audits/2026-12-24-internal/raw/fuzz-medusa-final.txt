@@ -1,0 +1,16 @@
+⇾ Reading the configuration file at: medusa-run-medusa-BridgeFuzz.json
+⇾ Compiling targets with crytic-compile
+⇾ Running command:
+/usr/local/bin/crytic-compile . --export-format solc --export-dir crytic-export/medusa-BridgeFuzz --ignore-compile
+⇾ Finished compiling targets in 4s
+⇾ artifacts: Medusa is running against a new set of build artifacts
+⇾ Running with a timeout of 1500 seconds
+⇾ Setting up test chain
+⇾ Finished setting up test chain
+⇾ Creating corpus...
+⇾ Fuzzing with 2 workers
+⇾ Fuzzer stopped, test results follow below ...
+⇾ [PASSED] Property Test: BridgeFuzz.all_properties_hold()
+⇾ Test summary: 1 test(s) passed, 0 test(s) failed
+Last progress line:
+⇾ fuzz: elapsed:   24m57s, calls:     109654 (    90/sec), seq/s:      0, branches:  30083, corpus:   868, failures: 0/913, gas/s:    117874954

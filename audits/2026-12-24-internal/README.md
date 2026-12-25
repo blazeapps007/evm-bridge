@@ -30,7 +30,7 @@ the first audit are fixed.
 | High | 4 | 5 |
 | Medium | 14 | 13 |
 | Low | 15 | 32 |
-| Informational | 14 | 18 |
+| Informational | 14 | 19 |
 
 Numbers go on where the first audit stopped, so H-5 is this audit's first High finding. Only test deployments exist, and their tokens have no value, so no user funds are at risk today.
 
@@ -59,7 +59,7 @@ Numbers go on where the first audit stopped, so H-5 is this audit's first High f
 | [M-26](#m-26) | Medium | One RPC provider | *Oracle:* it can be its own second witness |
 | [M-27](#m-27) | Medium | Thief with 75% of the keys | Votes for lying RPC providers outlive a pause and new keys |
 | L-16 to L-47 | Low | | [See below](#low) |
-| I-15 to I-32 | Info | | [See below](#informational) |
+| I-15 to I-33 | Info | | [See below](#informational) |
 
 ## Compared with the first audit
 
@@ -70,11 +70,11 @@ Numbers go on where the first audit stopped, so H-5 is this audit's first High f
 | Real SteemVM code | One payout on a private network | Staking, prices, SBD and system accounts on the real app; one attack on five running oracles |
 | Live contracts | Not checked | Both proxies, their code and all three tokens on BNB testnet, byte for byte |
 | Upgrades, build, supply chain, economics | Partly or not at all | A reviewer for upgrades with two rehearsals; four builds compared; cost of every attack |
-| Reviewers | 5, plus the lead | 9, plus the lead (one isn't finished yet) |
+| Reviewers | 5, plus the lead | 9, plus the lead |
 | Static analysis | Slither | Slither, Aderyn, Semgrep, Mythril; for Go staticcheck, gosec, errcheck, govulncheck |
 | Formal proofs | About 30, a few ran out of time | 48 new ones, all pass, and 34 of the 37 old ones |
 | Mutation testing | 1,134 changes; the tests noticed 80%, then 97% | 1,765 changes; the tests noticed 92%, then 97% |
-| Fuzzing | Echidna, Medusa and Foundry | The harness was rewritten for the new contracts. **Still running** |
+| Fuzzing | Echidna, Medusa and Foundry | The same three, 2.2 million calls, with a harness rewritten for upgrades, fees and the dollar minimum. It caught 29 of 29 planted bugs |
 
 **Are the 47 old findings fixed?** We took the fixes out one by one, where that was possible, and tried a variation of each attack.
 
@@ -101,13 +101,13 @@ The [full table](reviews/9-old-findings-and-mutation.md#all-47-old-findings-toda
 | [4](reviews/4-protocol.md) | Protocol | Both chains as one system, economics, and the specification rule by rule |
 | [5](reviews/5-oracle.md) | Oracle | The whole bridge part of the Go oracle |
 | [6](reviews/6-deployment-and-chain.md) | Deployment and chain | BNB testnet, builds, libraries, gas, and the contracts inside SteemVM's real code |
-| 7 | Fuzzing | Echidna, Medusa and Foundry on both chains together. **Still running: its results will be added here** |
+| [7](reviews/7-fuzzing.md) | Fuzzing | Echidna, Medusa and Foundry on both chains together |
 | [8](reviews/8-static-and-formal.md) | Static analysis and proofs | Slither, Aderyn, Semgrep, Mythril, Halmos, Z3 |
 | [9](reviews/9-old-findings-and-mutation.md) | Old findings and tests | The 47 old findings again, and mutation testing |
 
 - **Working apart.** The reviewers didn't see each other's work. The first five weren't given the first audit either.
 - **Proofs.** The lead reviewer ran every proof again on a clean copy and settled the severities. Tests for findings are in [`test/audit/`](../../test/audit) and [`proofs/`](proofs). They pass while the problem **exists**, so after a fix they must be turned around.
-- **Found more than once.** H-6 and M-15 were found by three reviewers, L-17 by four, H-7, H-8 and M-17 by two. H-5 and H-9 were found by one.
+- **Found more than once.** H-6 and M-15 were found by three reviewers, L-17 by five, H-7, H-8, M-17 and L-18 by two. H-5 and H-9 were found by one.
 
 **Severity** is the same as in the first audit. *Critical:* an outsider causes direct loss of funds. *High:* loss or a permanent freeze that few parties can cause, or a safety function switched off. *Medium:* a temporary freeze, a limit bypassed, or loss
 under unlikely conditions. Where reviewers disagreed, the finding says so.
@@ -311,7 +311,7 @@ their keys and think they are safe. Two days later an honest messenger puts thos
 | ID | Who | Finding | Proof | Fix |
 |---|---|---|---|---|
 | L-16 | Anyone | The $5 minimum can be switched off for one's own transfer, with 20 calls to built-in contracts before it. The small fixed minimum and both fees still apply (`SvmBridgeTokens.sol:184-209`) | `TestSVM4_…`, `TestAudit2DollarMinimumCanBeSkipped` | Refuse the transfer if the price call itself fails |
-| L-17 | Bad timing | A vote that BNB can no longer accept stays open on SteemVM, for example a repair proposed between the two sides' pauses. The same proposal is refused for up to 21 days (`SvmBridgeVotes.sol:110, 200`). Four reviewers found it | `test_SVM5_…`, `test_U04_…`, `test_P4_…`, `test_BNB02_…` (two) | Close such votes after 14 days, and let a new proposal replace one nobody carried |
+| L-17 | Bad timing | A vote that BNB can no longer accept stays open on SteemVM, for example a repair proposed between the two sides' pauses. The same proposal is refused for up to 21 days (`SvmBridgeVotes.sol:110, 200`). Five reviewers found it | `test_SVM5_…`, `test_U04_…`, `test_P4_…`, `test_BNB02_…` (two) | Close such votes after 14 days, and let a new proposal replace one nobody carried |
 | L-18 | 14 days without a messenger | An unpause that never reached BNB can't be proposed again; the bridge has to be paused once more first | `test_SVM6_…` | Allow it if the last one wasn't carried |
 | L-19 | 33.5% to 50% | The messenger fee has no upper limit. Half of the reporting weight can set it so high that nobody can send (`SvmBridgeFees.sol:92`) | `test_SVM7_…` | A highest fee, or at most a doubling per hour |
 | L-20 | One validator | It can put a raised limit into effect on SteemVM before BNB has it. Larger transfers then wait | `test_SVM8_…` | Require that BNB has it |
@@ -366,6 +366,7 @@ their keys and think they are safe. Two days later an honest messenger puts thos
 | I-30 | Some statements in the first audit's `FIXES.md` were wrong or outdated. They are corrected now |
 | I-31 | Several important rules had no test, for example that one validator alone can't confirm a delivery. The code was right each time, and the tests exist now |
 | I-32 | Smaller points about comments, commands and memory use, in the reviews |
+| I-33 | 75% can sign an unpause that names a pause that never existed. Nobody can then pause for the rest of that second. The next try works (`test_FUZZ3_…`) |
 
 ---
 
@@ -401,7 +402,20 @@ Five nodes with five oracles, connected to a local test chain in place of BNB. F
 - SteemVM's side of that testnet runs on a private network and wasn't checked.
 
 ### Fuzzing
-Not finished yet. A new harness drives both sides of the bridge, now with fees, the dollar minimum and upgrades. The final runs and their results will be added to this report. The oracle's own fuzz tests are done: they found M-26 and I-16.
+**No rule was broken.** A new harness drives both sides of the bridge with 48 actions of users, validators, messengers and thieves, now with fees, the dollar minimum and upgrades. After every action it checks 24 rules, such as
+"what is minted equals what is locked", and from random states whether honest validators can still pause, repair and pay out.
+
+| Tool | Calls in all runs | Longest run |
+|---|---|---|
+| Medusa | 650,000 | 45 minutes |
+| Echidna | 140,000 | 45 minutes |
+| Foundry, same harness | 900,000 | 30 minutes |
+| Foundry, the project's own test | 500,000 | 12 minutes |
+
+- **Does it notice bugs?** 29 were planted, one at a time. Medusa caught all 29, after the harness was improved for the six it missed at first. Echidna, which is slower here, caught 5 of the 6 it was given.
+- **Reached:** 98% of the contracts' lines.
+- **New from this:** I-33. It also found L-17 and L-18 again. The oracle's own fuzz tests found M-26 and I-16.
+- **Not covered:** two real chains, the real staking and price functions, and the Go oracle. [More](reviews/7-fuzzing.md)
 
 ### Static analysis
 No tool found a real problem. Every result was looked at.
@@ -468,4 +482,4 @@ left (it can, H-5), and an operator can clear the alarm (not after a theft, M-23
 | [`reviews/`](reviews) | The reviews. Their own numbers (SVM-1, P-3, …) are in the test names. Severities there are each reviewer's own and may differ from this report |
 | [`proofs/`](proofs) | Go tests for the main repository, as text |
 | [`../../test/audit/`](../../test/audit) | Contract tests |
-| [`scripts/`](scripts), [`raw/`](raw) | Scripts and original output of the tools |
+| [`fuzz/`](fuzz), [`scripts/`](scripts), [`raw/`](raw) | Fuzzing harness, scripts and original output of the tools |

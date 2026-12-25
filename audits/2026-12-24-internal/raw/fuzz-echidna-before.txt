@@ -1,0 +1,19 @@
+[2026-12-24 17:20:15.39] Compiling `.`... Done! (2.618022687s)
+Analyzing contract: /repo/contracts/evm-bridge/audits/2026-12-24-internal/fuzz/src/BridgeFuzz.sol:BridgeFuzz
+[2026-12-24 17:20:19.45] Running slither on `.`... Done! (14.982582978s)
+Loaded 0 transaction sequences from /tmp/corpus-echidna-BridgeFuzz/reproducers
+Loaded 0 transaction sequences from /tmp/corpus-echidna-BridgeFuzz/coverage
+[2026-12-24 17:20:34.94] [Worker 0] Starting FuzzerAgent 0
+[2026-12-24 17:20:34.94] [Worker 1] Starting FuzzerAgent 1
+[2026-12-24 18:05:34.94] [Worker 1] Time limit reached. Stopping.
+[2026-12-24 18:05:34.94] [Worker 0] Time limit reached. Stopping.
+all_properties_hold: passing
+
+Unique instructions: 251653
+Unique codehashes: 28
+Corpus size: 261
+Seed: 721895829115013781
+Total calls: 102240
+
+Last progress line:
+[2026-12-24 18:05:34.94] [status] tests: 0/1, fuzzing: 102240/100000000, values: [], cov: 251653, corpus: 261, gas/s: 0

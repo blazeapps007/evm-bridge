@@ -1,0 +1,37 @@
+BridgeMinter.sol              213/221   96.4%
+       129 uint64 public setBlock;
+       135 uint64 public pausedAt;
+       142 mapping(uint32 asset => Asset) public assets;
+       149 mapping(uint256 nonce => Carried) public carried;
+       151 mapping(bytes32 group => uint256) public lastNonce;
+       235 if (a.home) revert BadAsset();
+       503 return _messengers.length;
+       694 revert BridgeTypes.BadSignature();
+BridgeProxy.sol                11/11   100.0%
+BridgeVault.sol                10/10   100.0%
+SvmBridgeCustody.sol           97/98    99.0%
+       238 emit ControllerChanged(controller, next);
+SvmBridgeFees.sol              79/80    98.8%
+       144 return (amount - bridgeFee, bridgeFee, messengerFee);
+SvmBridgeHub.sol              209/215   97.2%
+       187 ) revert BadConfig();
+       333 return rpcs.describe(provider, url);
+       345 revert Unknown();
+       464 retired = true;
+       465 emit Retired();
+       508 return _tally[key].voted[signer];
+SvmBridgeRpcs.sol              38/40    95.0%
+       47 return _store(provider, url);
+       85 return _rpcs[id];
+SvmBridgeSets.sol             115/116   99.1%
+       279 else if (c >= 97 && c <= 102) c -= 87;
+SvmBridgeTokens.sol            94/95    98.9%
+       265 revert BadToken();
+SvmBridgeVotes.sol            115/115  100.0%
+WrappedToken.sol                9/11    81.8%
+       10 address public minter;
+       40 return _decimals;
+lib/Apportion.sol              35/35   100.0%
+lib/BridgeTypes.sol            46/46   100.0%
+lib/RollingNet.sol              5/5    100.0%
+Total                        1076/1098  98.0%

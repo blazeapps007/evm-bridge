@@ -1,0 +1,7 @@
+Planted bugs, Echidna 2.4.0, final harness, 300 s each:
+01-double-delivery | CAUGHT | Accounting (code 0, step 2) Once (code 1, step 2) | 240 calls
+11-instant-unpause | CAUGHT | Threshold (code 6, step 34) | 360 calls
+15-pause-keeps-upgrade | CAUGHT | Upgrades (code 6, step 17) | 4080 calls
+18-claim-again | NOT CAUGHT |  | 6360 calls
+19-payout-with-little-gas | CAUGHT | Payouts (code 11, step 36) | 4560 calls
+21-fees-paid-again | CAUGHT | rule not named, stopped by hand while the sequence was being shortened | falsified by 5040 calls

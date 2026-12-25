@@ -1,0 +1,29 @@
+# Echidna 2.4.0. Run: ./run.sh echidna
+testMode: property
+prefix: echidna_
+testLimit: 100000000      # time stops it, not this
+timeout: 2100             # seconds
+seqLen: 120
+shrinkLimit: 600
+workers: 2
+coverage: true
+corpusDir: corpus/echidna
+coverageFormats: ["txt", "lcov"]
+# The harness holds both sides of the bridge, so it is far over 24 KB, and one action can be a whole procedure.
+codeSize: 0xffffffff
+testMaxGas: 3000000000
+propMaxGas: 3000000000
+maxValue: 0
+sender: ["0x10000"]
+# The harness keeps its own clock, so both fuzzers see the same time.
+maxTimeDelay: 0
+maxBlockDelay: 0
+filterBlacklist: true
+filterFunctions:
+  - "BridgeFuzzReach.liveRun(uint8,uint256,bool,bool)"
+  - "BridgeFuzzReach.check()"
+  - "BridgeFuzzReach.fingerprint(uint256)"
+  - "BridgeFuzz.liveRun(uint8,uint256,bool,bool)"
+  - "BridgeFuzz.check()"
+  - "BridgeFuzz.fingerprint(uint256)"
+cryticArgs: ["--ignore-compile"]

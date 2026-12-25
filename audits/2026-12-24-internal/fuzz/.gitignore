@@ -1,0 +1,9 @@
+out/
+cache/
+corpus/
+crytic-export/
+src/gen/
+medusa-run*.json
+out-test/
+cache-test/
+test/Replay.t.sol

@@ -1,0 +1,4 @@
+test/Invariant.t.sol of the project, FOUNDRY_INVARIANT_RUNS=1000 FOUNDRY_INVARIANT_DEPTH=500, --fuzz-seed 20261224, real settings
+[PASS] invariant_alwaysBacked() (runs: 1000, calls: 500000, reverts: 319861)
+[PASS] test_recovers() (gas: 6865009)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 721.66s (721.63s CPU time)

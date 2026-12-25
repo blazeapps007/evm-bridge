@@ -1,0 +1,5 @@
+[PASS] test_FUZZ1_pausingAgainAlsoWorks() (gas: 3342504)
+[PASS] test_FUZZ1_unpauseNotCarriedInTime() (gas: 2663578)
+[PASS] test_FUZZ2_upgradeBetweenTheTwoPauses() (gas: 11548282)
+[PASS] test_FUZZ3_oddUnpauseBlocksPausesOfThatSecond() (gas: 1801988)
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 16.56ms (13.96ms CPU time)
