@@ -6,6 +6,8 @@ and BNB Chain (56). SteemVM's validators sign every transfer, with weights that 
 **Not ready for mainnet.** The [second internal audit](audits/2026-12-24-internal/README.md) (24 December 2026, run by AI, not independent) found no way to steal funds, but 5 High and 13 Medium problems,
 most of them about the bridge being stopped or its alarm failing. **[All High and all but one of the Medium ones are fixed](audits/2026-12-24-internal/FIXES.md)**, and nobody independent has checked the fixes. The High findings of the [first audit](audits/2026-12-23-internal/README.md) are [fixed](audits/2026-12-23-internal/FIXES.md). So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 
+The launch was [rehearsed on 26 December 2026](Final_reharsal_report.md) with a copy of SteemVM mainnet and a local BNB chain.
+
 | Contract | Chain | Job |
 |---|---|---|
 | `SvmBridgeCustody` | SteemVM | Holds the locked tokens and the fees |
