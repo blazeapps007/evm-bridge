@@ -1,0 +1,36 @@
+{
+  "mainnet": true,
+  "local_rpc": "http://127.0.0.1:8545",
+  "remote_rpc": "https://bsc-dataseed.bnbchain.org",
+  "remote_chain_id": 56,
+  "contracts": "out",
+  "tokens": [
+    {"token": "0x0000000000000000000000000000000000000000", "name": "STEEM", "symbol": "STEEM", "decimals": 18, "cap": "none", "daily_limit": "none", "min_amount": "1",
+     "price_feed": "STEEM/USD_External", "price_rate": "1"},
+    {"token": "0x0000000000000000000000000000000000000901", "name": "Steem Backed Dollars", "symbol": "SBD", "decimals": 18, "cap": "none", "daily_limit": "none", "min_amount": "0.1",
+     "price_feed": "SBD/USD_External", "price_rate": "1"},
+    {"token": "0x6103286f7e807a9E582EDB35c503D0ee7851DE58", "name": "Sherpa", "symbol": "SHERPA", "decimals": 18, "cap": "none", "daily_limit": "none", "min_amount": "100",
+     "price_feed": "STEEM/USD_External", "price_rate": "0.004"}
+  ],
+  "min_usd": "5",
+  "raise_delay": 172800,
+  "unpause_delay": 172800,
+  "upgrade_delay": 172800,
+  "set_delay": 21600,
+  "set_interval": 86400,
+  "jail_grace_blocks": 14400,
+  "messenger_min_balance": "0.005",
+  "messenger_fee": "0.4",
+  "bridge_fee_bps": 10,
+  "treasury": "0x3d99EEeC9AdffE404d99369507F760291Ff4Aa7B",
+  "rpcs": [
+    {"provider": "bnbchain", "url": "https://bsc-dataseed.bnbchain.org"},
+    {"provider": "bnbchain", "url": "https://bsc-dataseed1.defibit.io"},
+    {"provider": "bnbchain", "url": "https://bsc-dataseed1.ninicoin.io"},
+    {"provider": "publicnode", "url": "https://bsc-rpc.publicnode.com"},
+    {"provider": "48club", "url": "https://rpc-bsc.48.club"},
+    {"provider": "bloxroute", "url": "https://bsc.rpc.blxrbdn.com"},
+    {"provider": "nodereal", "url": "https://binance.nodereal.io"},
+    {"provider": "blockrazor", "url": "https://bsc.blockrazor.xyz"}
+  ]
+}

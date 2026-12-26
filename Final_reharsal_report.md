@@ -196,3 +196,10 @@ One delivery confirmation also failed once, because the node didn't find a trans
 13. Publish the token addresses, always together with their chain.
 
 Steps 2, 6 and 9 to 11 are explained in the [validator guide](https://docs.svmapp.com/validate/bridge-to-bnb-chain).
+
+## Run it yourself
+
+[`testnet/rehearsal/rehearsal.sh`](testnet/rehearsal/rehearsal.sh) sets up part A with Docker: 13 nodes, 13 oracles and a local BNB chain, with the settings from [`mainnet/config.json`](mainnet/config.json). It first
+needs a snapshot of mainnet, which [`testnet/snapshot.sh`](testnet/snapshot.sh) downloads. The keys it makes are for this test only and stay outside the repository.
+
+How the contracts work: [HOW_IT_WORKS.md](HOW_IT_WORKS.md).

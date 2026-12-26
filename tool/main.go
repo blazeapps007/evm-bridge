@@ -468,7 +468,9 @@ func (t *tool) open(deploying bool) error {
 	if t.remote, err = dial("remote", t.cfg.RemoteRPC); err != nil {
 		return err
 	}
-	if (t.local.id.Uint64() == 81630) != t.cfg.Mainnet || (t.remote.id.Uint64() == 56) != t.cfg.Mainnet || t.remote.id.Uint64() != t.cfg.RemoteChainID {
+	// A rehearsal runs against a local copy of BNB Chain, which has the same chain ID. Only such a copy knows this call.
+	copied := !t.cfg.Mainnet && t.remote.c.Client().CallContext(ctx, new(json.RawMessage), "anvil_nodeInfo") == nil
+	if (t.local.id.Uint64() == 81630) != t.cfg.Mainnet || (t.remote.id.Uint64() == 56 && !copied) != t.cfg.Mainnet || t.remote.id.Uint64() != t.cfg.RemoteChainID {
 		return fmt.Errorf("wrong chains: %s and %s", t.local.id, t.remote.id)
 	}
 	return nil

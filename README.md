@@ -68,7 +68,7 @@ A new bridge starts paused. Validators first run `steem-oracle-go bridge verify-
 There is no cap and no daily limit at the start, though validators can vote for one. Until they do, whoever steals the keys of validators with 75% of the
 weight can mint or release any amount until the other oracles pause the bridge. In tests that took 28 to 42 seconds.
 
-The full design is in `docs/evm-bridge/SPEC.md` in the SteemVM repository.
+[HOW_IT_WORKS.md](HOW_IT_WORKS.md) explains every contract, who may call what, and what happens when something goes wrong. The full design, oracles included, is in `docs/evm-bridge/SPEC.md` in the SteemVM repository.
 
 ## Get the code
 
