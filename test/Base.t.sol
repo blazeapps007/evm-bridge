@@ -315,8 +315,8 @@ abstract contract BaseTest is Test {
         }
     }
 
-    function remoteNames() internal pure returns (string[2] memory) {
-        return ["BNB Chain", "bnb"];
+    function remoteNames() internal view virtual returns (SvmBridgeTokens.RemoteNames memory) {
+        return SvmBridgeTokens.RemoteNames("BNB Chain", "bnb", address(0), "");
     }
 
     function newTokens(address hub_, SvmBridgeCustody c, address vault_, T.Token[] memory list)

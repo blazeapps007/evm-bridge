@@ -27,6 +27,10 @@ abstract contract FirstFromBnbBase is BaseTest {
         t[WBNB] = T.Token(REMOTE, address(wbnb), 18, "Wrapped BNB", "WBNB", T.MAX_AMOUNT, T.MAX_AMOUNT, 12e15);
     }
 
+    function remoteNames() internal view override returns (SvmBridgeTokens.RemoteNames memory) {
+        return SvmBridgeTokens.RemoteNames("BNB Chain", "bnb", address(wbnb), "wBNB");
+    }
+
     function here(uint32 id) internal view returns (WrappedToken) {
         return WrappedToken(tokens.token(id).svmToken);
     }
@@ -58,11 +62,12 @@ contract FirstFromBnbTest is FirstFromBnbBase {
         assertEq(votes.count(), 1, "only the test's messenger was voted on");
     }
 
-    /// The chain is part of the name, because other chains have a USDC too. The names stay for good.
+    /// The chain is part of the name, because other chains have a USDC too. Its own coin has no such twin and is wBNB.
+    /// The names stay for good.
     function test_namesSayTheChain() public view {
         assertEq(here(USDC).symbol(), "bnb.USDC");
         assertEq(here(USDC).name(), "USD Coin (BNB Chain)");
-        assertEq(here(WBNB).symbol(), "bnb.WBNB");
+        assertEq(here(WBNB).symbol(), "wBNB");
         assertEq(here(WBNB).name(), "Wrapped BNB (BNB Chain)");
         for (uint32 i = USDC; i <= WBNB; ++i) {
             assertEq(here(i).decimals(), 18);
@@ -140,7 +145,7 @@ contract FirstFromBnbTest is FirstFromBnbBase {
     // -- the token list refuses a custody that doesn't fit
 
     /// What the list gets created at: the address custody was told, or not.
-    function build(uint256 off, bool asWrapped, T.Token[] memory list) public {
+    function build(uint256 off, bool asWrapped, T.Token[] memory list) public returns (SvmBridgeTokens) {
         address[] memory a = new address[](5);
         (uint256[] memory caps, uint256[] memory lims, bool[] memory w) =
             (new uint256[](5), new uint256[](5), new bool[](5));
@@ -155,7 +160,7 @@ contract FirstFromBnbTest is FirstFromBnbBase {
                 code_, bob, GOV, abi.encodeCall(SvmBridgeCustody.init, (bob, GOV, 48 hours, a, caps, lims, w))
             )
         );
-        newTokens(bob, c, address(vault), list);
+        return newTokens(bob, c, address(vault), list);
     }
 
     function test_custodyMustFit() public {
@@ -177,7 +182,25 @@ contract FirstFromBnbTest is FirstFromBnbBase {
         this.build(0, true, list);
     }
 
+    /// Only the coin's own address gets the name, whatever another token calls itself.
+    function test_onlyTheCoinItselfIsWBNB() public {
+        T.Token[] memory list = firstTokens();
+        list[USDC].symbol = "WBNB";
+        SvmBridgeTokens t = this.build(0, true, list);
+        assertEq(WrappedToken(t.token(USDC).svmToken).symbol(), "bnb.WBNB");
+        assertEq(WrappedToken(t.token(WBNB).svmToken).symbol(), "wBNB");
+    }
+
+    function test_theCoinNeedsAddressAndSymbol() public {
+        refused(SvmBridgeTokens.RemoteNames("BNB Chain", "bnb", address(wbnb), ""));
+        refused(SvmBridgeTokens.RemoteNames("BNB Chain", "bnb", address(0), "wBNB"));
+    }
+
     function test_theOtherChainNeedsAShortName() public {
+        refused(SvmBridgeTokens.RemoteNames("BNB Chain", "", address(0), ""));
+    }
+
+    function refused(SvmBridgeTokens.RemoteNames memory names) private {
         address code_ = deployCode("SvmBridgeTokens.sol:SvmBridgeTokens");
         vm.expectRevert(SvmBridgeTokens.BadToken.selector);
         new BridgeProxy(
@@ -186,7 +209,7 @@ contract FirstFromBnbTest is FirstFromBnbBase {
             GOV,
             abi.encodeCall(
                 SvmBridgeTokens.init,
-                (bob, custody, REMOTE, bob, new T.Token[](0), priceRules(0), 0, [string("BNB Chain"), ""])
+                (bob, custody, REMOTE, bob, new T.Token[](0), priceRules(0), 0, names)
             )
         );
     }

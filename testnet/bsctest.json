@@ -4,6 +4,8 @@
   "remote_chain_id": 97,
   "remote_name": "BNB Testnet",
   "remote_prefix": "bnb",
+  "remote_coin": "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd",
+  "remote_coin_symbol": "wBNB",
   "contracts": "/out",
   "tokens": [
     {"token": "0x0000000000000000000000000000000000000000", "name": "STEEM", "symbol": "STEEM", "decimals": 18, "cap": "none", "daily_limit": "none", "min_amount": "1",

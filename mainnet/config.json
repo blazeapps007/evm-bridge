@@ -5,6 +5,8 @@
   "remote_chain_id": 56,
   "remote_name": "BNB Chain",
   "remote_prefix": "bnb",
+  "remote_coin": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+  "remote_coin_symbol": "wBNB",
   "contracts": "out",
   "public_nodes": ["https://evm.steemvmscan.com"],
   "tokens": [

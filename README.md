@@ -61,7 +61,7 @@ The [second audit](audits/2026-12-24-internal/reviews/3-upgrades.md) covers the 
 
 ## The first tokens
 
-STEEM, SBD and SHERPA from SteemVM are wSTEEM, wSBD and wSHERPA on BNB Chain. USDC and WBNB from BNB Chain are bnb.USDC and bnb.WBNB on SteemVM. Validators list more by vote.
+STEEM, SBD and SHERPA from SteemVM are wSTEEM, wSBD and wSHERPA on BNB Chain. USDC and WBNB from BNB Chain are bnb.USDC and wBNB on SteemVM: a chain's own coin gets a w, other tokens the chain's short form. Validators list more by vote.
 
 ## Opening a new bridge
 

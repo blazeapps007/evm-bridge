@@ -4,7 +4,7 @@ pragma solidity ^0.8.28;
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 
-/// @title A bridged token away from its home chain: wSTEEM, wSBD and wSHERPA on BNB Chain, bnb.USDC and bnb.WBNB on
+/// @title A bridged token away from its home chain: wSTEEM, wSBD and wSHERPA on BNB Chain, bnb.USDC and wBNB on
 /// SteemVM. A standard ERC-20 with the original's decimals, which only the bridge can mint or burn.
 contract WrappedToken is ERC20, ERC20Permit {
     address public minter;

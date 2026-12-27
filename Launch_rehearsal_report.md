@@ -80,6 +80,10 @@ The setup was that of run 1, with a newer copy of mainnet (block 687,371). The l
 **One problem found and fixed, in the oracle:** returning USDC on BNB costs more gas than minting a wrapped token (336,190 here). The messenger fee was calculated for minting and could have paid too little. The estimate is now
 35,000 gas higher for every transfer to BNB, well under $0.01.
 
+**Renamed afterwards: BNB is `wBNB` on SteemVM.** The main coin of a chain gets a plain `w`, and other tokens keep the chain in their name, like `bnb.USDC`. The contract knows the coin by its address. A second, shorter
+run with that version (copy of block 687,666) had the same result: the bridge opened by itself, 1 WBNB and 200 USDC arrived in full, 0.4 wBNB, 60 bnb.USDC and 300 STEEM went to BNB in 7 to 9 seconds, locked and minted
+were equal, and all 9 contracts passed the check.
+
 **Know this about the two tokens:**
 
 - USDC on BNB Chain is Binance's version, not Circle's own. Binance can create more of it and change its code. If it fails, `bnb.USDC` loses its value too.
@@ -87,7 +91,7 @@ The setup was that of run 1, with a newer copy of mainnet (block 687,371). The l
 
 ## Other tests
 
-- All 440 contract tests pass, 20 of them new, and the storage check passes.
+- All 442 contract tests pass, 22 of them new, and the storage check passes.
 - All 89 tests of the oracle's bridge pass.
 
 ## What wasn't covered

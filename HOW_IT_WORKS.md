@@ -51,7 +51,7 @@ flowchart LR
   subgraph S["SteemVM (81630)"]
     U1([User]) -->|bridgeOut| H[SvmBridgeHub]
     H --> C[(SvmBridgeCustody<br/>locked tokens)]
-    C --> X[bnb.USDC, bnb.WBNB]
+    C --> X[bnb.USDC, wBNB]
     V([Validators' oracles]) -->|signatures and confirmations| H
   end
   subgraph B["BNB Chain (56)"]
@@ -159,7 +159,7 @@ sequenceDiagram
 **Good to know**
 
 - **It's free.** The user pays only BNB's own gas, and no messenger is needed.
-- **USDC and WBNB come over the same way,** with `depositTokens`. The user first approves the vault, which locks them. On SteemVM, custody then creates bnb.USDC or bnb.WBNB. Plain BNB has to be exchanged for WBNB first, one for one, in the WBNB contract.
+- **USDC and WBNB come over the same way,** with `depositTokens`. The user first approves the vault, which locks them. On SteemVM, custody then creates bnb.USDC or wBNB. Plain BNB has to be exchanged for WBNB first, one for one, in the WBNB contract.
 - **Confirming and paying are separate steps,** so one recipient that can't be paid never holds up the others.
 - **The recipient can call `payOut` too,** as a backup.
 - **A contract that refuses STEEM** or needs more than 100,000 gas doesn't lose it. The amount stays in custody, and only that contract can fetch it with `claim`.
@@ -225,9 +225,9 @@ in the rehearsal.
 | 1 | SBD | SteemVM | wSBD, "SteemVM Steem Backed Dollars" |
 | 2 | SHERPA | SteemVM | wSHERPA, "SteemVM Sherpa" |
 | 3 | USDC, `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` | BNB Chain | bnb.USDC, "USD Coin (BNB Chain)" |
-| 4 | WBNB, `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` | BNB Chain | bnb.WBNB, "Wrapped BNB (BNB Chain)" |
+| 4 | WBNB, `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` | BNB Chain | wBNB, "Wrapped BNB (BNB Chain)" |
 
-**The name says where a token comes from.** Other chains have a USDC too, so one from BNB Chain is always bnb.USDC on SteemVM. These names can't be changed later.
+**The name says where a token comes from.** Other chains have a USDC too, so one from BNB Chain is always bnb.USDC on SteemVM. Only a chain's own coin gets a plain w: BNB is wBNB. The contract knows that coin by its address, so no other token can take the name. These names can't be changed later.
 
 **Who else controls them:** USDC on BNB Chain is Binance's own version, not Circle's. Binance can create more of it and replace its code. Nobody can change WBNB.
 
@@ -454,7 +454,7 @@ All signatures follow EIP-712.
 
 1. **SteemVM's contracts are deployed.** Each proxy is set up in the transaction that creates it, so nobody can get in between. The hub comes last and checks that the other six belong to it.
 2. **The first validator set is made** by calling `start`. The hub reads everyone's live stake itself, so it doesn't matter who calls it. Nobody has a bridge key yet, so every validator is listed under its operator address.
-3. **BNB's contracts are deployed** with exactly that set and the same tokens. wSTEEM, wSBD and wSHERPA are created with them; bnb.USDC and bnb.WBNB were created on SteemVM in step 1.
+3. **BNB's contracts are deployed** with exactly that set and the same tokens. wSTEEM, wSBD and wSHERPA are created with them; bnb.USDC and wBNB were created on SteemVM in step 1.
 4. **The oracle release is published** with the hub's address and the transactions that created the contracts. Validators update their oracle, and need to do nothing else.
 5. **Every oracle checks everything.** It compares the transactions that created the contracts with the released code, on both chains, and checks who may change them. `bridge verify-deployment` shows the same check to a person.
 6. **The bridge starts paused.** An oracle votes to open it only if every check passed. With 90% of the weight it opens at once, with 75% from 48 hours after the deployment. Oracles vote by themselves only for this first opening, never after a pause.

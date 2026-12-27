@@ -47,6 +47,15 @@ contract SvmBridgeTokens is Upgradable {
         uint256 rate; // 18 decimals
     }
 
+    /// @dev How tokens from the other chain are called here. The chain's own coin gets a "w", every other token the
+    /// chain's short form, because other chains have a USDC too.
+    struct RemoteNames {
+        string chain; // "BNB Chain"
+        string prefix; // "bnb", for bnb.USDC
+        address coin; // the ERC-20 form of the chain's own coin, WBNB. Zero = none
+        string coinSymbol; // "wBNB"
+    }
+
     address internal constant PRICES = 0x0000000000000000000000000000000000000902;
     uint256 internal constant PRICE_LIFETIME = 1 days;
     uint256 internal constant PRICE_GAS = 200_000;
@@ -64,8 +73,7 @@ contract SvmBridgeTokens is Upgradable {
     mapping(address => bool) internal _isWrapped; // wrapped tokens on SteemVM
     uint256 public minUsd; // least worth of a transfer to BNB, 18 decimals; 0 = off
     mapping(uint32 asset => PriceRule) public priceRule;
-    string public remoteName; // "BNB Chain"
-    string public remotePrefix; // "bnb": USDC from there is bnb.USDC here, because other chains have a USDC too
+    RemoteNames public remoteNames;
 
     event TokenDescribed(uint32 indexed asset, uint64 indexed chainId, address indexed token, bytes32 hash);
     event TokenListed(uint32 indexed asset, address svmToken, address remoteToken);
@@ -90,7 +98,7 @@ contract SvmBridgeTokens is Upgradable {
 
     /// @param first BNB starts with the same tokens under the same IDs. Those from BNB get their wrapped tokens now.
     /// @param rules How to price each of them.
-    /// @param remoteNames The other chain's name and its short form, for the names of the wrapped tokens.
+    /// @param names How to call tokens from the other chain.
     function init(
         address hub_,
         SvmBridgeCustody custody_,
@@ -99,11 +107,14 @@ contract SvmBridgeTokens is Upgradable {
         BridgeTypes.Token[] calldata first,
         PriceRule[] calldata rules,
         uint256 minUsd_,
-        string[2] calldata remoteNames
+        RemoteNames calldata names
     ) external initializer {
-        if (rules.length != first.length || bytes(remoteNames[1]).length == 0) revert BadToken();
+        if (
+            rules.length != first.length || bytes(names.prefix).length == 0
+                || (names.coin == address(0)) != (bytes(names.coinSymbol).length == 0)
+        ) revert BadToken();
         (hub, custody, remoteChainId, remoteVault, minUsd) = (hub_, custody_, remoteChainId_, remoteVault_, minUsd_);
-        (remoteName, remotePrefix) = (remoteNames[0], remoteNames[1]);
+        remoteNames = names;
         for (uint32 i; i < first.length; ++i) {
             BridgeTypes.Token memory t = first[i];
             _describe(t);
@@ -307,8 +318,11 @@ contract SvmBridgeTokens is Upgradable {
             svmToken = t.token;
             r.remoteToken = wrappedAt(asset);
         } else {
+            RemoteNames memory names = remoteNames;
             WrappedToken w = new WrappedToken(
-                string.concat(t.name, " (", remoteName, ")"), string.concat(remotePrefix, ".", t.symbol), t.decimals
+                string.concat(t.name, " (", names.chain, ")"),
+                t.token == names.coin ? names.coinSymbol : string.concat(names.prefix, ".", t.symbol),
+                t.decimals
             );
             w.setMinter(address(custody));
             svmToken = address(w);

@@ -60,7 +60,10 @@ type Config struct {
 	RemoteChainID uint64 `json:"remote_chain_id"`
 	RemoteName    string `json:"remote_name"`   // tokens from there are "USD Coin (BNB Chain)" on SteemVM
 	RemotePrefix  string `json:"remote_prefix"` // and bnb.USDC
-	Contracts     string `json:"contracts"` // forge's out directory
+	// The ERC-20 form of that chain's own coin, WBNB, is called wBNB instead.
+	RemoteCoin       common.Address `json:"remote_coin"`
+	RemoteCoinSymbol string         `json:"remote_coin_symbol"`
+	Contracts        string         `json:"contracts"` // forge's out directory
 	// Public SteemVM nodes, where validators whose node is newer than the deployment find its transactions.
 	PublicNodes []string `json:"public_nodes"`
 	Tokens      []struct {
@@ -639,6 +642,13 @@ func (t *tool) create(c chain, key *ecdsa.PrivateKey, what, name string, want co
 	return nil
 }
 
+// remoteNames is SvmBridgeTokens.RemoteNames.
+type remoteNames struct {
+	Chain, Prefix string
+	Coin          common.Address
+	CoinSymbol    string
+}
+
 // firstTokens is the list both chains start with.
 func (t *tool) firstTokens() []evmbridge.Token {
 	var out []evmbridge.Token
@@ -672,7 +682,11 @@ func (t *tool) checkRemoteTokens(list []evmbridge.Token) error {
 		if x.ChainId != t.remote.id.Uint64() || t.cfg.RemoteName == "" || t.cfg.RemotePrefix == "" {
 			return fmt.Errorf("%s is from chain %d: set remote_name and remote_prefix, and use tokens from SteemVM or chain %s", x.Symbol, x.ChainId, t.remote.id)
 		}
-		if want := t.cfg.RemotePrefix + "." + x.Symbol; x.Label() != want {
+		want := t.cfg.RemotePrefix + "." + x.Symbol
+		if x.Token == t.cfg.RemoteCoin {
+			want = t.cfg.RemoteCoinSymbol
+		}
+		if x.Label() != want {
 			return fmt.Errorf("SteemVM would call it %s, but the oracle prints %s", want, x.Label())
 		}
 		for method, want := range map[string]any{"name": x.Name, "symbol": x.Symbol, "decimals": x.Decimals} {
@@ -759,7 +773,7 @@ func (t *tool) deploy() error {
 		return err
 	}
 	if err := t.proxy(t.local, dk, "tokens", d.TokenList, d.Hub, d.Hub, d.Custody, t.cfg.RemoteChainID, d.Vault, first,
-		t.priceRules(), units(t.cfg.MinUSD), [2]string{t.cfg.RemoteName, t.cfg.RemotePrefix}); err != nil {
+		t.priceRules(), units(t.cfg.MinUSD), remoteNames{t.cfg.RemoteName, t.cfg.RemotePrefix, t.cfg.RemoteCoin, t.cfg.RemoteCoinSymbol}); err != nil {
 		return err
 	}
 	tokens := evmbridge.TokensABI()

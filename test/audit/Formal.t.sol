@@ -147,7 +147,7 @@ contract InitHalmos is Test {
             ready(address(new SvmBridgeTokens())),
             abi.encodeCall(
                 SvmBridgeTokens.init,
-                (a, SvmBridgeCustody(b), v, b, new T.Token[](0), new SvmBridgeTokens.PriceRule[](0), u, ["", ""])
+                (a, SvmBridgeCustody(b), v, b, new T.Token[](0), new SvmBridgeTokens.PriceRule[](0), u, SvmBridgeTokens.RemoteNames("", "", address(0), ""))
             )
         );
         SvmBridgeHub.Config memory c;
