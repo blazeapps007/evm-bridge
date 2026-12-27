@@ -94,7 +94,8 @@ contract TokensTest is BaseTest {
             uint32 id = addToken(t[i]);
             SvmBridgeTokens.Row memory r = tokens.token(id);
             WrappedToken w = WrappedToken(t[i].chainId == REMOTE ? r.svmToken : r.remoteToken);
-            assertEq(w.name(), string.concat("SteemVM ", t[i].name));
+            string memory name = t[i].chainId == REMOTE ? string.concat(t[i].name, " (BNB Chain)") : string.concat("SteemVM ", t[i].name);
+            assertEq(w.name(), name);
             (, string memory label,,,,,) = w.eip712Domain();
             assertEq(label, i == 0 ? w.name() : w.symbol());
             if (t[i].chainId != REMOTE) assertEq(address(w), minter.tokenOf(id), "predicted address");
@@ -178,7 +179,8 @@ contract TokensTest is BaseTest {
         uint32 id = addToken(usdtRow());
         assertEq(minter.tokenOf(id), address(usdt));
         WrappedToken w = WrappedToken(tokens.token(id).svmToken);
-        assertEq(w.symbol(), "wUSDT");
+        assertEq(w.symbol(), "bnb.USDT");
+        assertEq(w.name(), "Tether USD (BNB Chain)");
         assertEq(w.decimals(), 6);
         assertEq(w.minter(), address(custody));
 

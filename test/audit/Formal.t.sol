@@ -131,7 +131,7 @@ contract InitHalmos is Test {
         refused(ready(address(new SvmBridgeRpcs())), abi.encodeCall(SvmBridgeRpcs.init, (a, new SvmBridgeRpcs.Rpc[](0))));
         refused(
             ready(address(new SvmBridgeCustody())),
-            abi.encodeCall(SvmBridgeCustody.init, (a, b, u, new address[](0), new uint256[](0), new uint256[](0)))
+            abi.encodeCall(SvmBridgeCustody.init, (a, b, u, new address[](0), new uint256[](0), new uint256[](0), new bool[](0)))
         );
     }
 
@@ -147,7 +147,7 @@ contract InitHalmos is Test {
             ready(address(new SvmBridgeTokens())),
             abi.encodeCall(
                 SvmBridgeTokens.init,
-                (a, SvmBridgeCustody(b), v, b, new T.Token[](0), new SvmBridgeTokens.PriceRule[](0), u)
+                (a, SvmBridgeCustody(b), v, b, new T.Token[](0), new SvmBridgeTokens.PriceRule[](0), u, ["", ""])
             )
         );
         SvmBridgeHub.Config memory c;
@@ -706,11 +706,11 @@ contract FakeSets {
         return d;
     }
 
-    function activeWeight(address s) external view returns (bytes32, uint16) {
+    function memberOf(address s) external view returns (address, uint16) {
         for (uint256 i; i < 3; ++i) {
-            if (d.signers[i] == s) return (activeHash, d.weights[i]);
+            if (d.signers[i] == s) return (s, d.weights[i]);
         }
-        return (activeHash, 0);
+        return (s, 0);
     }
 }
 
@@ -871,7 +871,7 @@ contract FeesInCustodyHalmos is Test {
                     address(new SvmBridgeCustody()),
                     address(this),
                     address(0x60),
-                    abi.encodeCall(SvmBridgeCustody.init, (address(this), address(0x60), 48 hours, a, caps, lims))
+                    abi.encodeCall(SvmBridgeCustody.init, (address(this), address(0x60), 48 hours, a, caps, lims, new bool[](1)))
                 )
             )
         );
@@ -1073,7 +1073,7 @@ contract NoneHalmos is Test {
                     address(new SvmBridgeCustody()),
                     address(this),
                     address(0x60),
-                    abi.encodeCall(SvmBridgeCustody.init, (address(this), address(0x60), 48 hours, a, caps, lims))
+                    abi.encodeCall(SvmBridgeCustody.init, (address(this), address(0x60), 48 hours, a, caps, lims, new bool[](1)))
                 )
             )
         );

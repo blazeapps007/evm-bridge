@@ -2,6 +2,8 @@
   "local_rpc": "http://node1:8545",
   "remote_rpc": "https://bsc-testnet-dataseed.bnbchain.org",
   "remote_chain_id": 97,
+  "remote_name": "BNB Testnet",
+  "remote_prefix": "bnb",
   "contracts": "/out",
   "tokens": [
     {"token": "0x0000000000000000000000000000000000000000", "name": "STEEM", "symbol": "STEEM", "decimals": 18, "cap": "none", "daily_limit": "none", "min_amount": "1",

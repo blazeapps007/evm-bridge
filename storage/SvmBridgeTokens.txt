@@ -9,3 +9,5 @@
 7/0 _isWrapped mapping(address => bool)
 8/0 minUsd uint256
 9/0 priceRule mapping(uint32 => struct SvmBridgeTokens.PriceRule 64{0/0 feed bytes32; 1/0 rate uint256})
+10/0 remoteName string
+11/0 remotePrefix string

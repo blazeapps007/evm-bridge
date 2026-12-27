@@ -98,6 +98,10 @@ contract SvmBridgeVotes is Upgradable {
         return "votes";
     }
 
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     // ------------------------------------------------------------- validators
 
     /// @notice Opens a vote. It counts for nothing until validators sign it on the hub, the proposer too.
@@ -271,9 +275,9 @@ contract SvmBridgeVotes is Upgradable {
 
     /// @dev The signer in the active set that this address is, or operates.
     function _member(address who) private view returns (address) {
-        (bytes32 active, uint16 weight) = sets.activeWeight(who);
-        if (weight != 0) return who;
-        SvmBridgeSets.SetData memory s = sets.getSet(active);
+        (address signer, uint16 weight) = sets.memberOf(who);
+        if (weight != 0) return signer;
+        SvmBridgeSets.SetData memory s = sets.getSet(sets.activeHash());
         for (uint256 i; i < s.operators.length; ++i) {
             if (s.operators[i] == who) return s.signers[i];
         }

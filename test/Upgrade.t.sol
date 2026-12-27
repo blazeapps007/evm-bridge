@@ -8,7 +8,7 @@ contract HubV2 is SvmBridgeHub {
     uint256 public added;
 
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 3;
+        return 4;
     }
 
     function onUpgrade() external override reinitializer(2) {
@@ -30,7 +30,7 @@ contract MinterV2 is BridgeMinter {
 
 contract VaultV2 is BridgeVault {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function version() external pure returns (uint256) {
@@ -40,7 +40,7 @@ contract VaultV2 is BridgeVault {
 
 contract CustodyV2 is SvmBridgeCustody {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function version() external pure returns (uint256) {
@@ -51,7 +51,7 @@ contract CustodyV2 is SvmBridgeCustody {
 /// A release that breaks the hub: every call fails.
 contract BrokenHub is Upgradable {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 3;
+        return 4;
     }
 
     function bridgePart() external pure override returns (bytes32) {
@@ -269,11 +269,11 @@ contract UpgradeTest is BaseTest {
         address[7] memory next = [
             address(new HubV2()),
             address(new CustodyV2()),
-            release("Votes", 2),
-            release("Sets", 3),
+            release("Votes", 3),
+            release("Sets", 4),
             release("Rpcs", 2),
-            release("Tokens", 2),
-            release("Fees", 2)
+            release("Tokens", 3),
+            release("Fees", 3)
         ];
         bytes32 set = sets.activeHash();
         uint256 count = votes.count();
@@ -405,7 +405,7 @@ contract UpgradeTest is BaseTest {
         at_ = [address(custody), code(address(custody))];
         for (uint256 i; i < 2; ++i) {
             vm.expectRevert(no);
-            SvmBridgeCustody(at_[i]).init(bob, bob, 0, a, l, l);
+            SvmBridgeCustody(at_[i]).init(bob, bob, 0, a, l, l, new bool[](0));
         }
         at_ = [address(votes), code(address(votes))];
         for (uint256 i; i < 2; ++i) {
@@ -425,7 +425,7 @@ contract UpgradeTest is BaseTest {
         at_ = [address(tokens), code(address(tokens))];
         for (uint256 i; i < 2; ++i) {
             vm.expectRevert(no);
-            SvmBridgeTokens(at_[i]).init(bob, custody, 5, bob, none, priceRules(0), 0);
+            SvmBridgeTokens(at_[i]).init(bob, custody, 5, bob, none, priceRules(0), 0, remoteNames());
         }
         at_ = [address(book), code(address(book))];
         for (uint256 i; i < 2; ++i) {

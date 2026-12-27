@@ -375,7 +375,7 @@ contract CustodyFlowHalmos is Test {
         (caps[1], lims[1]) = (cap, lim);
         address code = address(new SvmBridgeCustody());
         bytes memory init =
-            abi.encodeCall(SvmBridgeCustody.init, (address(this), address(0x60), 48 hours, a, caps, lims));
+            abi.encodeCall(SvmBridgeCustody.init, (address(this), address(0x60), 48 hours, a, caps, lims, new bool[](2)));
         c = SvmBridgeCustody(address(new BridgeProxy(code, address(this), address(0x60), init)));
     }
 

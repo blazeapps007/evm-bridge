@@ -70,6 +70,10 @@ contract SvmBridgeFees is Upgradable {
         return "fees";
     }
 
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     // --------------------------------------------------------------- accounts
 
     /// @notice Sends the caller's own earnings to another address from now on. Zero = the caller itself. A
@@ -94,12 +98,12 @@ contract SvmBridgeFees is Upgradable {
     /// per hour: half the weight could otherwise set one that nobody can pay.
     function reportFee(uint256 fee) external {
         SvmBridgeSets sets = IHubSetsOnly(hub).sets();
-        (bytes32 active, uint16 weight) = sets.activeWeight(msg.sender);
+        (address me, uint16 weight) = sets.memberOf(msg.sender);
         if (weight == 0) revert NotValidator();
         if (fee == 0 || fee > BridgeTypes.MAX_AMOUNT) revert BadAmount();
-        reports[msg.sender] = Report(uint128(fee), uint64(block.timestamp));
-        emit FeeReported(msg.sender, fee);
-        (uint256 middle, uint256 total) = _middle(sets.getSet(active));
+        reports[me] = Report(uint128(fee), uint64(block.timestamp));
+        emit FeeReported(me, fee);
+        (uint256 middle, uint256 total) = _middle(sets.getSet(sets.activeHash()));
         if (total < REPORT_QUORUM) return;
         if (block.timestamp >= hourStart + 1 hours) (hourStart, hourFee) = (uint64(block.timestamp), messengerFee);
         if (hourFee != 0 && middle > 2 * hourFee) middle = 2 * hourFee;

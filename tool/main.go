@@ -2,8 +2,9 @@
 // testnet, makes the keys and sends test transfers.
 //
 //	bridgetool keys   <dir>                      make testnet keys and the node plan
-//	bridgetool deploy <dir>                      the contracts on SteemVM
-//	bridgetool minter <dir>                      start the hub, then the contracts on the other chain
+//	bridgetool deploy <dir>                      the contracts on SteemVM, and the first validator set from live stake
+//	bridgetool minter <dir>                      the contracts on the other chain, with that set; writes published.json,
+//	                                             the entry for oracle/evmbridge/published.json in the next oracle release
 //	bridgetool out    <dir> <symbol> <amount> <fee>  from SteemVM to the other chain; fee "min" pays the least
 //	bridgetool back   <dir> <symbol> <amount>        from the other chain to SteemVM
 //	bridgetool mock   <dir> <name> <symbol> <decimals> <amount>  a test token on the other chain, for the user
@@ -57,9 +58,14 @@ type Config struct {
 	LocalRPC      string `json:"local_rpc"`
 	RemoteRPC     string `json:"remote_rpc"`
 	RemoteChainID uint64 `json:"remote_chain_id"`
+	RemoteName    string `json:"remote_name"`   // tokens from there are "USD Coin (BNB Chain)" on SteemVM
+	RemotePrefix  string `json:"remote_prefix"` // and bnb.USDC
 	Contracts     string `json:"contracts"` // forge's out directory
-	Tokens        []struct {
-		Token      common.Address `json:"token"` // on SteemVM; zero = STEEM
+	// Public SteemVM nodes, where validators whose node is newer than the deployment find its transactions.
+	PublicNodes []string `json:"public_nodes"`
+	Tokens      []struct {
+		ChainID    uint64         `json:"chain_id"` // its home; 0 = SteemVM
+		Token      common.Address `json:"token"`    // the address there; zero = STEEM
 		Name       string         `json:"name"`
 		Symbol     string         `json:"symbol"`
 		Decimals   uint8          `json:"decimals"`
@@ -644,12 +650,44 @@ func (t *tool) firstTokens() []evmbridge.Token {
 			}
 			return v
 		}
+		home := x.ChainID
+		if home == 0 {
+			home = t.local.id.Uint64()
+		}
 		out = append(out, evmbridge.Token{
-			ChainId: t.local.id.Uint64(), Token: x.Token, Decimals: x.Decimals, Name: x.Name, Symbol: x.Symbol,
+			ChainId: home, Token: x.Token, Decimals: x.Decimals, Name: x.Name, Symbol: x.Symbol,
 			Cap: amount(x.Cap), DailyLimit: amount(x.DailyLimit), MinAmount: amount(x.MinAmount),
 		})
 	}
 	return out
+}
+
+// checkRemoteTokens compares the list with what the tokens on the other chain say about
+// themselves. Their names on SteemVM can't be changed later.
+func (t *tool) checkRemoteTokens(list []evmbridge.Token) error {
+	for _, x := range list {
+		if x.ChainId == t.local.id.Uint64() {
+			continue
+		}
+		if x.ChainId != t.remote.id.Uint64() || t.cfg.RemoteName == "" || t.cfg.RemotePrefix == "" {
+			return fmt.Errorf("%s is from chain %d: set remote_name and remote_prefix, and use tokens from SteemVM or chain %s", x.Symbol, x.ChainId, t.remote.id)
+		}
+		if want := t.cfg.RemotePrefix + "." + x.Symbol; x.Label() != want {
+			return fmt.Errorf("SteemVM would call it %s, but the oracle prints %s", want, x.Label())
+		}
+		for method, want := range map[string]any{"name": x.Name, "symbol": x.Symbol, "decimals": x.Decimals} {
+			in, _ := evmbridge.TokenABI().Pack(method)
+			out, err := t.remote.c.CallContract(ctx, ethereum.CallMsg{To: &x.Token, Data: in}, nil)
+			if err != nil {
+				return fmt.Errorf("%s: %w", x.Token, err)
+			}
+			got, err := evmbridge.TokenABI().Unpack(method, out)
+			if err != nil || got[0] != want {
+				return fmt.Errorf("%s on chain %d has the %s %v, not %v (%v)", x.Token, x.ChainId, method, got, want, err)
+			}
+		}
+	}
+	return nil
 }
 
 type priceRule struct {
@@ -701,20 +739,35 @@ func (t *tool) deploy() error {
 	}
 	d.Tokens = nil
 	first := t.firstTokens()
+	if err := t.checkRemoteTokens(first); err != nil {
+		return err
+	}
 	var addrs []common.Address
 	var caps, limits []*big.Int
+	var wrapped []bool
+	made := uint64(0)
 	for _, x := range first {
-		addrs, caps, limits = append(addrs, x.Token), append(caps, x.Cap), append(limits, x.DailyLimit)
+		at, away := x.Token, x.ChainId != t.local.id.Uint64()
+		if away { // the token list creates these, one after the other
+			made++
+			at = crypto.CreateAddress(d.TokenList, made)
+			fmt.Printf("%s will be %s on SteemVM\n", x.Label(), at)
+		}
+		addrs, caps, limits, wrapped = append(addrs, at), append(caps, x.Cap), append(limits, x.DailyLimit), append(wrapped, away)
 	}
-	if err := t.proxy(t.local, dk, "custody", d.Custody, d.Hub, d.Hub, gov, big.NewInt(t.cfg.RaiseDelay), addrs, caps, limits); err != nil {
+	if err := t.proxy(t.local, dk, "custody", d.Custody, d.Hub, d.Hub, gov, big.NewInt(t.cfg.RaiseDelay), addrs, caps, limits, wrapped); err != nil {
 		return err
 	}
 	if err := t.proxy(t.local, dk, "tokens", d.TokenList, d.Hub, d.Hub, d.Custody, t.cfg.RemoteChainID, d.Vault, first,
-		t.priceRules(), units(t.cfg.MinUSD)); err != nil {
+		t.priceRules(), units(t.cfg.MinUSD), [2]string{t.cfg.RemoteName, t.cfg.RemotePrefix}); err != nil {
 		return err
 	}
 	tokens := evmbridge.TokensABI()
 	for i, x := range first {
+		if x.ChainId != t.local.id.Uint64() {
+			d.Tokens = append(d.Tokens, x.Token)
+			continue
+		}
 		in, _ := tokens.Pack("wrappedAt", uint32(i)) //nolint:gosec // small
 		out, err := t.local.c.CallContract(ctx, ethereum.CallMsg{To: &d.TokenList, Data: in}, nil)
 		if err != nil {
@@ -751,7 +804,50 @@ func (t *tool) deploy() error {
 	}); err != nil {
 		return err
 	}
-	return save(t.dir, "deploy.json", t.dep)
+	if err := save(t.dir, "deploy.json", t.dep); err != nil {
+		return err
+	}
+	_, err = t.start(dk)
+	return err
+}
+
+// start makes the first validator set: everybody's stake now. No validator has to do
+// anything for it, and the bridge stays paused until they vote.
+func (t *tool) start(dk *ecdsa.PrivateKey) (*evmbridge.View, error) {
+	h, err := t.hub(dk)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.View(ctx)
+	if err != nil || v.Active.Nonce != 0 {
+		return v, err
+	}
+	hubABI := evmbridge.HubABI()
+	data, _ := hubABI.Pack("start")
+	if _, err := t.local.send(dk, &t.dep.Hub, nil, data); err != nil {
+		return nil, fmt.Errorf("start: %w", err)
+	}
+	if v, err = h.View(ctx); err != nil {
+		return nil, err
+	}
+	fmt.Printf("validator set 1, from the stake at block %d:\n", v.Active.Height)
+	for i, op := range v.Active.Operators {
+		fmt.Printf("  %s  %5d\n", op, v.Active.Weights[i])
+	}
+	return v, nil
+}
+
+// publish writes what the oracle release has to know about this bridge.
+func (t *tool) publish() error {
+	d := evmbridge.Deployment{Hub: t.dep.Hub, Created: map[string]common.Hash{}, Nodes: t.cfg.PublicNodes}
+	for name := range names {
+		h, ok := t.dep.Created[name]
+		if !ok {
+			return fmt.Errorf("deploy.json doesn't have the transaction that created the %s", name)
+		}
+		d.Created[name] = h
+	}
+	return save(t.dir, "published.json", map[string]evmbridge.Deployment{t.local.id.String(): d})
 }
 
 func key(hexKey string) *ecdsa.PrivateKey {
@@ -770,8 +866,7 @@ func (t *tool) delays() [4]*big.Int {
 	return [4]*big.Int{big.NewInt(t.cfg.RaiseDelay), big.NewInt(t.cfg.UnpauseDelay), big.NewInt(t.cfg.UpgradeDelay), big.NewInt(t.cfg.SetDelay)}
 }
 
-// minter starts the hub once enough stake has registered, then deploys the
-// other chain's contracts with exactly that validator set.
+// minter deploys the other chain's contracts with exactly the hub's validator set.
 func (t *tool) minter() error {
 	dk, err := t.deployer()
 	if err != nil {
@@ -780,30 +875,9 @@ func (t *tool) minter() error {
 	if t.dep.Hub == (common.Address{}) {
 		return errors.New("deploy comes first")
 	}
-	bk := dk
-	if !t.cfg.Mainnet {
-		bk = key(t.keys.Validators[0].Bridge)
-	}
-	h, err := t.hub(bk)
+	v, err := t.start(dk) // if `deploy` stopped before that
 	if err != nil {
 		return err
-	}
-	hubABI := evmbridge.HubABI()
-	v, err := h.View(ctx)
-	if err != nil {
-		return err
-	}
-	if v.Active.Nonce == 0 && t.cfg.Mainnet {
-		return errors.New("a validator has to start the hub first, once those with 90% of the stake have registered: bridge start")
-	}
-	if v.Active.Nonce == 0 {
-		data, _ := hubABI.Pack("start")
-		if _, err := t.local.send(bk, &t.dep.Hub, nil, data); err != nil {
-			return fmt.Errorf("start: %w", err)
-		}
-		if v, err = h.View(ctx); err != nil {
-			return err
-		}
 	}
 	if err := t.codes(t.remote, dk, "minter", "vault"); err != nil {
 		return err
@@ -821,7 +895,10 @@ func (t *tool) minter() error {
 			return fmt.Errorf("nothing at %s, where SteemVM expects a contract (%v)", a, err)
 		}
 	}
-	return save(t.dir, "deploy.json", t.dep)
+	if err := save(t.dir, "deploy.json", t.dep); err != nil {
+		return err
+	}
+	return t.publish()
 }
 
 // ------------------------------------------------------------------ transfers
@@ -837,7 +914,7 @@ func (t *tool) token(symbol string) (uint32, evmbridge.TokenRow, error) {
 		return 0, evmbridge.TokenRow{}, err
 	}
 	for id, x := range list {
-		if strings.EqualFold(x.Info.Symbol, symbol) {
+		if strings.EqualFold(x.Info.Symbol, symbol) || strings.EqualFold(x.Info.Label(), symbol) {
 			return id, x, nil
 		}
 	}
@@ -1076,7 +1153,7 @@ func (t *tool) attack() error {
 		{t.local, tokens, t.dep.TokenList, "setPriceFeed", []any{uint32(2), [32]byte{}}},
 		{t.local, tokens, t.dep.TokenList, "setPriceRate", []any{uint32(2), one}},
 		{t.local, tokens, t.dep.TokenList, "init", []any{from, from, uint64(1), from, []evmbridge.Token{}, []priceRule{}, one}},
-		{t.local, custody.ABI, t.dep.Custody, "init", []any{from, from, one, []common.Address{}, []*big.Int{}, []*big.Int{}}},
+		{t.local, custody.ABI, t.dep.Custody, "init", []any{from, from, one, []common.Address{}, []*big.Int{}, []*big.Int{}, []bool{}}},
 		{t.local, book, h.Fees, "init", []any{from, from, one, one}},
 		{t.local, votes, h.Votes, "init", []any{from, from, from, from, from, one, one}},
 		{t.local, evmbridge.SetsABI(), t.dep.Sets, "init", []any{from, one}},
@@ -1219,7 +1296,7 @@ func (t *tool) show() error {
 			continue
 		}
 		d := x.Info.Decimals
-		fmt.Printf("%-8s %24s %24s %24s %24s %14s\n", x.Info.Symbol, erc(t.local, x.SvmToken, u, d), erc(t.remote, x.RemoteToken, u, d),
+		fmt.Printf("%-8s %24s %24s %24s %24s %14s\n", x.Info.Label(), erc(t.local, x.SvmToken, u, d), erc(t.remote, x.RemoteToken, u, d),
 			erc(t.local, x.SvmToken, t.dep.Custody, d), erc(t.remote, x.RemoteToken, t.dep.Vault, d), erc(t.local, x.SvmToken, treasury, d))
 	}
 	for _, v := range t.keys.Validators {

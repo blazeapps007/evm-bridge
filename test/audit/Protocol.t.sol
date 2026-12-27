@@ -91,7 +91,7 @@ contract ProtocolAudit is BaseTest {
         uint256 n = vote(T.UPGRADE_REMOTE, address(minter), uint160(code), all5());
         vm.expectRevert(abi.encodeWithSelector(BridgeMinter.NotEnoughWeight.selector, 7463, 7500));
         this.carryExternal(n);
-        n = vote(T.UPGRADE_LOCAL, address(hub), uint160(release("Hub", 3)), all5());
+        n = vote(T.UPGRADE_LOCAL, address(hub), uint160(release("Hub", 4)), all5());
         vm.warp(block.timestamp + 48 hours);
         vm.expectRevert(SvmBridgeVotes.NotPassed.selector);
         vm.prank(vals[0].signer);

@@ -296,7 +296,7 @@ contract MissingTest is BaseTest {
 
     /// What was signed in the second of the pause is older than the pause, for upgrades on BNB too.
     function test_upgradeFromTheSecondOfThePause() public {
-        address code_ = release("Vault", 2);
+        address code_ = release("Vault", 3);
         uint256 nonce = at(500);
         (T.ValidatorSet memory set, T.Sig[] memory s) = direct(nonce, T.UPGRADE_REMOTE, address(vault), uint160(code_));
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
@@ -371,7 +371,7 @@ contract MissingTest is BaseTest {
             SvmBridgeTokens.PriceRule[] memory rules = new SvmBridgeTokens.PriceRule[](n);
             vm.expectRevert(SvmBridgeTokens.BadToken.selector);
             new BridgeProxy(
-                code_, A0, GOV, abi.encodeCall(SvmBridgeTokens.init, (address(hub), custody, REMOTE, bob, list, rules, 0))
+                code_, A0, GOV, abi.encodeCall(SvmBridgeTokens.init, (address(hub), custody, REMOTE, bob, list, rules, 0, remoteNames()))
             );
         }
     }
@@ -430,7 +430,7 @@ contract MissingTest is BaseTest {
         (cap[0], limit[0]) = (ONE, ONE + 1);
         code_ = deployCode("SvmBridgeCustody.sol:SvmBridgeCustody");
         vm.expectRevert(SvmBridgeCustody.BadAsset.selector);
-        new BridgeProxy(code_, A0, GOV, abi.encodeCall(SvmBridgeCustody.init, (bob, GOV, 48 hours, a, cap, limit)));
+        new BridgeProxy(code_, A0, GOV, abi.encodeCall(SvmBridgeCustody.init, (bob, GOV, 48 hours, a, cap, limit, new bool[](1))));
         SvmBridgeFees f = newFees(address(hub), bob, 100, T.MAX_AMOUNT);
         assertEq(f.bridgeFeeBps(), 100);
     }
@@ -539,7 +539,7 @@ contract MissingTest is BaseTest {
 
     /// An upgrade runs once.
     function test_upgradeAppliedOnce() public {
-        upgradeRemote(address(vault), release("Vault", 2), who(0, 1, 2));
+        upgradeRemote(address(vault), release("Vault", 3), who(0, 1, 2));
         vm.expectRevert(BridgeMinter.NotReady.selector);
         vm.prank(messenger);
         minter.applyUpgrade();
@@ -641,7 +641,7 @@ contract MissingTest is BaseTest {
         vm.prank(GOV);
         BridgeProxy(payable(address(hub))).upgradeCode(bob);
         // By vote only the next release; gov may also go back.
-        address third = release("Custody", 3);
+        address third = release("Custody", 4);
         vm.expectRevert(BridgeProxy.BadCode.selector);
         vm.prank(address(hub));
         BridgeProxy(payable(address(custody))).upgradeCode(third);

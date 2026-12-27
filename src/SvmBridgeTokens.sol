@@ -13,7 +13,7 @@ interface IHubSets {
 }
 
 interface IActiveWeight {
-    function activeWeight(address signer) external view returns (bytes32, uint16);
+    function memberOf(address who) external view returns (address, uint16);
 }
 
 /// @title The tokens the bridge accepts. A token is its home chain's ID and its address there.
@@ -64,6 +64,8 @@ contract SvmBridgeTokens is Upgradable {
     mapping(address => bool) internal _isWrapped; // wrapped tokens on SteemVM
     uint256 public minUsd; // least worth of a transfer to BNB, 18 decimals; 0 = off
     mapping(uint32 asset => PriceRule) public priceRule;
+    string public remoteName; // "BNB Chain"
+    string public remotePrefix; // "bnb": USDC from there is bnb.USDC here, because other chains have a USDC too
 
     event TokenDescribed(uint32 indexed asset, uint64 indexed chainId, address indexed token, bytes32 hash);
     event TokenListed(uint32 indexed asset, address svmToken, address remoteToken);
@@ -86,8 +88,9 @@ contract SvmBridgeTokens is Upgradable {
         _;
     }
 
-    /// @param first BNB starts with the same tokens under the same IDs.
+    /// @param first BNB starts with the same tokens under the same IDs. Those from BNB get their wrapped tokens now.
     /// @param rules How to price each of them.
+    /// @param remoteNames The other chain's name and its short form, for the names of the wrapped tokens.
     function init(
         address hub_,
         SvmBridgeCustody custody_,
@@ -95,19 +98,21 @@ contract SvmBridgeTokens is Upgradable {
         address remoteVault_,
         BridgeTypes.Token[] calldata first,
         PriceRule[] calldata rules,
-        uint256 minUsd_
+        uint256 minUsd_,
+        string[2] calldata remoteNames
     ) external initializer {
-        if (rules.length != first.length) revert BadToken();
+        if (rules.length != first.length || bytes(remoteNames[1]).length == 0) revert BadToken();
         (hub, custody, remoteChainId, remoteVault, minUsd) = (hub_, custody_, remoteChainId_, remoteVault_, minUsd_);
+        (remoteName, remotePrefix) = (remoteNames[0], remoteNames[1]);
         for (uint32 i; i < first.length; ++i) {
             BridgeTypes.Token memory t = first[i];
-            // Custody was deployed with these already; only tokens from this chain can be there from the start.
-            if (
-                t.chainId != block.chainid || custody_.tokenOf(i) != t.token || custody_.capOf(i) != t.cap
-                    || custody_.dailyLimitOf(i) != t.dailyLimit
-            ) revert BadToken();
             _describe(t);
-            _list(i);
+            (address svmToken, bool home) = _list(i);
+            // Custody was deployed with these already.
+            if (
+                custody_.tokenOf(i) != svmToken || custody_.capOf(i) != t.cap || custody_.dailyLimitOf(i) != t.dailyLimit
+                    || home == (custody_.kindOf(i) == SvmBridgeCustody.AssetKind.Wrapped) || (!home && t.token == address(0))
+            ) revert BadToken();
             priceRule[i] = rules[i];
         }
     }
@@ -116,12 +121,16 @@ contract SvmBridgeTokens is Upgradable {
         return "tokens";
     }
 
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     // ------------------------------------------------------------- validators
 
     /// @notice Records a token so validators can vote on it, and gives it an ID. Nothing accepts it until
     /// they do. For a token from this chain, the contract must exist and have these decimals.
     function describe(BridgeTypes.Token calldata t) external returns (uint32 asset) {
-        (, uint16 weight) = IHubSets(hub).sets().activeWeight(msg.sender);
+        (, uint16 weight) = IHubSets(hub).sets().memberOf(msg.sender);
         if (weight == 0) revert NotValidator();
         if (t.token == address(0) || _pairs[_pair(t)] || (t.chainId == block.chainid && _isWrapped[t.token])) {
             revert BadToken();
@@ -260,8 +269,8 @@ contract SvmBridgeTokens is Upgradable {
     /// @notice Where BNB puts the wrapped token of an asset: CREATE2 with the asset ID as salt.
     function wrappedAt(uint32 asset) public view returns (address) {
         BridgeTypes.Token storage t = _rows[asset].info;
-        bytes32 code =
-            keccak256(abi.encodePacked(type(WrappedToken).creationCode, abi.encode(t.name, t.symbol, t.decimals)));
+        (string memory name, string memory symbol) = BridgeTypes.awayNames(t.name, t.symbol);
+        bytes32 code = keccak256(abi.encodePacked(type(WrappedToken).creationCode, abi.encode(name, symbol, t.decimals)));
         return address(uint160(uint256(keccak256(abi.encodePacked(hex"ff", remoteVault, uint256(asset), code)))));
     }
 
@@ -298,7 +307,9 @@ contract SvmBridgeTokens is Upgradable {
             svmToken = t.token;
             r.remoteToken = wrappedAt(asset);
         } else {
-            WrappedToken w = new WrappedToken(t.name, t.symbol, t.decimals);
+            WrappedToken w = new WrappedToken(
+                string.concat(t.name, " (", remoteName, ")"), string.concat(remotePrefix, ".", t.symbol), t.decimals
+            );
             w.setMinter(address(custody));
             svmToken = address(w);
             _isWrapped[svmToken] = true;

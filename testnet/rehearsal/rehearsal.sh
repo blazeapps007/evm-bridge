@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Mainnet launch rehearsal: a copy of today's mainnet state with 13 validators at today's stakes, the published oracle
-# image, the settings of ../../mainnet/config.json and a local copy of BNB Chain (chain ID 56). Nothing connects to
-# SteemVM's network, and no transaction leaves this computer. Keys live in $BASE, outside the repo.
+# Mainnet launch rehearsal: a copy of today's mainnet state with 13 validators at today's stakes, the settings of
+# ../../mainnet/config.json and a local copy of BNB Chain (chain ID 56). Nothing connects to SteemVM's network, and no
+# transaction leaves this computer. Keys live in $BASE, outside the repo.
+#
+# In the order of the launch: build, create, up, bnb, tool deploy, tool minter, image, oracles 1 2 3 … The oracles get no
+# bridge settings: the image knows the hub, as a release does.
 #
 #   ./rehearsal.sh build            the testnet node and the tool
 #   ./rehearsal.sh create           keys, compose file and chain, from the volume svm-rehearsal-snapshot (../snapshot.sh)
 #   ./rehearsal.sh bnb              the local copy of BNB Chain, with Chainlink's price feed
 #   ./rehearsal.sh up               the nodes
 #   ./rehearsal.sh tool <command>…  the deployment tool
+#   ./rehearsal.sh image            the oracle image from this source, with published.json of the contracts just deployed
 #   ./rehearsal.sh oracles <n>…     (re)start oracles
 #   ./rehearsal.sh cli <n> …        an operator command in oracle n, as validators run it
 #   ./rehearsal.sh dc …             docker compose
@@ -21,7 +25,7 @@ OUT=$(win "${REHEARSAL_OUT:-$REPO/contracts/evm-bridge/out}") # the compiled con
 NODES=13
 CHAIN=SteemVM-Testnet-81631
 IMG=steemblazer/steemvmd:v0.0.9
-ORACLE=steemblazer/steemvm-oracle-go:v0.0.9a
+ORACLE=${REHEARSAL_ORACLE:-svm-rehearsal-oracle:local} # `image` makes it; or a published one
 FOUNDRY=ghcr.io/foundry-rs/foundry@sha256:043752653d5be351c71709091b3db97c4421c907eb40ea294195e7f532aadf46
 GOIMG=golang:1.26.12-trixie
 BNB_RPC=${BNB_RPC:-https://bsc-rpc.publicnode.com}
@@ -92,18 +96,35 @@ Y
   done
   docker stop -t 30 $P-boot >/dev/null; docker rm $P-boot >/dev/null
   for n in $(seq 2 $NODES); do docker run --rm -v ${P}_node1:/first:ro -v ${P}_node$n:/h -v "$BASE:/base:ro" --entrypoint sh $IMG /base/init.sh $n /first & done; wait
-  for n in $(seq $NODES); do box -v ${P}_node$n:/h --entrypoint /bin-testnet/bridgetool $IMG rename /h; done ;;
+  for n in $(seq $NODES); do box -v ${P}_node$n:/h --entrypoint /bin-testnet/bridgetool $IMG rename /h & done; wait ;;
 bnb)
   dc up -d bnb; sleep 3
   docker run --rm --network ${P}_default -v "$REPO/contracts/evm-bridge/testnet/rehearsal:/s:ro" --entrypoint sh $FOUNDRY /s/seed-bnb.sh "$BNB_RPC" http://bnb-a:8545
   docker run --rm --network ${P}_default --env-file "$BASE/deployer.env" --entrypoint sh $FOUNDRY -c \
     'cast rpc --rpc-url http://bnb-a:8545 anvil_setBalance "$(cast wallet address "$TESTNET_DEPLOYER_KEY")" 0x2386f26fc10000' ;; # 0.01 BNB
+give) # <0x address>: 5,000 USDC, minted by its owner on the copy, and 3 WBNB with 0.05 BNB for gas
+  docker run --rm --network ${P}_default --entrypoint sh $FOUNDRY -ec '
+    export ETH_RPC_URL=http://bnb-a:8545; U=$1 USDC=0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d WBNB=0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c
+    O=$(cast call $USDC "getOwner()(address)")
+    for x in $O $U; do cast rpc anvil_impersonateAccount $x; cast rpc anvil_setBalance $x 0x2a5a058fc295ed0000; done >/dev/null
+    cast send --unlocked --from $O $USDC "mint(uint256)" 5000000000000000000000 >/dev/null
+    cast send --unlocked --from $O $USDC "transfer(address,uint256)" $U 5000000000000000000000 >/dev/null
+    cast send --unlocked --from $U $WBNB "deposit()" --value 3ether >/dev/null
+    cast rpc anvil_setBalance $U 0xb1a2bc2ec50000 >/dev/null
+    cast call $USDC "balanceOf(address)(uint256)" $U; cast call $WBNB "balanceOf(address)(uint256)" $U' sh "$2" ;;
 up) dc up -d prices $(for n in $(seq $NODES); do echo node$n; done) ;;
 tool)
   shift; cmd=$1; shift
   box --name $P-tool-$$ --network ${P}_default --env-file "$BASE/deployer.env" -v "$BASE:/base" -v "$OUT:/out:ro" --entrypoint /bin-testnet/bridgetool $IMG "$cmd" /base "$@" ;;
+image)
+  mkdir -p "$BASE/image"
+  echo '{"Replace":{"/src/oracle/evmbridge/published.json":"/base/published.json"}}' > "$BASE/image/overlay.json"
+  docker run --rm -v "$REPO:/src:ro" -w /src -v "$BASE:/base" -v svm-gomod:/go/pkg/mod -v svm-gobuild:/root/.cache/go-build $GOIMG \
+    go build -buildvcs=false -overlay /base/image/overlay.json -o /base/image/steem-oracle-go ./oracle/go
+  printf 'FROM debian:trixie-slim\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates\nCOPY steem-oracle-go /usr/local/bin/\nENTRYPOINT ["steem-oracle-go"]\n' |
+    docker build -q -t $ORACLE -f - "$BASE/image" ;;
 oracles) shift; dc up -d --force-recreate --no-deps $(for n in "$@"; do echo oracle$n; done) ;;
 cli) n=$2; shift 2; dc exec -T oracle$n steem-oracle-go bridge "$@" ;;
 dc) shift; dc "$@" ;;
-*) sed -n '2,15p' "$0" ;;
+*) sed -n '2,20p' "$0" ;;
 esac

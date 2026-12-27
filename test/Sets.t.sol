@@ -267,36 +267,6 @@ contract SetsTest is BaseTest {
         }
     }
 
-    function test_startNeeds90Percent() public {
-        delete vals;
-        vm.etch(address(STAKING), type(MockStaking).runtimeCode);
-        STAKING.set(makeAddr("val0-op"), 0, 1);
-        for (uint256 i = 1; i < 5; ++i) {
-            STAKING.set(makeAddr(string.concat("val", vm.toString(i), "-op")), 0, 1);
-        }
-        addValidator("x0", 8_999 * ONE);
-        addValidator("x1", 1_001 * ONE);
-        deployAll();
-        vm.expectRevert(SvmBridgeHub.NotStarted.selector);
-        vm.prank(alice);
-        hub.bridgeOut{value: ONE}(T.STEEM, bob, ONE, 0);
-        registerKey(0);
-        vm.expectRevert(
-            abi.encodeWithSelector(SvmBridgeSets.NotEnoughRegistered.selector, 8_999 * ONE, 10_000 * ONE)
-        );
-        vm.prank(vals[0].signer);
-        hub.start();
-        vm.expectRevert(SvmBridgeHub.NotValidator.selector);
-        vm.prank(bob);
-        hub.start();
-        registerKey(1);
-        vm.prank(vals[1].signer);
-        hub.start();
-        vm.expectRevert(SvmBridgeHub.AlreadyStarted.selector);
-        vm.prank(vals[1].signer);
-        hub.start();
-    }
-
     // -- messengers
 
     function test_messengerJoinsCarriedByAnother() public {

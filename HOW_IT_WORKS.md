@@ -3,7 +3,7 @@
 This describes every contract of the bridge between SteemVM and BNB Chain: what each one does, who may call it, and what happens when something goes wrong. It covers release 2 (commit `a83b318`).
 The first four chapters are for everyone. The rest goes into detail, for validators, app developers and auditors.
 
-> **The bridge isn't on mainnet yet, and no independent auditor has checked it.** There are two [internal audits](audits), both by AI, and a [launch rehearsal](Final_reharsal_report.md).
+> **The bridge isn't on mainnet yet, and no independent auditor has checked it.** There are two [internal audits](audits), both by AI, and two launch rehearsals: [26 December](Final_reharsal_report.md) and [27 December, with the shorter launch](Launch_rehearsal_report.md).
 
 **For everyone**
 
@@ -40,7 +40,7 @@ The first four chapters are for everyone. The rest goes into detail, for validat
 
 ## 1. The idea in one minute
 
-- **A token is locked on its home chain, and the same amount is created on the other one.** 100 STEEM locked on SteemVM means 100 wSTEEM on BNB Chain. When the wSTEEM comes back, it's burned and the STEEM is released.
+- **A token is locked on its home chain, and the same amount is created on the other one.** 100 STEEM locked on SteemVM means 100 wSTEEM on BNB Chain. When the wSTEEM comes back, it's burned and the STEEM is released. It works the other way round too: USDC locked on BNB Chain becomes bnb.USDC on SteemVM.
 - **SteemVM's validators decide.** Their oracles watch both chains and sign what they see. A signature weighs as much as the validator's stake. All weights add up to 10,000, and almost everything needs **7,500** (75%).
 - **Messengers carry signed messages to BNB Chain.** They are validators too. They can't change anything: BNB's contract checks the signatures itself.
 - **Nobody has an admin key.** Settings and code change only by a vote of the validators.
@@ -51,11 +51,12 @@ flowchart LR
   subgraph S["SteemVM (81630)"]
     U1([User]) -->|bridgeOut| H[SvmBridgeHub]
     H --> C[(SvmBridgeCustody<br/>locked tokens)]
+    C --> X[bnb.USDC, bnb.WBNB]
     V([Validators' oracles]) -->|signatures and confirmations| H
   end
   subgraph B["BNB Chain (56)"]
     M[BridgeMinter] --> W[wSTEEM, wSBD, wSHERPA]
-    M --> T[(BridgeVault)]
+    M --> T[(BridgeVault<br/>locked USDC, WBNB)]
     U2([User]) -->|returnTokens| M
   end
   G([Messenger]) -->|reads signatures| H
@@ -158,6 +159,7 @@ sequenceDiagram
 **Good to know**
 
 - **It's free.** The user pays only BNB's own gas, and no messenger is needed.
+- **USDC and WBNB come over the same way,** with `depositTokens`. The user first approves the vault, which locks them. On SteemVM, custody then creates bnb.USDC or bnb.WBNB. Plain BNB has to be exchanged for WBNB first, one for one, in the WBNB contract.
 - **Confirming and paying are separate steps,** so one recipient that can't be paid never holds up the others.
 - **The recipient can call `payOut` too,** as a backup.
 - **A contract that refuses STEEM** or needs more than 100,000 gas doesn't lose it. The amount stays in custody, and only that contract can fetch it with `claim`.
@@ -199,8 +201,9 @@ in the rehearsal.
 **Minimum**
 
 - **To BNB Chain, a transfer must be worth $5.** The token list reads the price from SteemVM's own price feed, which the validators vote on. `minimumOf(asset)` returns what that means right now.
-- **Each token also has a small fixed minimum:** 1 STEEM, 0.1 SBD, 100 SHERPA. It applies on the way back. It also applies on its own if there is no price from the last day, so a stopped price feed never blocks the bridge.
+- **Each token also has a small fixed minimum:** 1 STEEM, 0.1 SBD, 100 SHERPA, 5 USDC, 0.012 WBNB. It applies on the way back. It also applies on its own if there is no price from the last day, so a stopped price feed never blocks the bridge.
 - **SHERPA has no market price yet.** It counts as 0.004 STEEM. Validators can switch it to a real price by vote.
+- **USDC and WBNB have no price on SteemVM,** so only their fixed minimum counts, in both directions.
 
 **Cap and daily limit**
 
@@ -216,11 +219,17 @@ in the rehearsal.
 
 **A token is its home chain and its address there.** Each listed token gets a number that is the same on both chains, and transfers carry only that number. So a fake token with the same name can't get in.
 
-| Number | Token | Home | On BNB Chain |
+| Number | Token | Home | On the other chain |
 |---|---|---|---|
 | 0 | STEEM (the gas coin) | SteemVM | wSTEEM, "SteemVM STEEM" |
 | 1 | SBD | SteemVM | wSBD, "SteemVM Steem Backed Dollars" |
 | 2 | SHERPA | SteemVM | wSHERPA, "SteemVM Sherpa" |
+| 3 | USDC, `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` | BNB Chain | bnb.USDC, "USD Coin (BNB Chain)" |
+| 4 | WBNB, `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` | BNB Chain | bnb.WBNB, "Wrapped BNB (BNB Chain)" |
+
+**The name says where a token comes from.** Other chains have a USDC too, so one from BNB Chain is always bnb.USDC on SteemVM. These names can't be changed later.
+
+**Who else controls them:** USDC on BNB Chain is Binance's own version, not Circle's. Binance can create more of it and replace its code. Nobody can change WBNB.
 
 **Adding one**
 
@@ -253,7 +262,8 @@ SteemVM works out the wrapped token's address by itself, because it follows from
 
 - They come from **live stake**, which the contract reads from the chain itself (`0x…0800`). Nobody can pass in numbers.
 - They add up to exactly 10,000. What rounding leaves goes to the largest remainders.
-- **Every bonded validator counts, whether it joined the bridge or not.** So 7,500 always means 75% of all stake. A validator that didn't join is listed under its operator address and simply never signs.
+- **Every bonded validator counts, whether it joined the bridge or not.** So 7,500 always means 75% of all stake. A validator without a bridge key at the time of the update is listed under its operator address. Its operator key signs, or nobody if it didn't join.
+- **While a validator is listed under its operator address, its bridge key may send reports for it.** They count once, whichever of the two sends them.
 - At most the 50 largest validators are in the set.
 - A jailed validator keeps its weight for 14,400 blocks (about 24 hours), so a short outage doesn't change the set.
 
@@ -443,10 +453,12 @@ All signatures follow EIP-712.
 ## 16. Deployment and start
 
 1. **SteemVM's contracts are deployed.** Each proxy is set up in the transaction that creates it, so nobody can get in between. The hub comes last and checks that the other six belong to it.
-2. **Validators register their bridge keys.** With 90% of the stake, one of them calls `start`, which creates the first validator set.
-3. **BNB's contracts are deployed** with exactly that set and the same tokens. The first three wrapped tokens are created with them.
-4. **Every validator checks everything** with `bridge verify-deployment`. It compares the transactions that created the contracts with the published code, on both chains, and shows who may change them.
-5. **The bridge starts paused.** Validators open it by vote, and that vote is their word that they checked it.
+2. **The first validator set is made** by calling `start`. The hub reads everyone's live stake itself, so it doesn't matter who calls it. Nobody has a bridge key yet, so every validator is listed under its operator address.
+3. **BNB's contracts are deployed** with exactly that set and the same tokens. wSTEEM, wSBD and wSHERPA are created with them; bnb.USDC and bnb.WBNB were created on SteemVM in step 1.
+4. **The oracle release is published** with the hub's address and the transactions that created the contracts. Validators update their oracle, and need to do nothing else.
+5. **Every oracle checks everything.** It compares the transactions that created the contracts with the released code, on both chains, and checks who may change them. `bridge verify-deployment` shows the same check to a person.
+6. **The bridge starts paused.** An oracle votes to open it only if every check passed. With 90% of the weight it opens at once, with 75% from 48 hours after the deployment. Oracles vote by themselves only for this first opening, never after a pause.
+7. **The bridge keys take over** with the second validator set, about 30 hours after the start. Until then the operator keys sign.
 
 On the chain IDs 81630 and 56, the contracts refuse waits that are shorter than those in [chapter 20](#20-all-fixed-numbers). On test networks they may be shorter.
 
@@ -468,7 +480,7 @@ What isn't here doesn't exist. There is no function to take funds out, and none 
 | | `describeRpc`, `registerMessenger`, `leaveMessenger`, `dropMessenger` | A validator |
 | | `startSetUpdate` | A messenger. Other validators after twice the interval, or after an hour if the last set wasn't signed |
 | | `claimFees` | A validator, the account or its payee. The money always goes to the payee |
-| | `start` | A validator with a bridge key, once |
+| | `start` | Anyone, once. The hub reads the stake itself |
 | | `retire` | Governance, only through a chain upgrade |
 | `SvmBridgeCustody` | `claim` | Anyone, for STEEM they couldn't receive |
 | | `lock`, `release`, `addFees`, `payFee`, `addAsset`, `setCap`, `setDailyLimit`, `cancelRaises` | The hub |
@@ -574,7 +586,6 @@ and created afterwards, and on the way back burned first and released afterwards
 | `AlreadyDelivered`, `AlreadyDone` | It happened already |
 | `NotValidator`, `NotMessenger`, `OnlyMessenger`, `OnlyHub`, `OnlyController`, `OnlyGov`, `OnlyMinter`, `OnlyTreasury`, `NotUpgrader` | The caller may not do this |
 | `NotEnoughWeight(have, need)` | Not enough signatures |
-| `NotEnoughRegistered(registered, total)` | Less than 90% of the stake has a bridge key, so the bridge can't start |
 | `WrongSet` | BNB has another validator set by now. The messenger tries again with the right one |
 | `BadSignature`, `BadSignatureOrder` | A signature is wrong, or they aren't in order |
 | `TooEarly`, `NotReady` | A wait isn't over |
@@ -596,7 +607,6 @@ and created afterwards, and on the way back burned first and released afterwards
 | Pause | 6,700 |
 | Reopen at once, or a set that survives a pause | 9,000 |
 | Slow validator set | 6,667, then 28 days |
-| Stake needed for the start | 90% |
 | Shortest wait for higher limits, new code and reopening | 48 hours |
 | Shortest wait for a validator set on BNB | 6 hours |
 | Shortest time between two sets | 12 hours |
@@ -640,7 +650,7 @@ and created afterwards, and on the way back burned first and released afterwards
 | **The price feed stops** | Only the small fixed minimum counts. The messenger fee stays, or follows another price source |
 | **The recipient on SteemVM can't be paid** | Only that payment waits. A contract that refuses STEEM can fetch it later |
 | **A contract has a mistake** | 67% pause it, and 75% can replace the code while it's paused, after 48 hours. If the hub is too broken for that, a chain upgrade can help on SteemVM. BNB has no such way out |
-| **A listed token has a problem of its own** | The bridge can only close it. For example, whoever can create new SHERPA can do so without the bridge |
+| **A listed token has a problem of its own** | The bridge can only close it. For example, whoever can create new SHERPA can do so without the bridge, and Binance can do the same with its USDC |
 | **Somebody sends tokens straight to a bridge contract** | They aren't credited to anyone. Always use the functions above |
 
 **What the contracts don't do:** slash validators, refund a transfer, prove SteemVM's blocks to BNB (it isn't a light client), or give wrapped tokens a market. The bridge creates wSTEEM, but somebody has to
@@ -670,7 +680,7 @@ So that no outsider can try things out on the contract that creates tokens. If a
 Yes. The same address can belong to different contracts on SteemVM and on BNB Chain. Always check the chain too.
 
 **Where can I see that it works?**
-Real transactions on the test networks are in [DEPLOYMENTS.md](DEPLOYMENTS.md), and the complete launch in the [rehearsal report](Final_reharsal_report.md).
+Real transactions on the test networks are in [DEPLOYMENTS.md](DEPLOYMENTS.md), and the complete launch in the [newest rehearsal report](Launch_rehearsal_report.md).
 
 ## More
 

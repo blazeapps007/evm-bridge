@@ -2,6 +2,8 @@
 
 **26 December 2026.** Oracle `v0.0.9a`, contracts release 2 (commit `a83b318`), SteemVM branch `release/v0.0.9a` (commit `4aa8336`).
 
+> **The launch has become shorter since this rehearsal:** see the [newer report](Launch_rehearsal_report.md).
+>
 > **Result: the launch works from the first step to the last, and no problem was found that needs a change to the contracts or the oracle.** The rehearsal did show
 > [what the launch needs](#what-we-learned), above all that every validator should join before it.
 >

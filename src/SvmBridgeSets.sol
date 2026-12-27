@@ -58,7 +58,6 @@ contract SvmBridgeSets is Upgradable {
     error NoChange();
     error Unknown();
     error TooEarly();
-    error NotEnoughRegistered(uint256 registered, uint256 total);
 
     modifier onlyHub() {
         if (msg.sender != hub) revert OnlyHub();
@@ -76,7 +75,7 @@ contract SvmBridgeSets is Upgradable {
     }
 
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     // ------------------------------------------------------------- validators
@@ -103,16 +102,10 @@ contract SvmBridgeSets is Upgradable {
 
     // -------------------------------------------------------------------- hub
 
-    /// @notice Creates and activates set 1, once validators holding 90% of the stake have registered.
+    /// @notice Creates and activates set 1: every validator and its stake at this moment. Nobody has to be ready for
+    /// it. Whoever has no bridge key yet is listed under its operator address, and gets its key with a later update.
     function start() external onlyHub {
         (address[] memory ops, uint256[] memory stakes) = stakesNow();
-        uint256 total;
-        uint256 registered;
-        for (uint256 i; i < ops.length; ++i) {
-            total += stakes[i];
-            if (keyOf[ops[i]] != address(0)) registered += stakes[i];
-        }
-        if (registered * 10 < total * 9) revert NotEnoughRegistered(registered, total);
         pendingHash = _store(1, ops, stakes);
         _activate(pendingHash);
     }
@@ -168,6 +161,19 @@ contract SvmBridgeSets is Upgradable {
     function activeWeight(address signer) external view returns (bytes32 active, uint16 weight) {
         active = activeHash;
         weight = weightIn[active][signer];
+    }
+
+    /// @notice The signer in the active set that `who` is, or whose transactions it may send, and that signer's weight.
+    /// A validator listed under its operator address, as in the first set, can send them with its bridge key already.
+    /// Signatures always come from the listed signer, because BNB knows no other.
+    function memberOf(address who) external view returns (address signer, uint16 weight) {
+        (signer, weight) = (who, weightIn[activeHash][who]);
+        if (weight != 0) return (signer, weight);
+        address op = operatorOfKey[who];
+        // Not with a key that was replaced.
+        if (op != address(0) && keyOf[op] == who && weightIn[activeHash][op] != 0) {
+            return (op, weightIn[activeHash][op]);
+        }
     }
 
     /// @notice Members of the active or the pending set can sign: BNB may already hold the pending one.

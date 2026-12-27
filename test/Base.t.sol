@@ -241,8 +241,11 @@ abstract contract BaseTest is Test {
         address[] memory a = new address[](list.length);
         uint256[] memory caps = new uint256[](list.length);
         uint256[] memory limits = new uint256[](list.length);
+        address listAddr = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 3);
+        uint256 made;
         for (uint256 i; i < list.length; ++i) {
             (a[i], caps[i], limits[i]) = (list[i].token, list[i].cap, list[i].dailyLimit);
+            if (list[i].chainId != LOCAL) a[i] = vm.computeCreateAddress(listAddr, ++made); // the token list creates it
         }
         custody = newCustody(hubAddr, 48 hours, a, caps, limits);
         tokens = newTokens(hubAddr, custody, vm.computeCreateAddress(bscDeployer(), far + 2), list);
@@ -295,9 +298,25 @@ abstract contract BaseTest is Test {
         address code = deployCode("SvmBridgeCustody.sol:SvmBridgeCustody");
         return SvmBridgeCustody(
             proxy(
-                code, controller, GOV, abi.encodeCall(SvmBridgeCustody.init, (controller, GOV, delay, a, caps, limits))
+                code,
+                controller,
+                GOV,
+                abi.encodeCall(SvmBridgeCustody.init, (controller, GOV, delay, a, caps, limits, wrapped(a.length)))
             )
         );
+    }
+
+    /// @dev Which of the first tokens come from BNB.
+    function wrapped(uint256 n) internal view returns (bool[] memory w) {
+        w = new bool[](n);
+        T.Token[] memory list = firstTokens();
+        for (uint256 i; i < n && i < list.length; ++i) {
+            w[i] = list[i].chainId != LOCAL;
+        }
+    }
+
+    function remoteNames() internal pure returns (string[2] memory) {
+        return ["BNB Chain", "bnb"];
     }
 
     function newTokens(address hub_, SvmBridgeCustody c, address vault_, T.Token[] memory list)
@@ -310,7 +329,7 @@ abstract contract BaseTest is Test {
                 code,
                 hub_,
                 GOV,
-                abi.encodeCall(SvmBridgeTokens.init, (hub_, c, REMOTE, vault_, list, priceRules(list.length), minUsd))
+                abi.encodeCall(SvmBridgeTokens.init, (hub_, c, REMOTE, vault_, list, priceRules(list.length), minUsd, remoteNames()))
             )
         );
     }
@@ -339,7 +358,7 @@ abstract contract BaseTest is Test {
         return makeAddr("bsc-deployer");
     }
 
-    function firstTokens() internal view returns (T.Token[] memory t) {
+    function firstTokens() internal view virtual returns (T.Token[] memory t) {
         t = new T.Token[](3);
         t[0] = T.Token(LOCAL, address(0), 18, "STEEM", "STEEM", 25_000 * ONE, 5_000 * ONE, ONE);
         t[1] = T.Token(LOCAL, address(sbd), 18, "Steem Backed Dollars", "SBD", 100 * ONE, 50 * ONE, ONE / 10);

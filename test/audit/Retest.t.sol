@@ -150,8 +150,8 @@ contract RetestTest is BaseTest {
         assertEq(rpcs.list().length, 4);
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(vm.getBlockTimestamp() + 1);
-        upgradeRemote(address(vault), release("Vault", 2), who(0, 1, 2));
-        upgradeLocal(address(votes), release("Votes", 2), who(0, 1, 2));
+        upgradeRemote(address(vault), release("Vault", 3), who(0, 1, 2));
+        upgradeLocal(address(votes), release("Votes", 3), who(0, 1, 2));
         uint256 u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2));
         apply_(u);
         carry(u);
@@ -199,8 +199,8 @@ contract RetestTest is BaseTest {
         uint256 u = vote(T.UNPAUSE, A0, 0, who(0));
         carry(vote(T.PAUSE, A0, 0, who(0, 1, 2)));
         vm.warp(block.timestamp + 1);
-        upgradeLocal(address(votes), release("Votes", 2), who(0, 1, 2));
-        upgradeLocal(address(hub), release("Hub", 3), who(0, 1, 2));
+        upgradeLocal(address(votes), release("Votes", 3), who(0, 1, 2));
+        upgradeLocal(address(hub), release("Hub", 4), who(0, 1, 2));
         assertFalse(votes.isOpen(u));
         u = vote(T.UNPAUSE, A0, 0, who(0, 1, 2));
         apply_(u);
@@ -777,7 +777,7 @@ contract EvilMinter is BridgeMinter {
 
 contract EvilVault is BridgeVault {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 }
 

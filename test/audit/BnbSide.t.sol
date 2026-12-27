@@ -347,7 +347,7 @@ contract BnbSideTest is BaseTest {
             )
         );
         assertEq(address(m), at_);
-        v.upgradeCode(release("Vault", 2)); // no vote, no wait
+        v.upgradeCode(release("Vault", 3)); // no vote, no wait
         vm.stopPrank();
         assertTrue(v.mayUpgrade(deployer));
         (address upgrader, address other,) = v.proxyRights();

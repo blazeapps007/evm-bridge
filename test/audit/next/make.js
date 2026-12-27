@@ -18,7 +18,7 @@ const release = `    function bridgeRelease() external pure override returns (ui
     }
 
 `;
-const newer = ["        return 2;\n", "        return 3;\n"]; // for a contract that is at its second release
+const newer = (n) => [`        return ${n - 1};\n`, `        return ${n};\n`]; // for a contract that had releases before
 const TYPE = `    bytes32 internal constant DELIVER_NEXT = keccak256("Deliver(uint256 id,uint32 asset,address to,uint256 amount,uint64 createdAt)");
 
 `;
@@ -30,7 +30,7 @@ ${TYPE}    function onUpgrade() external override reinitializer(2) {
     }
 
 `],
-  newer,
+  newer(4),
   ["        return _remoteDigest(BridgeTypes.hashDeliver(", `        if (nextFormatFrom != 0 && id >= nextFormatFrom) {
             return _remoteDigest(keccak256(abi.encode(DELIVER_NEXT, id, w.asset, w.to, w.amount, w.createdAt)));
         }
@@ -63,10 +63,10 @@ ${TYPE}    function onUpgrade() external override reinitializer(2) {
         if (delivered(id)) revert AlreadyDelivered();
 `],
   ["            BridgeTypes.hashDeliver(id, asset, to, amount), set", "            h, set"],
-  newer,
+  newer(3),
   ["        BridgeMinter next = BridgeMinter(address(this));", "        MinterNext next = MinterNext(address(this));"],
 ]);
 make("SvmBridgeCustody", "CustodyWrongEnum", [
   ["        Steem,\n", "        Frozen,\n        Steem,\n"],
-  ["    function bridgePart()", release + "    function bridgePart()"],
+  newer(3),
 ]);

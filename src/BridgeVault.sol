@@ -4,11 +4,12 @@ pragma solidity ^0.8.28;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {BridgeTypes} from "./lib/BridgeTypes.sol";
 import {Upgradable} from "./Upgradable.sol";
 import {WrappedToken} from "./WrappedToken.sol";
 
 /// @title Holds the tokens whose home is BNB Chain while their wrapped versions exist on SteemVM.
-/// BridgeMinter is its only controller. Empty until validators list such a token. It also creates the wrapped tokens,
+/// BridgeMinter is its only controller. It also creates the wrapped tokens,
 /// but hands each one over at once and can't mint.
 contract BridgeVault is Upgradable, ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -35,6 +36,10 @@ contract BridgeVault is Upgradable, ReentrancyGuard {
         return "vault";
     }
 
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 2;
+    }
+
     /// @notice Takes `amount` from `from`, which must have approved this contract. Refuses tokens that take a
     /// fee on transfers: exactly `amount` must arrive.
     function lock(address token, address from, uint256 amount) external onlyController nonReentrant {
@@ -56,7 +61,8 @@ contract BridgeVault is Upgradable, ReentrancyGuard {
         onlyController
         returns (address)
     {
-        WrappedToken t = new WrappedToken{salt: bytes32(uint256(asset))}(name, symbol, decimals);
+        (string memory full, string memory short) = BridgeTypes.awayNames(name, symbol);
+        WrappedToken t = new WrappedToken{salt: bytes32(uint256(asset))}(full, short, decimals);
         t.setMinter(msg.sender);
         return address(t);
     }

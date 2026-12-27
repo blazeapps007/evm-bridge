@@ -2,6 +2,8 @@
   "local_rpc": "http://node1:8545",
   "remote_rpc": "http://anvil-a:8545",
   "remote_chain_id": 31337,
+  "remote_name": "Local",
+  "remote_prefix": "loc",
   "contracts": "/out",
   "tokens": [
     {"token": "0x0000000000000000000000000000000000000000", "name": "STEEM", "symbol": "STEEM", "decimals": 18, "cap": "none", "daily_limit": "none", "min_amount": "1",

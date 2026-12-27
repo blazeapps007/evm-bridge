@@ -159,6 +159,12 @@ library BridgeTypes {
         return wait;
     }
 
+    /// @dev What a token from SteemVM is called on the other chain: "SteemVM Sherpa", "wSHERPA". Its address there depends on
+    /// this, so both sides use it.
+    function awayNames(string memory name, string memory symbol) internal pure returns (string memory, string memory) {
+        return (string.concat("SteemVM ", name), string.concat("w", symbol));
+    }
+
     /// @dev How long a validator set waits on BNB that only two thirds signed. Short on test chains.
     function slowSetWait() internal view returns (uint256) {
         return isMainnet() ? 28 days : 30 minutes;

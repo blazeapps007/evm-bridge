@@ -28,7 +28,7 @@ SvmBridgeSets: keccak256(abi.encode(op))
 SvmBridgeTokens: address PRICES = 0x0000000000000000000000000000000000000902
 SvmBridgeTokens: uint256 PRICE_LIFETIME = 1 days
 SvmBridgeTokens: uint256 PRICE_GAS = 200_000
-SvmBridgeTokens: keccak256(abi.encodePacked(type(WrappedToken).creationCode, abi.encode(t.name, t.symbol, t.decimals)))
+SvmBridgeTokens: keccak256(abi.encodePacked(type(WrappedToken).creationCode, abi.encode(name, symbol, t.decimals)))
 SvmBridgeTokens: keccak256(abi.encodePacked(hex"ff", remoteVault, uint256(asset), code))
 SvmBridgeTokens: keccak256(abi.encode(t.chainId, t.token))
 SvmBridgeVotes: uint256 VOTE_LIFETIME = 7 days

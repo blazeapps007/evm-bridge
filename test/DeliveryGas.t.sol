@@ -6,7 +6,7 @@ import "./Base.t.sol";
 /// What a delivery costs on BNB. The oracles' estimate (oracle/go/evmbridge/fees.go) uses the same numbers,
 /// which were checked against real deliveries on a test network.
 abstract contract DeliveryGas is BaseTest {
-    uint256 internal constant BASE = 265_000;
+    uint256 internal constant BASE = 300_000;
     uint256 internal constant PER_KEY = 1_000;
     uint256 internal constant PER_SIGNATURE = 6_200;
 

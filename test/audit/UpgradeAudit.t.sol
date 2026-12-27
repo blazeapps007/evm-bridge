@@ -84,7 +84,7 @@ contract FaultyMinter is BridgeMinter {
 
 contract BrokenHubA is Upgradable {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 3;
+        return 4;
     }
 
     function bridgePart() external pure override returns (bytes32) {
@@ -95,7 +95,7 @@ contract BrokenHubA is Upgradable {
 /// Three releases in a row. Each needs its own step once.
 contract HubTwo is SvmBridgeHub {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 3;
+        return 4;
     }
 
     uint256 public limitTwo;
@@ -107,7 +107,7 @@ contract HubTwo is SvmBridgeHub {
 
 contract HubThree is SvmBridgeHub {
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 4;
+        return 5;
     }
 
     uint256 public limitTwo;
@@ -164,7 +164,7 @@ contract UpgradeAuditTest is BaseTest {
                 GOV,
                 abi.encodeCall(
                     Planter.plant,
-                    (abi.encodeCall(SvmBridgeCustody.init, (hubAddr, GOV, uint256(48 hours), a, caps, limits)))
+                    (abi.encodeCall(SvmBridgeCustody.init, (hubAddr, GOV, uint256(48 hours), a, caps, limits, new bool[](3))))
                 )
             )
         );
@@ -235,7 +235,7 @@ contract UpgradeAuditTest is BaseTest {
     /// U-01, BNB. The same for the vault and any token that may be listed one day.
     function test_U01_sameForTheVault() public {
         MockToken usdt = new MockToken("Tether USD", "USDT", 18);
-        address official = release("Vault", 2);
+        address official = release("Vault", 3);
         address planter = address(new Planter(official, thief, "vault", usdt, IERC20(A0)));
         address v = proxy(
             planter, address(this), A0, abi.encodeCall(Planter.plant, (abi.encodeCall(BridgeVault.init, (address(this)))))
@@ -254,11 +254,11 @@ contract UpgradeAuditTest is BaseTest {
 
     /// U-01, simpler variant: a second upgrader baked into the proxy. No getter names it.
     function test_U01_hiddenSecondUpgraderOnBnb() public {
-        address official = release("Vault", 2);
+        address official = release("Vault", 3);
         address v = proxy(official, address(minter), thief, abi.encodeCall(BridgeVault.init, (address(minter))));
         assertEq(codeOf(v), official);
         assertTrue(v.codehash != address(vault).codehash); // only this shows it, and nothing publishes or checks it
-        address evil = release("Vault", 2);
+        address evil = release("Vault", 3);
         vm.prank(thief);
         BridgeProxy(payable(v)).upgradeCode(evil); // no vote, no wait
         assertEq(codeOf(v), evil);
@@ -384,7 +384,7 @@ contract UpgradeAuditTest is BaseTest {
     /// the first is through.
     function test_U05_secondBnbUpgradeWaitsForTheFirst() public {
         address m2 = release("Minter", 3);
-        address v2 = release("Vault", 2);
+        address v2 = release("Vault", 3);
         uint256 a = vote(T.UPGRADE_REMOTE, address(minter), uint160(m2), who(0, 1, 2));
         uint256 b = vote(T.UPGRADE_REMOTE, address(vault), uint160(v2), who(0, 1, 2));
         carry(a);
@@ -442,7 +442,7 @@ contract UpgradeAuditTest is BaseTest {
     /// U-08. The published hash covers the code, not how it got there. Without its constructor, the bare code can be set
     /// up by anyone. That changes nothing for the proxy, and it can't be destroyed.
     function test_U08_releasedCodeWithoutItsConstructor() public {
-        bytes memory run = release("Vault", 2).code;
+        bytes memory run = release("Vault", 3).code;
         bytes memory deploy = abi.encodePacked(hex"61", uint16(run.length), hex"80600a5f395ff3", run);
         address bare;
         assembly {
@@ -466,7 +466,7 @@ contract UpgradeAuditTest is BaseTest {
     /// forge-config: default.evm_version = "prague"
     function test_U09_delegatedAccountRefusedAsCode() public {
         (address eoa, uint256 pk) = makeAddrAndKey("eoa");
-        address good = release("Vault", 2);
+        address good = release("Vault", 3);
         vm.signAndAttachDelegation(good, pk);
         (bool ok,) = eoa.call(""); // carries the authorisation
         ok;
@@ -526,7 +526,7 @@ contract UpgradeAuditTest is BaseTest {
 
     /// Votes about upgrades of the contracts that take part in the vote itself.
     function test_ok_votesReplacesItself() public {
-        address next = release("Votes", 2);
+        address next = release("Votes", 3);
         uint256 n = upgradeLocal(address(votes), next, who(0, 1, 2));
         assertTrue(votes.action(n).applied);
         vm.expectRevert(SvmBridgeVotes.AlreadyDone.selector);

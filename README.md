@@ -6,7 +6,7 @@ and BNB Chain (56). SteemVM's validators sign every transfer, with weights that 
 **Not ready for mainnet.** The [second internal audit](audits/2026-12-24-internal/README.md) (24 December 2026, run by AI, not independent) found no way to steal funds, but 5 High and 13 Medium problems,
 most of them about the bridge being stopped or its alarm failing. **[All High and all but one of the Medium ones are fixed](audits/2026-12-24-internal/FIXES.md)**, and nobody independent has checked the fixes. The High findings of the [first audit](audits/2026-12-23-internal/README.md) are [fixed](audits/2026-12-23-internal/FIXES.md). So far the bridge has run on testnets only. Addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 
-The launch was [rehearsed on 26 December 2026](Final_reharsal_report.md) with a copy of SteemVM mainnet and a local BNB chain.
+The launch was [rehearsed on 26 December 2026](Final_reharsal_report.md) with a copy of SteemVM mainnet and a local BNB chain. A [second rehearsal](Launch_rehearsal_report.md) on 27 December covers the shorter launch, where validators only update their oracle.
 
 | Contract | Chain | Job |
 |---|---|---|
@@ -59,9 +59,13 @@ Validators can replace a contract's code by vote. Its address, funds and open tr
 
 The [second audit](audits/2026-12-24-internal/reviews/3-upgrades.md) covers the upgrades. It wasn't independent.
 
+## The first tokens
+
+STEEM, SBD and SHERPA from SteemVM are wSTEEM, wSBD and wSHERPA on BNB Chain. USDC and WBNB from BNB Chain are bnb.USDC and bnb.WBNB on SteemVM. Validators list more by vote.
+
 ## Opening a new bridge
 
-A new bridge starts paused. Validators first run `steem-oracle-go bridge verify-deployment`, which compares every contract with the released code and settings. Then they open it by vote: 90% of the weight at once, or 75% after 48 hours.
+A new bridge starts paused, with a snapshot of the validators' stake as its first validator set. The oracle release contains the hub's address and the transactions that created the contracts. Each validator's oracle compares every contract with the released code, and votes to open the bridge if all of it is right: 90% of the weight opens it at once, 75% after 48 hours. `steem-oracle-go bridge verify-deployment` shows the same check.
 
 ## No maximum
 

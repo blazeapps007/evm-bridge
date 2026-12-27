@@ -82,24 +82,26 @@ contract CustodyWrongEnum is Upgradable, ReentrancyGuard {
         uint256 raiseDelay_,
         address[] calldata tokens, // assets 0, 1, …; the first is STEEM
         uint256[] calldata caps,
-        uint256[] calldata dailyLimits
+        uint256[] calldata dailyLimits,
+        bool[] calldata wrapped // from BNB: the token list, set up next, creates them at exactly these addresses
     ) external initializer {
         controller = controller_;
         gov = gov_;
         raiseDelay = BridgeTypes.checkWait(raiseDelay_, BridgeTypes.MIN_VOTE_WAIT);
         for (uint32 a; a < tokens.length; ++a) {
             if ((a == BridgeTypes.STEEM) != (tokens[a] == address(0))) revert BadAsset();
-            _add(a, tokens[a], a == BridgeTypes.STEEM ? AssetKind.Steem : AssetKind.Home, caps[a], dailyLimits[a]);
+            AssetKind kind = wrapped[a] ? AssetKind.Wrapped : AssetKind.Home;
+            _add(a, tokens[a], a == BridgeTypes.STEEM ? AssetKind.Steem : kind, caps[a], dailyLimits[a]);
         }
         emit ControllerChanged(address(0), controller_);
     }
 
-    function bridgeRelease() external pure override returns (uint256) {
-        return 2;
-    }
-
     function bridgePart() external pure override returns (bytes32) {
         return "custody";
+    }
+
+    function bridgeRelease() external pure virtual override returns (uint256) {
+        return 3;
     }
 
     /// @notice Accepts a token that validators listed. An asset is added once and never changes its token.

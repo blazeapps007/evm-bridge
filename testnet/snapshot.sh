@@ -32,7 +32,9 @@ while [ $i -lt 180 ]; do
   B=$(echo "$S" | jq -r .result.sync_info.latest_block_height); U=$(echo "$S" | jq -r .result.sync_info.catching_up)
   E=$(echo "$S" | jq -r .result.sync_info.earliest_block_height)
   [ $((i % 6)) -ne 0 ] || echo "height $B (earliest $E, catching up: $U)"
-  if [ "$U" = false ] && [ "$B" -gt $((E + 20)) ]; then
+  # The first validator's vote must be in the last block's commit as this node saw it: `in-place-testnet` signs in its place.
+  F=$(curl -fsS localhost:26657/commit | jq -r '[.result.canonical, .result.signed_header.commit.signatures[0].block_id_flag] | join(" ")')
+  if [ "$U" = false ] && [ "$B" -gt $((E + 20)) ] && [ "$F" = "false 2" ]; then
     echo "synced at $B"; kill -TERM $PID; wait $PID || true; exit 0
   fi
 done

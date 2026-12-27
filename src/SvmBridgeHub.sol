@@ -199,7 +199,7 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     }
 
     function bridgeRelease() external pure virtual override returns (uint256) {
-        return 2;
+        return 3;
     }
 
     // ------------------------------------------------------------------ users
@@ -242,18 +242,17 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
         ReturnState storage r = _returns[minter_][number];
         if (r.finalizedAt == 0) revert Unknown();
         if (r.paid) revert AlreadyDone();
-        if (msg.sender != r.to && !_isMember(msg.sender)) revert NotValidator();
+        if (msg.sender != r.to) _member();
         r.paid = true;
         custody.release(r.asset, r.to, r.amount);
         emit PaidOut(minter_, number, r.asset, r.to, r.amount);
     }
 
-    /// @notice Starts the bridge with the first validator set, once validators holding 90% of the stake
-    /// have registered. The set comes from live stake, so it doesn't matter which of them calls.
+    /// @notice Makes the first validator set, right after deployment. It comes from live stake, so it doesn't matter
+    /// who calls. The bridge stays paused until those validators open it by vote.
     function start() external {
         if (sets.activeHash() != 0) revert AlreadyStarted();
         if (retired) revert IsRetired();
-        if (sets.operatorOfKey(msg.sender) == address(0)) revert NotValidator();
         sets.start();
     }
 
@@ -298,7 +297,7 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
 
     /// @notice Puts a passed vote into effect on the hub.
     function applyVote(uint256 number) external live {
-        if (!_isMember(msg.sender) && _messengers[msg.sender].status != MessengerStatus.Listed) revert NotValidator();
+        if (_messengers[msg.sender].status != MessengerStatus.Listed) _member();
         (uint8 kind, address target, uint256 value) = votes.take(number);
         uint32 asset = uint32(uint160(target));
         if (kind == BridgeTypes.UNPAUSE) {
@@ -341,7 +340,7 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
 
     /// @notice Records an RPC address so validators can vote on its id. It isn't used until they do.
     function describeRpc(string calldata provider, string calldata url) external live returns (bytes32 id) {
-        if (!_isMember(msg.sender)) revert NotValidator();
+        _member();
         return rpcs.describe(provider, url);
     }
 
@@ -350,7 +349,7 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     /// @notice Confirms returns seen on BNB. At 7500 weight a return is final and can be paid. Nothing is
     /// paid here, so one bad recipient can't block the others.
     function confirmReturns(ReturnFact[] calldata facts) external live {
-        if (!_isMember(msg.sender)) revert NotValidator();
+        address me = _member();
         for (uint256 i; i < facts.length; ++i) {
             ReturnFact calldata f = facts[i];
             if (f.minter != minter || !tokens.isListed(f.asset) || f.number == 0 || f.amount == 0) {
@@ -358,22 +357,22 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
             }
             ReturnState storage r = _returns[f.minter][f.number];
             if (r.finalizedAt != 0) continue;
-            if (!_confirm(keccak256(abi.encode("return", f)))) continue;
+            if (!_vote(_tally[keccak256(abi.encode("return", f))], me)) continue;
             _returns[f.minter][f.number] =
-                ReturnState(f.asset, f.to, false, uint64(block.timestamp), msg.sender, f.amount);
+                ReturnState(f.asset, f.to, false, uint64(block.timestamp), me, f.amount);
             emit ReturnFinalized(f.minter, f.number, f.asset, f.to, f.amount);
         }
     }
 
     /// @notice Confirms deliveries seen on BNB and credits its fees.
     function confirmDeliveries(CarriedFact[] calldata facts) external live {
-        if (!_isMember(msg.sender)) revert NotValidator();
+        address me = _member();
         for (uint256 i; i < facts.length; ++i) {
             CarriedFact calldata f = facts[i];
             Withdrawal storage w = _withdrawals[f.number];
             if (w.amount == 0) revert Unknown();
             if (w.delivered) continue;
-            if (!_confirm(keccak256(abi.encode("delivery", f)))) continue;
+            if (!_vote(_tally[keccak256(abi.encode("delivery", f))], me)) continue;
             w.delivered = true;
             w.messenger = f.messenger;
             feeBook.deliveredBy(f.messenger, w.asset, w.bridgeFee, w.fee);
@@ -383,11 +382,11 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
 
     /// @notice Confirms actions carried to BNB, and updates the messenger list or lists a new token.
     function confirmActions(CarriedFact[] calldata facts) external live {
-        if (!_isMember(msg.sender)) revert NotValidator();
+        address me = _member();
         for (uint256 i; i < facts.length; ++i) {
             CarriedFact calldata f = facts[i];
             if (votes.action(f.number).carried) continue;
-            if (!_confirm(keccak256(abi.encode("action", f)))) continue;
+            if (!_vote(_tally[keccak256(abi.encode("action", f))], me)) continue;
             (uint8 kind, address target) = votes.carry(f.number);
             emit ActionCarried(f.number, f.messenger);
             if (kind == BridgeTypes.ADD_MESSENGER || kind == BridgeTypes.REMOVE_MESSENGER) {
@@ -403,11 +402,13 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     /// @notice Confirms that BNB now holds the set `setHash`. The old or the new set can confirm, so a
     /// handover can't get stuck when many validators left.
     function confirmSetUpdate(bytes32 setHash, address messenger) external live {
-        if (!_isMember(msg.sender) && sets.weightIn(setHash, msg.sender) == 0) revert NotValidator();
+        (address me, uint256 weight) = sets.memberOf(msg.sender);
+        if (weight == 0 && sets.weightIn(setHash, msg.sender) == 0) revert NotValidator();
         Tally storage t = _tally[keccak256(abi.encode("set", setHash, messenger))];
-        if (t.voted[msg.sender]) revert AlreadyDone();
-        t.voted[msg.sender] = true;
-        t.voters.push(msg.sender);
+        // The old set may list a validator under its operator address and the new one under its bridge key.
+        bool added = _add(t, me);
+        if (me != msg.sender && _add(t, msg.sender)) added = true;
+        if (!added) revert AlreadyDone();
         if (_count(t, sets.activeHash()) < BridgeTypes.THRESHOLD && _count(t, setHash) < BridgeTypes.THRESHOLD) return;
         // The new set may confirm itself, but only what the set before it signed. With less than 75%, it can't be in
         // effect on BNB before the long wait is over.
@@ -426,7 +427,8 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     /// validators don't sign what somebody else started. It works while paused, so stolen bridge keys can be replaced.
     function startSetUpdate() external live {
         address op = sets.operatorOf(msg.sender);
-        bool member = _isMember(msg.sender);
+        (, uint256 weight) = sets.memberOf(msg.sender);
+        bool member = weight != 0;
         // Not with a bridge key that was replaced and isn't in the set anymore.
         bool messenger = (member || msg.sender == op || msg.sender == sets.keyOf(op))
             && _messengers[op].status == MessengerStatus.Listed;
@@ -439,39 +441,35 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     /// @notice Asks to become a messenger. That is always the validator's own operator address. Oracles check its BNB balance before they approve it.
     function registerMessenger() external live {
         address op = sets.operatorOf(msg.sender);
-        if (!_isMember(msg.sender) || !sets.bonded(op)) revert NotValidator();
+        address me = _member();
+        if (!sets.bonded(op)) revert NotValidator();
         MessengerInfo storage r = _messengers[op];
         if (r.status == MessengerStatus.Leaving) revert TooEarly();
         if (r.status == MessengerStatus.None && r.lastVote == 0 && r.openVote == 0) _messengerList.push(op);
         bool expired = r.openVote != 0 && !votes.isOpen(r.openVote);
         if (r.status == MessengerStatus.None || (r.status == MessengerStatus.Pending && expired)) {
             r.status = MessengerStatus.Pending;
-            r.openVote = votes.proposeMessenger(BridgeTypes.ADD_MESSENGER, op, msg.sender);
+            r.openVote = votes.proposeMessenger(BridgeTypes.ADD_MESSENGER, op, me);
         }
         emit MessengerChanged(op, r.status);
     }
 
     function leaveMessenger() external live {
-        address op = sets.operatorOf(msg.sender);
-        if (!_isMember(msg.sender)) revert NotValidator();
-        _startRemoval(op);
+        _startRemoval(sets.operatorOf(msg.sender), _member());
     }
 
     /// @notice Starts removing a messenger whose validator is jailed or no longer bonded.
     function dropMessenger(address messenger) external live {
-        if (!_isMember(msg.sender)) revert NotValidator();
+        address me = _member();
         if (sets.bonded(messenger)) revert BadAction();
-        _startRemoval(messenger);
+        _startRemoval(messenger, me);
     }
 
     /// @notice Pays what an account has earned in one token: a messenger, a validator (its operator address) or
     /// the treasury. It always goes to that account's own payee, so any validator may start it.
     function claimFees(address account, uint32 asset) external live notPaused nonReentrant {
         (address payee, uint256 amount) = feeBook.take(account, asset);
-        if (
-            msg.sender != account && msg.sender != payee && sets.operatorOf(msg.sender) != account
-                && !_isMember(msg.sender)
-        ) revert NotValidator();
+        if (msg.sender != account && msg.sender != payee && sets.operatorOf(msg.sender) != account) _member();
         custody.payFee(asset, payee, amount);
         emit FeesClaimed(account, asset, payee, amount);
     }
@@ -542,9 +540,18 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
         return BridgeTypes.digest(BridgeTypes.minterDomain(remoteChainId, minter), structHash);
     }
 
-    function _isMember(address signer) private view returns (bool) {
-        (, uint16 weight) = sets.activeWeight(signer);
-        return weight != 0;
+    /// @dev The signer in the active set that the caller is or acts for. Everybody else is refused.
+    function _member() private view returns (address signer) {
+        uint256 weight;
+        (signer, weight) = sets.memberOf(msg.sender);
+        if (weight == 0) revert NotValidator();
+    }
+
+    function _add(Tally storage t, address voter) private returns (bool) {
+        if (t.voted[voter]) return false;
+        t.voted[voter] = true;
+        t.voters.push(voter);
+        return true;
     }
 
     /// @dev Weight of a tally's voters in one set.
@@ -557,12 +564,10 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
     function _vote(Tally storage t, address voter) private returns (bool) {
         (bytes32 active, uint16 weight) = sets.activeWeight(voter);
         bool stale = t.setHash != active;
-        if (t.voted[voter]) {
-            if (!stale) revert AlreadyDone();
-        } else {
-            t.voted[voter] = true;
-            t.voters.push(voter);
+        if (_add(t, voter)) {
             if (!stale) t.weight += weight;
+        } else if (!stale) {
+            revert AlreadyDone();
         }
         if (stale) {
             t.setHash = active;
@@ -571,11 +576,6 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
         if (t.weight < BridgeTypes.THRESHOLD) return false;
         if (t.reachedAt == 0) t.reachedAt = uint64(block.timestamp);
         return true;
-    }
-
-    function _confirm(bytes32 fact) private returns (bool) {
-        if (!_isMember(msg.sender)) revert NotValidator();
-        return _vote(_tally[fact], msg.sender);
     }
 
     /// @dev Stores a signature. Members of the pending set may sign too: BNB may already hold that set.
@@ -595,12 +595,12 @@ contract SvmBridgeHub is Upgradable, ReentrancyGuard {
 
     // -- messengers
 
-    function _startRemoval(address op) private {
+    function _startRemoval(address op, address by) private {
         MessengerInfo storage r = _messengers[op];
         bool retry = r.status == MessengerStatus.Leaving && !votes.isOpen(r.openVote);
         if (r.status != MessengerStatus.Listed && r.status != MessengerStatus.Pending && !retry) revert NotMessenger();
         r.status = MessengerStatus.Leaving;
-        r.openVote = votes.proposeMessenger(BridgeTypes.REMOVE_MESSENGER, op, msg.sender);
+        r.openVote = votes.proposeMessenger(BridgeTypes.REMOVE_MESSENGER, op, by);
         emit MessengerChanged(op, r.status);
     }
 

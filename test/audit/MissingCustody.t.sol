@@ -67,7 +67,7 @@ contract MissingCustodyTest is Test {
         (uint256[] memory caps, uint256[] memory lims) = (new uint256[](2), new uint256[](2));
         (a[0], a[1], caps[0], caps[1], lims[0], lims[1]) = (t0, t1, 1_000, 1_000, 400, 400);
         address code = address(new SvmBridgeCustody());
-        bytes memory init = abi.encodeCall(SvmBridgeCustody.init, (address(this), GOV, 48 hours, a, caps, lims));
+        bytes memory init = abi.encodeCall(SvmBridgeCustody.init, (address(this), GOV, 48 hours, a, caps, lims, new bool[](2)));
         return SvmBridgeCustody(address(new BridgeProxy(code, address(this), GOV, init)));
     }
 

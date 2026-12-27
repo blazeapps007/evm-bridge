@@ -4,8 +4,8 @@ pragma solidity ^0.8.28;
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 
-/// @title A bridged token away from its home chain: wSTEEM, wSBD and wSHERPA on BNB Chain. A standard ERC-20
-/// with the original's decimals, which only the bridge can mint or burn.
+/// @title A bridged token away from its home chain: wSTEEM, wSBD and wSHERPA on BNB Chain, bnb.USDC and bnb.WBNB on
+/// SteemVM. A standard ERC-20 with the original's decimals, which only the bridge can mint or burn.
 contract WrappedToken is ERC20, ERC20Permit {
     address public minter;
     uint8 internal immutable _decimals;
@@ -20,10 +20,9 @@ contract WrappedToken is ERC20, ERC20Permit {
         _;
     }
 
-    /// @param name_ The original's name and symbol; the wrapped ones follow from them.
     constructor(string memory name_, string memory symbol_, uint8 decimals_)
-        ERC20(string.concat("SteemVM ", name_), string.concat("w", symbol_))
-        ERC20Permit(_label(string.concat("SteemVM ", name_), string.concat("w", symbol_)))
+        ERC20(name_, symbol_)
+        ERC20Permit(_label(name_, symbol_))
     {
         _decimals = decimals_;
         minter = msg.sender;
