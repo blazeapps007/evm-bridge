@@ -1,7 +1,38 @@
 # Deployed contracts
 
-**Testnets only. There is no mainnet deployment yet**, so any "SteemVM bridge" on BNB Chain mainnet is not ours. The tokens below have
-no value.
+## Mainnet: SteemVM (81630) and BNB Chain (56)
+
+Deployed on 27 December 2026 from commit `5f09938`. **The bridge is closed until the validators open it.** Only the addresses here are ours: anyone can create a token called wSTEEM.
+No independent auditor has checked these contracts.
+
+| On BNB Chain | Address |
+|---|---|
+| `BridgeMinter` | [`0x74F9741dD2369B7eA54357A762f4d997E6b5a49F`](https://bscscan.com/address/0x74F9741dD2369B7eA54357A762f4d997E6b5a49F#code) |
+| `BridgeVault` | [`0xbF55F05A156253971ff7CB176e8914e17b15fa14`](https://bscscan.com/address/0xbF55F05A156253971ff7CB176e8914e17b15fa14#code) |
+| wSTEEM (SteemVM STEEM) | [`0x0a724597d511A09F6b5DF21826921522F9de9145`](https://bscscan.com/address/0x0a724597d511A09F6b5DF21826921522F9de9145#code) |
+| wSBD (SteemVM Steem Backed Dollars) | [`0x987d0545eD4E0BdaFC0606E167e27AccE68C0765`](https://bscscan.com/address/0x987d0545eD4E0BdaFC0606E167e27AccE68C0765#code) |
+| wSHERPA (SteemVM Sherpa) | [`0xFee443DC627a9fd1A20DDc25085C78BC8CA26667`](https://bscscan.com/address/0xFee443DC627a9fd1A20DDc25085C78BC8CA26667#code) |
+
+BscScan shows the source code of all of them. The wrapped tokens have the same code as wSTEEM, so it counts for all three.
+
+| On SteemVM | Address |
+|---|---|
+| `SvmBridgeHub` | [`0xa18Cac02A3DeF6290e3086C82f9B93ae84566311`](https://evmscan.steemvmscan.com/address/0xa18Cac02A3DeF6290e3086C82f9B93ae84566311?tab=contract) |
+| `SvmBridgeCustody` | [`0xA61A0fb765183D1F61BF235626188Dc9b3A24990`](https://evmscan.steemvmscan.com/address/0xA61A0fb765183D1F61BF235626188Dc9b3A24990?tab=contract) |
+| `SvmBridgeTokens` | [`0x5EFb9d0457362750a4b9E959e68602B25F199779`](https://evmscan.steemvmscan.com/address/0x5EFb9d0457362750a4b9E959e68602B25F199779?tab=contract) |
+| `SvmBridgeVotes` | [`0xcdF52bf97352335249E3F20901716a23F5747eb5`](https://evmscan.steemvmscan.com/address/0xcdF52bf97352335249E3F20901716a23F5747eb5?tab=contract) |
+| `SvmBridgeSets` | [`0x8196d8692FdE201Fe9Ed4998a579a437b3148A70`](https://evmscan.steemvmscan.com/address/0x8196d8692FdE201Fe9Ed4998a579a437b3148A70?tab=contract) |
+| `SvmBridgeFees` | [`0xfaBab854E0938e17114980e9CB979107b9db6F37`](https://evmscan.steemvmscan.com/address/0xfaBab854E0938e17114980e9CB979107b9db6F37?tab=contract) |
+| `SvmBridgeRpcs` | [`0x5c8201143d35C85C55A5fBBF93169d2e046c2A3b`](https://evmscan.steemvmscan.com/address/0x5c8201143d35C85C55A5fBBF93169d2e046c2A3b?tab=contract) |
+| bnb.USDC (USD Coin from BNB Chain) | [`0x65Ba9B69c3b97E671cDc73A1A2De98F29F41d768`](https://evmscan.steemvmscan.com/address/0x65Ba9B69c3b97E671cDc73A1A2De98F29F41d768?tab=contract) |
+| wBNB (Wrapped BNB from BNB Chain) | [`0xb7C46e32bCf50d2bE3EE3556e3B8c6A2f6f8363d`](https://evmscan.steemvmscan.com/address/0xb7C46e32bCf50d2bE3EE3556e3B8c6A2f6f8363d?tab=contract) |
+
+The SteemVM explorer shows the source code of all of them too. It says "partial match", because the contracts are compiled without a fingerprint of their source, so a full match isn't possible.
+`./mainnet/launch.sh verify-svm` compares every source file it shows with ours.
+
+[`deployments/bsc-mainnet.json`](deployments/bsc-mainnet.json) has the code behind each contract and the transactions that created them. Validator set 1 is the stake at block 688,265, with all 13 validators. The deployer keeps no rights.
+
+**The testnet contracts below** have no value.
 
 ## BNB testnet (chain ID 97)
 

@@ -2,6 +2,7 @@
 // testnet, makes the keys and sends test transfers.
 //
 //	bridgetool keys   <dir>                      make testnet keys and the node plan
+//	bridgetool check  <dir>                      before a deployment: the deployer, the chains and the tokens. Sends nothing
 //	bridgetool deploy <dir>                      the contracts on SteemVM, and the first validator set from live stake
 //	bridgetool minter <dir>                      the contracts on the other chain, with that set; writes published.json,
 //	                                             the entry for oracle/evmbridge/published.json in the next oracle release
@@ -166,10 +167,12 @@ func run(args []string) error {
 	if cmd == "keys" {
 		return t.makeKeys()
 	}
-	if err := t.open(cmd == "deploy" || cmd == "minter"); err != nil {
+	if err := t.open(cmd == "check" || cmd == "deploy" || cmd == "minter"); err != nil {
 		return err
 	}
 	switch cmd {
+	case "check":
+		return t.check()
 	case "deploy":
 		return t.deploy()
 	case "minter":
@@ -720,6 +723,78 @@ func (t *tool) priceRules() []priceRule {
 		out = append(out, r)
 	}
 	return out
+}
+
+// What a deployment costs, with room to spare: about 29 million gas on SteemVM and 11 million on BNB Chain.
+const (
+	localGas  = 45_000_000
+	remoteGas = 16_000_000
+)
+
+// check looks at everything a deployment needs, and sends nothing.
+func (t *tool) check() error {
+	dk, err := t.deployer()
+	if err != nil {
+		return err
+	}
+	me := crypto.PubkeyToAddress(dk.PublicKey)
+	fmt.Println("deployer", me, "=", sdk.MustBech32ifyAddressBytes("steem", me[:]))
+	var bad []string
+	nonces := map[string]uint64{}
+	for _, x := range []struct {
+		c    chain
+		gas  int64
+		coin string
+	}{{t.local, localGas, "STEEM"}, {t.remote, remoteGas, "BNB"}} {
+		has, err := x.c.c.BalanceAt(ctx, me, nil)
+		if err != nil {
+			return err
+		}
+		price, err := x.c.c.SuggestGasPrice(ctx)
+		if err != nil {
+			return err
+		}
+		need := new(big.Int).Mul(price, big.NewInt(x.gas*5/4))
+		mined, err := x.c.c.NonceAt(ctx, me, nil)
+		if err != nil {
+			return err
+		}
+		waiting, err := x.c.c.PendingNonceAt(ctx, me)
+		if err != nil {
+			return err
+		}
+		nonces[x.c.name] = waiting
+		fmt.Printf("chain %s: has %s %s, needs at most %s. Transactions so far: %d\n", x.c.id, evmbridge.Units(has), x.coin, evmbridge.Units(need), mined)
+		if has.Cmp(need) < 0 {
+			bad = append(bad, "not enough "+x.coin)
+		}
+		if waiting != mined {
+			bad = append(bad, fmt.Sprintf("a transaction still waits on chain %s", x.c.id))
+		}
+	}
+	if err := t.checkRemoteTokens(t.firstTokens()); err != nil {
+		bad = append(bad, err.Error())
+	}
+	for i, x := range t.firstTokens() {
+		fmt.Printf("token %d: %s of chain %d at %s\n", i, x.Label(), x.ChainId, x.Token)
+	}
+	fmt.Printf("treasury %s, bridge fee %d of 10,000, transfers to the other chain from $%s\n", t.cfg.Treasury, t.cfg.BridgeFeeBps, t.cfg.MinUSD)
+	fmt.Printf("waits in seconds: raise a limit, unpause, upgrade, new validators: %v\n", t.delays())
+	if t.dep.Hub != (common.Address{}) {
+		fmt.Println("deploy.json already has a hub at", t.dep.Hub)
+	}
+	// An account that a program uses, like a validator's operator, would shift the addresses.
+	time.Sleep(20 * time.Second)
+	for _, c := range []chain{t.local, t.remote} {
+		if n, err := c.c.PendingNonceAt(ctx, me); err != nil || n != nonces[c.name] {
+			bad = append(bad, fmt.Sprintf("something else sends from this account on chain %s (%v)", c.id, err))
+		}
+	}
+	if len(bad) > 0 {
+		return errors.New("not ready: " + strings.Join(bad, "; "))
+	}
+	fmt.Println("ready to deploy")
+	return nil
 }
 
 // deploy puts the seven contracts on SteemVM: first their code, then the addresses

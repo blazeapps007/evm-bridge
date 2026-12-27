@@ -3,7 +3,7 @@
 This describes every contract of the bridge between SteemVM and BNB Chain: what each one does, who may call it, and what happens when something goes wrong. It covers release 2 (commit `a83b318`).
 The first four chapters are for everyone. The rest goes into detail, for validators, app developers and auditors.
 
-> **The bridge isn't on mainnet yet, and no independent auditor has checked it.** There are two [internal audits](audits), both by AI, and two launch rehearsals: [26 December](Final_reharsal_report.md) and [27 December, with the shorter launch](Launch_rehearsal_report.md).
+> **The contracts have been on mainnet since 27 December 2026 ([addresses](DEPLOYMENTS.md)), closed until the validators open them. No independent auditor has checked them.** There are two [internal audits](audits), both by AI, and two launch rehearsals: [26 December](Final_reharsal_report.md) and [27 December, with the shorter launch](Launch_rehearsal_report.md).
 
 **For everyone**
 
