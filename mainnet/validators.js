@@ -32,10 +32,12 @@ const hex = (bech) => { // steemvaloper1… to 0x…
     for (const s of list(await read(HUB, "0xf6217ab2" + digest), 0)) voted.add(addr((await read(SETS, "0x636f35d3" + s))[0]).toLowerCase());
   }
   const carriers = new Set(list(messengers, 0).map((w) => addr(w).toLowerCase()));
+  // weights by operator: the first set lists operator addresses, later ones the bridge keys
+  const set = (await read(SETS, "0xbe187cc3" + (await read(SETS, "0xbd6a17a8"))[0])).slice(1), weights = list(set, 4);
+  const weightOf = new Map(list(set, 5).map((w, i) => [addr(w).toLowerCase(), num(weights[i]) / 100]));
   const rows = await Promise.all(validators.map(async (v) => {
     const op = hex(v.operator_address), key = (await read(SETS, "0xfa073d76" + word(op)))[0];
-    const member = await read(SETS, "0x3b4c9891" + word(op));
-    return { validator: v.description.moniker, weight: num(member[1]) / 100, updated: BigInt("0x" + key) !== 0n, voted: voted.has(op), messenger: carriers.has(op), operator: op };
+    return { validator: v.description.moniker, weight: weightOf.get(op) || 0, updated: BigInt("0x" + key) !== 0n, voted: voted.has(op), messenger: carriers.has(op), operator: op };
   }));
   rows.sort((a, b) => b.weight - a.weight);
   const yes = (b) => (b ? "yes" : "-"), sum = (k) => rows.filter((r) => r[k]).reduce((s, r) => s + r.weight, 0).toFixed(2) + "%";
